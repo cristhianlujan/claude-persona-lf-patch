@@ -300,7 +300,9 @@ class NativePreAdmissionProof(unittest.TestCase):
         a=trace('null value in column "field_a" of relation "lf_operation_step_contracts" violates not-null constraint',"OP_NATIVE_42")
         b=trace('new row for relation "lf_operation_registry" violates check constraint "fixture_check"',"OP_NATIVE_42")
         c=trace('duplicate key value violates unique constraint "fixture_key"',"OP_NATIVE_42_PARENT",parent)
-        for log in (a,b,c):
+        dynamic_parent='parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,{},config["scope"],mandate,dynamic_envelope=envelope)'
+        d=trace('duplicate key value violates unique constraint "fixture_key"',"OP_NATIVE_42_PARENT",dynamic_parent)
+        for log in (a,b,c,d):
             self.assertTrue(check(log))
             self.assertTrue(check("\n".join("2000-01-01T00:00:00.0000000Z "+l for l in log.splitlines())))
         for invalid in (a.replace("OP_NATIVE_42","OP_NATIVE_420"),
@@ -309,7 +311,9 @@ class NativePreAdmissionProof(unittest.TestCase):
                         a.replace("NATIVE_PG17_SQL_FAILED","NATIVE_RESPONSE_TIMEOUT_NONTERMINAL"),
                         a.replace(first,'init=admit_operation(receiver,eid,op,steps,continuation_template,binding,config["scope"],mandate,program=program)'),
                         a.replace("in admit_operation","in foreign"),
-                        a.replace("...<52 lines>...", "...<51 lines>..."),
+                        a.replace(f"...<{len(excerpt)-4} lines>...", f"...<{len(excerpt)-5} lines>..."),
+                        d.replace("OP_NATIVE_42_PARENT","OP_NATIVE_42_CHILD"),
+                        "NATIVE_PG17_ADMISSION_OPEN={}\n"+d,
                         a+a,"missing archive",
                         a+"NATIVE_PG17_ADMISSION_OPEN={}","NATIVE_PG17_CLAIMED={}\n"+a,
                         "LF_NATIVE_PROGRAM_STAGE_ADMITTED={}\n"+a,

@@ -2600,12 +2600,21 @@ def native_atomic_admission_abort(source, log, load_source, run_id):
         # These interface fingerprints bind the reviewed entry/control-flow
         # revision, not an incident. Hash exact source text, independent of the
         # Python AST serialization version. Unreviewed paths fail closed.
+        # Match an entire reviewed entry/transaction revision; never mix old and
+        # new fingerprints. The dynamic parent reads its envelope before the
+        # same first atomic transaction, and does not admit a child first.
         entry_revisions={
-            "run":"f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95",
-            "_run":"e17bb8fb7edb7f391b9cc9521c29ba8f03ed8e6abfcd8b4bea0d6f77cdea6732",
-            "admit_operation":"15de61871c62791cc067a2596380480207796fdfd39e00311d87272a1e626322"}
-        if any(hashlib.sha256(ast.get_source_segment(source,funcs[k]).encode()).hexdigest()!=v
-               for k,v in entry_revisions.items()):
+            ("f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95",
+             "e17bb8fb7edb7f391b9cc9521c29ba8f03ed8e6abfcd8b4bea0d6f77cdea6732",
+             "15de61871c62791cc067a2596380480207796fdfd39e00311d87272a1e626322"):
+                "76713e5b99e11691c3f5ef85f1c52bff68c968326183d7eaf0001042f883313f",
+            ("f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95",
+             "f24323b65093f93bb5883d4a97b95f6717f73e3846a27e0f1a2c4bdbd58dbfd0",
+             "436fac982a788df598395c26f9a6794ee544aac23b8372c428dab420d347e83e"):
+                "b89a4111216ee7d8cb61810295c65e5be806ce1a264fdaeda8576a4b8f5703be"}
+        entry=tuple(hashlib.sha256(ast.get_source_segment(source,funcs[k]).encode()).hexdigest()
+                    for k in ("run","_run","admit_operation"))
+        if entry not in entry_revisions:
             return False
         call=next(n.value for n in funcs["admit_operation"].body if isinstance(n,ast.Assign)
             and any(isinstance(t,ast.Name) and t.id=="init" for t in n.targets))
@@ -2614,7 +2623,7 @@ def native_atomic_admission_abort(source, log, load_source, run_id):
         if not (isinstance(call,ast.Call) and ast.unparse(call.func)=="receiver.sql"
                 and isinstance(call.args[0],ast.Constant) and isinstance(call.args[0].value,str)
                 and hashlib.sha256(call.args[0].value.encode()).hexdigest()
-                    =="76713e5b99e11691c3f5ef85f1c52bff68c968326183d7eaf0001042f883313f"):
+                    ==entry_revisions[entry]):
             return False
         material=historical_transport_lines(load_source,include_material=True)
         if not material:
@@ -2661,11 +2670,12 @@ def native_atomic_admission_abort(source, log, load_source, run_id):
         # never exempt an abort of a child after a parent has been admitted.
         first="init=admit_operation(receiver,eid,op,steps,continuation_template,{},config[\"scope\"],mandate,program=program)"
         parent='parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,config["scope"],mandate,program=program)'
+        dynamic_parent='parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,{},config["scope"],mandate,dynamic_envelope=envelope)'
         expected=lines[line-1].strip()
-        if expected not in (first,parent) or traces[3][3]!=[expected]:
+        if expected not in (first,parent,dynamic_parent) or traces[3][3]!=[expected]:
             return False
         # Bind the operation identity to DETAIL (not merely anywhere in logs).
-        op="OP_NATIVE_"+str(run_id)+("_PARENT" if expected==parent else "")
+        op="OP_NATIVE_"+str(run_id)+("_PARENT" if expected in (parent,dynamic_parent) else "")
         if not re.search(r"(?<![A-Za-z0-9_])"+re.escape(op)+r"(?![A-Za-z0-9_])",detail.group(1)):
             return False
         if traces[4][1]!=call.lineno:
@@ -4273,8 +4283,7 @@ def _run(receiver,native_dispatch):
         envelope={"schema_version":"LF_NATIVE_DYNAMIC_ENVELOPE_V1","discovery_step":spec["discovery_step"],
                   "criterion":spec["criterion"],"resume_step":resume,"choices":hashes,"effect_authority":False}
         parent=eid+"-PARENT"
-        parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,{},config["scope"],
-                                    mandate,dynamic_envelope=envelope)
+        parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,{},config["scope"],mandate,dynamic_envelope=envelope)
         parent_init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="parent",local_parent_execution_id=parent)
         require(parent_init["offer"]["state"]=="OPEN","NATIVE_DYNAMIC_PARENT_OPEN_REQUIRED")
         before=receiver.sql("""SELECT jsonb_build_object('children',count(*),
