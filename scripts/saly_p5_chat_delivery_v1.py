@@ -1,4 +1,5 @@
 """Transport for the existing SALY P5 visual review. No model or semantic judge here."""
+import ast
 import hashlib
 import io
 import json
@@ -37,6 +38,75 @@ def font(family, layer, files):
     return face, digest(raw)
 
 
+def luminancia(rgb):
+    def linear(x):
+        x = x / 255
+        return x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4
+    return sum(w * linear(x) for w, x in zip((.2126, .7152, .0722), rgb))
+
+
+def contraste_rgb(a, b):
+    x, y = sorted((luminancia(a), luminancia(b)))
+    return (y + .05) / (x + .05)
+
+
+def rgb_hex(color):
+    need(isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color), "Color inválido")
+    return tuple(int(color[i:i+2], 16) for i in (1, 3, 5))
+
+
+def referencias_logo(guias):
+    """Derive each component's minimum from the authorized reference role set."""
+    _, two, three = guias
+    raw = next(line.split(":** ", 1)[1] for line in two.splitlines()
+               if line.startswith("**Referencia de contraste del logo:** "))
+    ref = json.loads(raw)
+    roles = ref["fondos"]
+    tokens_line = next(line for line in two.splitlines() if line.startswith("**Colores por rol:** "))
+    tokens = dict(re.findall(r"`(\w+)` (#[0-9a-fA-F]{6})", tokens_line))
+    allowed_line = next(line for line in two.splitlines() if line.startswith("**Fondos admitidos:** "))
+    allowed = set(re.findall(r"`(\w+)`", allowed_line))
+    need(isinstance(roles, list) and roles and len(set(roles)) == len(roles)
+         and set(roles) <= allowed & tokens.keys(), "Referencia de fondo no autorizada")
+    need(re.fullmatch(r"[a-f0-9]{64}", ref["activo_sha256"]), "Activo sin huella")
+    # The guide carries the verified official outline, not caller-selected colors.
+    parts = ast.literal_eval(re.search(r"^PARTES = (\[.*?^\])", three, re.M | re.S)[1])
+    colors = sorted({color.upper() for color, hole, _ in parts if not hole and color})
+    need(colors, "Componentes ausentes")
+    out = {}
+    for color in colors:
+        values = {role: contraste_rgb(rgb_hex(color), rgb_hex(tokens[role])) for role in roles}
+        out[color] = dict(activo_sha256=ref["activo_sha256"], color=color,
+                          referencia={role: tokens[role] for role in roles},
+                          contrastes=values, minimo=min(values.values()))
+    return out
+
+
+def medir_contraste_logo(fondo, final, mascara, caja, referencias):
+    """Worst contrast of opaque core pixels per official color on actual local background."""
+    x, y, w, h = caja
+    need(mascara.mode == "RGBA" and mascara.size == (w, h), "Máscara de firma inválida")
+    bg = fondo.crop((x,y,x+w,y+h)).convert("RGB")
+    done = final.crop((x,y,x+w,y+h)).convert("RGB")
+    colors = {rgb_hex(color): color for color in referencias}
+    evidence = {color: dict(pixeles=0, coincidentes=0, observado=None, minimo=rule["minimo"])
+                for color,rule in referencias.items()}
+    for mask, back, pixel in zip(mascara.getdata(), bg.getdata(), done.getdata()):
+        if mask[3] != 255 or mask[:3] not in colors:
+            continue
+        entry = evidence[colors[mask[:3]]]
+        entry["pixeles"] += 1
+        if pixel != mask[:3]:
+            continue
+        entry["coincidentes"] += 1
+        ratio = contraste_rgb(pixel, back)
+        entry["observado"] = ratio if entry["observado"] is None else min(entry["observado"], ratio)
+    for entry in evidence.values():
+        entry["cumple"] = (entry["pixeles"] > 0 and entry["coincidentes"] == entry["pixeles"]
+                           and entry["observado"] is not None and entry["observado"] >= entry["minimo"])
+    return evidence
+
+
 def fuentes(guias, pedido, plano):
     """Only the source can declare an optional slot. Selecting it commits its content."""
     one, two, three = guias
@@ -67,6 +137,8 @@ def fuentes(guias, pedido, plano):
     for key, rule in routes["campaigns"][campaign].items():
         if sid in rule["situations"]:
             sources["campaña/" + key] = (rule, True)
+    for color, rule in referencias_logo(guias).items():
+        sources["logo/contraste/" + color[1:]] = (dict(expected=rule, vista="soporte", modo="juicio"), True)
     rubric = re.findall(r"^- `(VIS-D[\d.]+)` ", three, re.M)
     need(rubric and len(set(rubric)) == len(rubric), "Rúbrica ausente o repetida")
     return sources, family, [int(w) for w in weights.split(",")], rubric
@@ -373,13 +445,21 @@ def congelar(guias, pedido, criterios, plano, archivos):
             need(any(c["origen"] == [ref] and c["esperado"] == rule["expected"]
                      and c["vista"] == rule["vista"] and c["modo"] == rule["modo"]
                      for c in resolved), "Falta criterio de campaña " + ref)
+    logo_requirements = {}
+    for ref, (rule, active) in src.items():
+        if active and ref.startswith("logo/contraste/"):
+            matches = [c for c in resolved if c["origen"] == [ref]
+                       and c["esperado"] == rule["expected"] and c["vista"] == rule["vista"]
+                       and c["modo"] == rule["modo"]]
+            need(len(matches) == 1, "Falta criterio contraste de logo " + ref)
+            logo_requirements[matches[0]["id"]] = rule["expected"]["color"]
     required = {k for k, (_, active) in src.items() if active and "/" not in k}
     required.update("rol/" + k for k in plano["capas"])
     need(required <= keys, "Falta cobertura: " + str(sorted(required - keys)))
     need(all(a["peso"] in weights for a in plano["capas"].values()), "Peso fuera de identidad")
     requirements = json.loads(next(line.split(": ",1)[1] for line in guias[2].splitlines() if line.startswith("Evidencia VIS: ")))
     need(isinstance(requirements,dict) and set(requirements)<=set(rubric) and all(isinstance(v,list) and v and all(x in {"distribucion/plano","distribucion/render","pieza"} or (isinstance(x,str) and re.fullmatch(r"(?:foto|texto|pieza|soporte):\w+",x)) for x in v) for v in requirements.values()), "Evidencia VIS inválida")
-    version = json.dumps(dict(evidencia_vis=requirements, evidencia_contraste=contrast_requirements, pedido=pedido, plano=plano, criterios=resolved, familia=family,
+    version = json.dumps(dict(evidencia_vis=requirements, evidencia_contraste=contrast_requirements, evidencia_contraste_logo=logo_requirements, referencias_logo=referencias_logo(guias), pedido=pedido, plano=plano, criterios=resolved, familia=family,
                               fuentes={k: src[k] for k in keys}, rubrica=rubric,
                               reglas=dict(re.findall(r"^- `(VIS-D[\d.]+)` (.+)$", guias[2], re.M)),
                               guias=[digest(s.encode()) for s in guias]), sort_keys=True)
@@ -439,9 +519,12 @@ def componer(version, intento, foto, ruta, archivos, cerrar):
         with Image.open(base) as image:
             fonts, rendered = pintar(image, frozen, archivos)
             image.save(ruta, format="PNG")
+            rendered_logo = rendered["logo"]
+            contrast_logo = medir_contraste_logo(fondo_logo(foto), image, raster_logo(rendered_logo[2]),
+                                                  rendered_logo, frozen["referencias_logo"])
     return dict(version=digest(version.encode()), intento=intento, foto=huella(foto),
                 archivo=huella(ruta), fuentes=fonts, distribucion=estudio_logo(frozen["plano"]),
-                render={"boxes": rendered, "medidas": medidas_distribucion(rendered),
+                render={"boxes": rendered, "medidas": medidas_distribucion(rendered), "contraste_logo": contrast_logo,
                         "seguridad": seguridad_distribucion(rendered, frozen["plano"]["marco"]["seguridad"]["exclusiones"])})
 
 
@@ -514,6 +597,18 @@ def revisar(version, intento, ruta, resultados, montaje, juicio, foto, archivos,
         return "BLOCK"
     hechos = json.loads(lectura)["hechos"]
     support = {"distribucion/plano": check["distribucion"], "distribucion/render": check["render"]}
+    measured_logo = check["render"]["contraste_logo"]
+    need(set(measured_logo) == set(frozen["referencias_logo"]), "Componentes de medición incompletos")
+    need(set(frozen["evidencia_contraste_logo"].values()) == set(measured_logo), "Criterios de firma incompletos")
+    for cid, color in frozen["evidencia_contraste_logo"].items():
+        zone = "contraste_logo_" + color[1:]
+        key = "soporte:" + zone
+        row = resultados[cid]
+        entry = measured_logo[color]
+        fact = dict(vista="soporte", zona=zone, observado=json.dumps(entry, sort_keys=True, ensure_ascii=False))
+        need(hechos.get(key) == fact and row["referencias"] == [key]
+             and key in row.get("hallazgos", {}), "Sin medición reproducible de logo " + color)
+        need(entry["cumple"] and row["coincide"] is True, "Contraste de logo insuficiente " + color)
     bindings = [(juicio[rule], zones) for rule,zones in frozen["evidencia_vis"].items()]
     bindings += [(resultados[key], zones) for key,zones in frozen.get("evidencia_contraste", {}).items()]
     for row, required_evidence in bindings:

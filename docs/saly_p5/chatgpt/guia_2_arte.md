@@ -37,6 +37,10 @@ En 6–9 amplía registro: gestos/objetos, capa→función, literal/activo, caja
 
 **Logo oficial:** `assets/saly/logo_primary_transparent_asset9.png`. No lo redibujes, deformes ni cambies de color.
 
+**Referencia de contraste del logo:** {"activo_sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995", "fondos": ["white", "tech"]}
+
+Referencias neutras autorizadas para contraste de la firma (no ubicaciones ni fondos exclusivos). El mínimo de cada color se deriva del menor contraste en estos roles de identidad; no uses todos los fondos generales.
+
 ## Conocimiento de arte
 
 Es conocimiento para decidir, no una plantilla ni una lista por cumplir. Usa lo que esta pieza pida.
@@ -191,7 +195,7 @@ Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregún
 - Gas, arroz, 22/12/2026: foco medio centro, textos abajo centro, titular en línea ancha, apoyo en borde derecho, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
 - Gas, tallarines, 22/12/2026: foco arriba centro, textos abajo centro, titular en línea ancha, apoyo en borde izquierdo, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
 
-Registra distribuciones={elegida,opciones:[{name,boxes}],decisiones:{nombre:{razon,medida,valor,dimensiones}}}; dimensiones explica por cada clave del marco: función estratégica, recorrido/competencia, vínculo/vacíos, contraste y seguridad. Compara medidas_distribucion y exclusiones por opción; la elegida coincide con plano. Prueba firma antes, dentro o después del grupo según intención; ninguna esquina obligatoria.
+Registra distribuciones={elegida,opciones:[{name,boxes}],decisiones:{nombre:{razon,medida,valor,dimensiones}}}; dimensiones explica por cada clave del marco: función estratégica, recorrido/competencia, vínculo/vacíos, contraste y seguridad. Compara medidas_distribucion y exclusiones por opción; la elegida coincide con plano. Prueba firma según intención; sin esquina fija. Reserva fondo que satisfaga cada referencia de contraste.
 
 ## Etapa 9. Plano
 

@@ -91,20 +91,20 @@ Congela pedido, criterios y plano antes del prompt. Traza cada criterio a genera
 
 **Contraste obligatorio [pieza/juicio;orden_atencion,competencia_visual]** Orden observado y peso de marca responden al propósito y recorrido elegido; no compiten injustificadamente.
 
-**Contraste obligatorio [pieza/juicio;legibilidad_marca,zonas_seguras]** Logo/textos legibles en contexto y elementos críticos fuera de exclusiones del canal, según marco y soporte reproducido; comprueba exclusiones por rol.
+**Contraste obligatorio [pieza/juicio;legibilidad_marca,zonas_seguras]** Logo/textos legibles en contexto y elementos críticos fuera de exclusiones del canal, según marco y soporte reproducido; comprueba exclusiones por rol. Cada color de firma cumple su referencia cuantitativa.
 
 Conserva las tres guías completas del mismo commit en guias, en orden. Lee `scripts/saly_p5_chat_delivery_v1.py` de ese commit como bytes en programa. Verifica antes de ejecutar:
 
 ```py
 from hashlib import sha256
-if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode())] != ['ad8591d3a8d63cadc13d9b5f2dfb750f68cd6db87fe94fbe147a5fcd29fdbed4', '1b8ee8c4355d9b283541e5abbc76a61e9c5b48ffb6f31859bafdc390844a7512', '5cf50f16bd4a83b9749e5208f297cd2a8b5404715289107c7701ee9f8844a5f1']:
+if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode())] != ['5ddc29808df0a1fd2287276960ed7ca1a3feb857c24adbbdb6fbffd0f491ffff', '3c88c03f34fad89a3eb90fa7d21a11817bea0ed36e27f5d7aab612a7e91632e8', '26c0b19b045354a8c266b2caeba5c6b22bed95436d901dbcdfc34f8d60c37325']:
     raise ValueError("Fuentes distintas")
 exec(programa)
 ```
 
 Consulta fuentes(guias,pedido,plano): pedido literal, plano, rol/nombre, identidad, guía/línea desde 1. Juez etapa 11 coteja cobertura; rechaza omisiones, exclusiones injustificadas u origen ajeno. Opcional no exime identidad.
 
-Coteja campaign y situation_id con el brief. Por cada campaña/ activa exige criterio exclusivo con esperado, vista y modo originales. Usa contrastes(guias,pedido,plano): criterio exclusivo por referencia, esperado/vista/modo exactos; zonas obligatorias, regla+narrativa+marco sin debilitar. Separa vistas (foto, texto, pieza, soporte). Usa literal para transcripción exacta y juicio para interpretación o medidas justificadas. Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos)`. Criterio: id, origen (lista), etapa, requisito, aplicabilidad, esperado, tolerancia (null si inaplicable), metodo, evidencia, correccion, vista, modo. Plano: logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left/right/center), espacio interlineal y tratamiento FILLED/OUTLINE del botón. Archivos vincula peso numérico a ruta TTF acreditada por huella. Sin combinación vuelve al plano sin sustituir familia.
+Por cada fuente logo/contraste/ exige criterio exclusivo de soporte/juicio con esperado exacto. Coteja campaign y situation_id con el brief. Por cada campaña/ activa exige criterio exclusivo con esperado, vista y modo originales. Usa contrastes(guias,pedido,plano): criterio exclusivo por referencia, esperado/vista/modo exactos; zonas obligatorias, regla+narrativa+marco sin debilitar. Separa vistas (foto, texto, pieza, soporte). Usa literal para transcripción exacta y juicio para interpretación o medidas justificadas. Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos)`. Criterio: id, origen (lista), etapa, requisito, aplicabilidad, esperado, tolerancia (null si inaplicable), metodo, evidencia, correccion, vista, modo. Plano: logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left/right/center), espacio interlineal y tratamiento FILLED/OUTLINE del botón. Archivos vincula peso numérico a ruta TTF acreditada por huella. Sin combinación vuelve al plano sin sustituir familia.
 
 ## Prompt de imagen
 
@@ -134,23 +134,28 @@ PARTES = [
 
 from PIL import Image, ImageDraw
 
-def cerrar(entrada, salida, caja):
-    """caja = [x, y, ancho] del logo en el plano de 1080 x 1350."""
+def fondo_logo(entrada):
     pieza = Image.open(entrada).convert("RGB")
     if abs(pieza.width / pieza.height - 0.8) > 0.01:
         raise ValueError(f"No es 4:5, mide {pieza.size}. No la recortes ni la estires: genera otra en 4:5.")
     k = max(1080 / pieza.width, 1350 / pieza.height)
     pieza = pieza.resize((round(pieza.width * k), round(pieza.height * k)), Image.LANCZOS)
     x0, y0 = (pieza.width - 1080) // 2, (pieza.height - 1350) // 2
-    pieza = pieza.crop((x0, y0, x0 + 1080, y0 + 1350))
+    return pieza.crop((x0, y0, x0 + 1080, y0 + 1350))
+
+def raster_logo(ancho_final):
     ancho, alto = TAMANO
-    s = 4 * caja[2] / ancho
+    s = 4 * ancho_final / ancho
     logo = Image.new("RGBA", (round(ancho * s), round(alto * s)), (0, 0, 0, 0))
     lapiz = ImageDraw.Draw(logo)
     for color, hueco, puntos in PARTES:
         xy = [tuple(float(v) * s for v in p.split(",")) for p in puntos.split()]
         lapiz.polygon(xy, fill=(0, 0, 0, 0) if hueco else color)
-    logo = logo.resize((caja[2], round(caja[2] * alto / ancho)), Image.LANCZOS)
+    return logo.resize((ancho_final, round(ancho_final * alto / ancho)), Image.LANCZOS)
+
+def cerrar(entrada, salida, caja):
+    pieza = fondo_logo(entrada)
+    logo = raster_logo(caja[2])
     pieza.paste(logo, (caja[0], caja[1]), logo)
     pieza.save(salida)
     from hashlib import sha256
@@ -190,7 +195,7 @@ def cerrar(entrada, salida, caja):
 
 Compara la imagen con el plano, parte por parte: escribe para el foco, el logo, cada texto y el botón [x, y, ancho, alto] como quedó y como estaba planeado. Es un defecto si falta, si se corrió más de 8 % del lado del lienzo o si creció más de 1,6 veces. Si toda la pieza subió o bajó junta, en el mismo orden y sin acercarse a los bordes, descuenta ese movimiento: mira qué parte se separó de las demás.
 
-Mide el contraste de cada texto con su fondo sobre los píxeles de la imagen, con código si lo tienes: al menos 4,5 a 1, o 3 a 1 si el texto mide 66 px o más en la pieza. Si no puedes medirlo, escribe NO VERIFICADO, no PASS.
+Mide cada texto sobre su fondo real: al menos 4,5 a 1, o 3 a 1 si el texto mide 66 px o más en la pieza. Sin medida: NO VERIFICADO. Para firma usa render.contraste_logo: núcleo opaco por color, fondo antes de montar y color final; guarda cada valor en soporte:contraste_logo_<hex> como JSON ordenado. Un faltante o valor inferior bloquea, aunque visualmente parezca legible.
 
 Di qué tres partes se miran primero, en orden, y si coincide con el orden del plano.
 

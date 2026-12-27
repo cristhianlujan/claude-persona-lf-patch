@@ -2487,7 +2487,7 @@ class SuccessorReadback(unittest.TestCase):
                      "effect_authority":False,"lease":{"held":False}}
         self.open={"state":"OPEN","effect_authority":False,
                    "offer":{"execution_id":self.eid,"cursor_step":"apply"}}
-    def call(self,readbacks):
+    def call(self,readbacks,**kwargs):
         class Receiver:
             def __init__(self,rows):
                 self.rows=iter(rows); self.enqueues=0
@@ -2497,7 +2497,7 @@ class SuccessorReadback(unittest.TestCase):
                     self.enqueues+=1; return {"enqueued":1}
                 return next(self.rows)
         r=Receiver(readbacks)
-        return m["resolve_consumed_successor"](r,self.eid,self.receipt,self.steps),r.enqueues
+        return m["resolve_consumed_successor"](r,self.eid,self.receipt,self.steps,**kwargs),r.enqueues
     def test_existing_offer(self):
         self.assertEqual(self.call([{"execution":self.active,"offer":self.open}]),(self.open,0))
     def test_recover_missing_offer(self):
@@ -2514,6 +2514,28 @@ class SuccessorReadback(unittest.TestCase):
     def test_canonical_block_is_preserved(self):
         with self.assertRaisesRegex(RuntimeError,"CANONICAL_BLOCK.*NATIVE_PARENT_BINDING_INVALID"):
             self.call([{"execution":self.active,"offer":{"state":"BLOCKED","code":"NATIVE_PARENT_BINDING_INVALID"}}])
+    def test_dynamic_child_returns_to_identical_cursor(self):
+        seen=[]
+        blocked={"state":"BLOCKED","code":"NATIVE_DYNAMIC_CHILD_REQUIRED"}
+        result=self.call([{"execution":self.active,"offer":blocked},{"execution":self.active,"offer":self.open}],
+                         on_dynamic_child=lambda receipt,cursor:seen.append((receipt,cursor)))
+        self.assertEqual(result,(self.open,0))
+        self.assertEqual(seen,[(self.receipt,"apply")])
+    def test_dynamic_child_cannot_override_other_blocks(self):
+        seen=[]
+        with self.assertRaisesRegex(RuntimeError,"CANONICAL_BLOCK"):
+            self.call([{"execution":self.active,"offer":{"state":"BLOCKED","code":"NATIVE_PARENT_BINDING_INVALID"}}],
+                      on_dynamic_child=lambda *_:seen.append(True))
+        self.assertEqual(seen,[])
+    def test_dynamic_child_cannot_change_parent_cursor(self):
+        blocked={"state":"BLOCKED","code":"NATIVE_DYNAMIC_CHILD_REQUIRED"}
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_SUCCESSOR_CANONICAL_CURSOR_MISMATCH"):
+            self.call([{"execution":self.active,"offer":blocked},
+                       {"execution":{**self.active,"cursor_step":"foreign"},"offer":self.open}],
+                      on_dynamic_child=lambda *_:None)
+    def test_dynamic_child_without_callback_cannot_proceed(self):
+        with self.assertRaisesRegex(RuntimeError,"CANONICAL_BLOCK"):
+            self.call([{"execution":self.active,"offer":{"state":"BLOCKED","code":"NATIVE_DYNAMIC_CHILD_REQUIRED"}}])
     def test_missing_receipt_digest(self):
         self.receipt["receipt_sha256"]=""
         with self.assertRaisesRegex(RuntimeError,"RECEIPT_REQUIRED"):

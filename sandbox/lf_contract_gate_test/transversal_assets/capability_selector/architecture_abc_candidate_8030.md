@@ -45,3 +45,7 @@ Coverage: local direct/consult, specialist, missing/ambiguous, incompatible busi
 denied/retired, stale or wrong parent, cycle/budget, digest tampering, all-fail report,
 compatible provider replacement without consumer change, child/parent closure.
 Native carrier remains the authority for any real child terminal receipt.
+
+
+### Dynamic child qualification (sandbox only)
+A parent pins a finite, read-only candidate envelope and a discovery checkpoint, not an execution ID. The same native judge records an evidence-bound choice using `SELECT <capability>: <reason>`. PG17 derives the child identity from the consumed discovery receipt, appends its binding to the existing execution pins, checks the same cursor and verifies the terminal child's exact receipts before releasing the parent. The legacy predeclared route remains unchanged. This pilot admits one selected child per parent, with a bounded set of eligible alternatives; no production profile, Router, permissions or normative activation is claimed. A missing/foreign selection, early return or changed cursor is blocked. No separate scheduler, storage or judge is introduced.

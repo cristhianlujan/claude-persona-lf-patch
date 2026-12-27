@@ -33,23 +33,28 @@ LOGO_OUTLINE = "sandbox_runs/saly_v04_final/saly_p5_logo_outline_v1.json"
 # carries the outline of the official file and the few lines that place it.
 LOGO_CODE = '''from PIL import Image, ImageDraw
 
-def cerrar(entrada, salida, caja):
-    """caja = [x, y, ancho] del logo en el plano de 1080 x 1350."""
+def fondo_logo(entrada):
     pieza = Image.open(entrada).convert("RGB")
     if abs(pieza.width / pieza.height - 0.8) > 0.01:
         raise ValueError(f"No es 4:5, mide {pieza.size}. No la recortes ni la estires: genera otra en 4:5.")
     k = max(1080 / pieza.width, 1350 / pieza.height)
     pieza = pieza.resize((round(pieza.width * k), round(pieza.height * k)), Image.LANCZOS)
     x0, y0 = (pieza.width - 1080) // 2, (pieza.height - 1350) // 2
-    pieza = pieza.crop((x0, y0, x0 + 1080, y0 + 1350))
+    return pieza.crop((x0, y0, x0 + 1080, y0 + 1350))
+
+def raster_logo(ancho_final):
     ancho, alto = TAMANO
-    s = 4 * caja[2] / ancho
+    s = 4 * ancho_final / ancho
     logo = Image.new("RGBA", (round(ancho * s), round(alto * s)), (0, 0, 0, 0))
     lapiz = ImageDraw.Draw(logo)
     for color, hueco, puntos in PARTES:
         xy = [tuple(float(v) * s for v in p.split(",")) for p in puntos.split()]
         lapiz.polygon(xy, fill=(0, 0, 0, 0) if hueco else color)
-    logo = logo.resize((caja[2], round(caja[2] * alto / ancho)), Image.LANCZOS)
+    return logo.resize((ancho_final, round(ancho_final * alto / ancho)), Image.LANCZOS)
+
+def cerrar(entrada, salida, caja):
+    pieza = fondo_logo(entrada)
+    logo = raster_logo(caja[2])
     pieza.paste(logo, (caja[0], caja[1]), logo)
     pieza.save(salida)
     from hashlib import sha256
@@ -206,6 +211,13 @@ def _identity(identity):
         rules.append(f"**{color} {rule['hex']}.** {rule['rule_text']}\n\n" + _bullets(
             ["Permitido: " + "; ".join(rule["allowed_usage"]) + ".", "Bloqueado: " + "; ".join(rule["blocked_usage"]) + "."]))
     direction = identity["art_direction"]["direction"]
+    from hashlib import sha256
+    outline = json.loads((ROOT / LOGO_OUTLINE).read_text(encoding="utf-8"))
+    asset_sha = sha256((ROOT / LOGO).read_bytes()).hexdigest()
+    chain.require(outline["source_sha256"] == asset_sha, "P5_LOGO_REFERENCE")
+    reference_roles = ["white", "tech"]
+    chain.require(set(reference_roles) <= set(identity["art_direction"]["backdrop_roles"]), "P5_LOGO_REFERENCE_BACKDROP")
+    logo_reference = json.dumps(dict(fondos=reference_roles, activo_sha256=asset_sha), sort_keys=True)
     return "\n\n".join([
         "**Colores por rol:** " + ", ".join(f"`{k}` {v}" for k, v in identity["colors"].items()) + ".",
         "**Fondos admitidos:** " + _names(identity["art_direction"]["backdrop_roles"]) + ".",
@@ -213,7 +225,9 @@ def _identity(identity):
         f"**Tipografía:** {identity['font_family']}, pesos {', '.join(map(str, identity['font_weights']))}.",
         *rules,
         "**Dirección publicitaria**\n\n" + _bullets(direction[k] for k in ("composition", "photography", "color", "freedom")),
-        f"**Logo oficial:** `{LOGO}`. No lo redibujes, deformes ni cambies de color."])
+        f"**Logo oficial:** `{LOGO}`. No lo redibujes, deformes ni cambies de color.",
+        "**Referencia de contraste del logo:** " + logo_reference,
+        "Referencias neutras autorizadas para contraste de la firma (no ubicaciones ni fondos exclusivos). El mínimo de cada color se deriva del menor contraste en estos roles de identidad; no uses todos los fondos generales."])
 
 
 def _knowledge(p):
@@ -259,7 +273,7 @@ exec(programa)
 
 Consulta fuentes(guias,pedido,plano): pedido literal, plano, rol/nombre, identidad, guía/línea desde 1. Juez etapa 11 coteja cobertura; rechaza omisiones, exclusiones injustificadas u origen ajeno. Opcional no exime identidad.
 
-Coteja campaign y situation_id con el brief. Por cada campaña/ activa exige criterio exclusivo con esperado, vista y modo originales. Usa contrastes(guias,pedido,plano): criterio exclusivo por referencia, esperado/vista/modo exactos; zonas obligatorias, regla+narrativa+marco sin debilitar. Separa vistas (foto, texto, pieza, soporte). Usa literal para transcripción exacta y juicio para interpretación o medidas justificadas. Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos)`. Criterio: id, origen (lista), etapa, requisito, aplicabilidad, esperado, tolerancia (null si inaplicable), metodo, evidencia, correccion, vista, modo. Plano: logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left/right/center), espacio interlineal y tratamiento FILLED/OUTLINE del botón. Archivos vincula peso numérico a ruta TTF acreditada por huella. Sin combinación vuelve al plano sin sustituir familia.
+Por cada fuente logo/contraste/ exige criterio exclusivo de soporte/juicio con esperado exacto. Coteja campaign y situation_id con el brief. Por cada campaña/ activa exige criterio exclusivo con esperado, vista y modo originales. Usa contrastes(guias,pedido,plano): criterio exclusivo por referencia, esperado/vista/modo exactos; zonas obligatorias, regla+narrativa+marco sin debilitar. Separa vistas (foto, texto, pieza, soporte). Usa literal para transcripción exacta y juicio para interpretación o medidas justificadas. Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos)`. Criterio: id, origen (lista), etapa, requisito, aplicabilidad, esperado, tolerancia (null si inaplicable), metodo, evidencia, correccion, vista, modo. Plano: logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left/right/center), espacio interlineal y tratamiento FILLED/OUTLINE del botón. Archivos vincula peso numérico a ruta TTF acreditada por huella. Sin combinación vuelve al plano sin sustituir familia.
 
 ## Prompt de imagen
 
@@ -318,7 +332,7 @@ Cada criterio: ID, fuente exacta, etapa, requisito, aplicabilidad razonada, espe
             for k, v in p["COPY"]["slots"].items())]),
         _stage(4, "Revisión de lenguaje", seen["LANGUAGE_REVIEW"], ['Completa funciones por rol adoptado. Lee titular y conjunto sin foto: qué comunica y rival plausible. Si pierde protagonista, vuelve a idea/copy. El conjunto consolida la intención, no cada texto aislado.', '**Contraste obligatorio [texto/juicio;lectura_textual,aporte_textos]** Los textos consolidados preservan la situación protagonista, no solo sus objetos o contexto; descartan una lectura rival relevante, sin repetir funciones.']),
         _stage(5, "Estrategia", seen["STRATEGY"]),
-        "Separa tono/recurso heredados, mensaje, acción, condición e identidad.",
+        "Separa tono/recurso heredados, mensaje, acción, condición e identidad. Hereda contraste por componente de firma desde identidad; no inventes mínimos.",
         'Marco de diseño: {"campos":["objetivo","publico","relacion_marca","reconocimiento","canal","formato","funcion_logo"],"dimensiones":["estrategica","perceptiva","espacial","funcional"]}',
         "Deriva marco={campo:{valor,fuente,estado},seguridad:{fuente,justificacion,exclusiones}}; fuente referencia pedido o guía/línea, estado hecho/supuesto (desconocido no equivale a marca nueva). Función logo según objetivo/público, no posición. Exclusiones [x,y,w,h] provienen del canal acreditado (no inventar porcentajes); sin fuente para interfaz requerida, BLOCK. Feed 4:5 usa márgenes de arte; sin superposición declarada, justifica lista vacía. Otro formato no soportado: BLOCK.",
         campaign_text(p["SITUATION"]["situation_bank"], snapshot),
@@ -338,7 +352,7 @@ En 6–9 amplía registro: gestos/objetos, capa→función, literal/activo, caja
             "**Últimas piezas, que no se repiten:**\n\n" + _bullets(
                 f"{r['piece']}: " + ", ".join(f"{TRAIT_NAMES[k]} {v}" for k, v in r["traits"].items())
                 for r in p["LAYOUT_STUDY"]["recent_layouts"]),
-            "Registra distribuciones={elegida,opciones:[{name,boxes}],decisiones:{nombre:{razon,medida,valor,dimensiones}}}; dimensiones explica por cada clave del marco: función estratégica, recorrido/competencia, vínculo/vacíos, contraste y seguridad. Compara medidas_distribucion y exclusiones por opción; la elegida coincide con plano. Prueba firma antes, dentro o después del grupo según intención; ninguna esquina obligatoria."]),
+            "Registra distribuciones={elegida,opciones:[{name,boxes}],decisiones:{nombre:{razon,medida,valor,dimensiones}}}; dimensiones explica por cada clave del marco: función estratégica, recorrido/competencia, vínculo/vacíos, contraste y seguridad. Compara medidas_distribucion y exclusiones por opción; la elegida coincide con plano. Prueba firma según intención; sin esquina fija. Reserva fondo que satisfaga cada referencia de contraste."]),
         _stage(9, "Plano", seen["ART_BLUEPRINT"]),
         "**Contraste obligatorio [foto/juicio;protagonista_visual,lectura_rival]** En foto aislada identifica qué acción o conflicto domina, qué evidencia lo diferencia y qué elemento contextual compite. El gesto distingue conflicto y desenlace y responde al titular. Si domina otra situación, o una lectura rival explica igual lo visible, reexplora. La presencia de todos los objetos no prueba jerarquía.",
         "Conserva campaña/situación; titular no suple gesto. Foco delimita protagonista, no toda foto. Distancia/alineación/reserva no prueban grupo ni integración.",
@@ -359,7 +373,7 @@ Cruza lectura, rúbrica, plano, checklist y PNG.
 Omisión, contradicción o prueba inviable: BLOCK, corrige origen hasta tres veces.
 
 Congela pedido, criterios y plano antes del prompt. Traza cada criterio a generación, montaje o revisión. Conserva versión entre intentos. Ante nuevo pedido archiva y revalida.""",
-        '**Contraste obligatorio [pieza/juicio;lectura_conjunta,jerarquia]** La lectura conjunta conserva la situación protagonista y los aportes de texto y foto; lo que se mira primero y se recuerda no desplaza el mensaje por un detalle contextual.\n\n**Contraste obligatorio [pieza/juicio;agrupacion,espacio]** La firma pertenece al recorrido; vacíos útiles, vínculo perceptible obligatorio.\n\n**Contraste obligatorio [pieza/juicio;funcion_marca,asociacion_marca]** Firma cumple objetivo y relación con público; asociación marca-solución perceptible, sin asumir rechazo/recordación medidos.\n\n**Contraste obligatorio [pieza/juicio;orden_atencion,competencia_visual]** Orden observado y peso de marca responden al propósito y recorrido elegido; no compiten injustificadamente.\n\n**Contraste obligatorio [pieza/juicio;legibilidad_marca,zonas_seguras]** Logo/textos legibles en contexto y elementos críticos fuera de exclusiones del canal, según marco y soporte reproducido; comprueba exclusiones por rol.',
+        '**Contraste obligatorio [pieza/juicio;lectura_conjunta,jerarquia]** La lectura conjunta conserva la situación protagonista y los aportes de texto y foto; lo que se mira primero y se recuerda no desplaza el mensaje por un detalle contextual.\n\n**Contraste obligatorio [pieza/juicio;agrupacion,espacio]** La firma pertenece al recorrido; vacíos útiles, vínculo perceptible obligatorio.\n\n**Contraste obligatorio [pieza/juicio;funcion_marca,asociacion_marca]** Firma cumple objetivo y relación con público; asociación marca-solución perceptible, sin asumir rechazo/recordación medidos.\n\n**Contraste obligatorio [pieza/juicio;orden_atencion,competencia_visual]** Orden observado y peso de marca responden al propósito y recorrido elegido; no compiten injustificadamente.\n\n**Contraste obligatorio [pieza/juicio;legibilidad_marca,zonas_seguras]** Logo/textos legibles en contexto y elementos críticos fuera de exclusiones del canal, según marco y soporte reproducido; comprueba exclusiones por rol. Cada color de firma cumple su referencia cuantitativa.',
         delivery_contract(one, two),
         "## Generación\n\nFoto generada es borrador; sin `pieza.png` compuesto no hay entrega.\n\n" + _bullets([
             "Mantén los borradores internos. No los adjuntes ni enlaces. Si la interfaz los previsualiza automáticamente, distingue esa vista de la entrega.",
@@ -375,9 +389,9 @@ Congela pedido, criterios y plano antes del prompt. Traza cada criterio a genera
         "[x, y, ancho, alto] como quedó y como estaba planeado. Es un defecto si falta, si se corrió más de "
         f"{round(image_check.MOVED_MAX * 100)} % del lado del lienzo o si creció más de {image_check.SIZE_RANGE[1]:g} veces. "
         "Si toda la pieza subió o bajó junta, en el mismo orden y sin acercarse a los bordes, descuenta ese movimiento: mira qué parte se separó de las demás.".replace("1.6", "1,6"),
-        "Mide el contraste de cada texto con su fondo sobre los píxeles de la imagen, con código si lo tienes: al menos 4,5 a 1, "
+        "Mide cada texto sobre su fondo real: al menos 4,5 a 1, "
         f"o 3 a 1 si el texto mide {round(image_check.LARGE_TEXT_PX * 1080 / image_check.PHONE_WIDTH)} px o más en la pieza. "
-        "Si no puedes medirlo, escribe NO VERIFICADO, no PASS.",
+        "Sin medida: NO VERIFICADO. Para firma usa render.contraste_logo: núcleo opaco por color, fondo antes de montar y color final; guarda cada valor en soporte:contraste_logo_<hex> como JSON ordenado. Un faltante o valor inferior bloquea, aunque visualmente parezca legible.",
         "Di qué tres partes se miran primero, en orden, y si coincide con el orden del plano.",
         "Empieza por la carga y la competencia, con números: palabras, bloques, tamaño del segundo texto frente al titular, "
         "ancho del logo y qué compite. No escribas PASS sin la medida o el hecho que lo prueba. Si algo se puede quitar sin "
