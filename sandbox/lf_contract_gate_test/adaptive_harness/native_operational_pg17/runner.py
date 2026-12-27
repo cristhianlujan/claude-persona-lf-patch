@@ -2824,6 +2824,12 @@ def native_atomic_admission_abort(source, log, load_source, run_id):
         # new fingerprints. The dynamic parent reads its envelope before the
         # same first atomic transaction, and does not admit a child first.
         entry_revisions={
+            # Reviewed bounded flow preflight in _run; same atomic first
+            # admission, same SQL transaction and same historical transport.
+            ("f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95",
+             "5a1f09393b57618e0b466be58c412b4f54ac08114e36562e1fd8e390acc1128f",
+             "436fac982a788df598395c26f9a6794ee544aac23b8372c428dab420d347e83e"):
+                "b89a4111216ee7d8cb61810295c65e5be806ce1a264fdaeda8576a4b8f5703be",
             ('f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95', '054b9d11274b32c6bb573cb117265c52aa6d3f567be19e810ba69927fb204097', '436fac982a788df598395c26f9a6794ee544aac23b8372c428dab420d347e83e'):
                 "b89a4111216ee7d8cb61810295c65e5be806ce1a264fdaeda8576a4b8f5703be",
             ('f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95', '74a67a26fec0d549a274c8ca5e82dd7e5e8eacff267171dd29fd1acf1c1b69c4', '436fac982a788df598395c26f9a6794ee544aac23b8372c428dab420d347e83e'):
