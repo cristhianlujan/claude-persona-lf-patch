@@ -3528,6 +3528,13 @@ class DynamicDependencyGroups(unittest.TestCase):
                     if "bind_group" in q:
                         state="REPLAY_BOUND" if getattr(rd,"selected",False) else "BOUND";rd.selected=True
                         return {"state":state,"bindings":bindings,"effect_authority":False}
+                    if "'revision_current'" in q:
+                        return {"execution_id":"parent","cursor":"apply","status":"IN_PROGRESS","revision_current":True,
+                                "revision_sha256":"a"*64,"dependencies":[{"binding":b,"discovery_verified":True,
+                                "child_status":"COMPLETED" if b["child_execution_id"] in finished else None,
+                                "lineage_verified":True,"terminal_verified":True,
+                                "terminal_proof":{"child_execution_id":b["child_execution_id"]} if b["child_execution_id"] in bound else None}
+                                for b in bindings]}
                     if "offer_v1" in q: return wait()
                     child=kw.get("child")
                     if child is None or child not in finished: return {"state":"BLOCKED"}
@@ -3611,6 +3618,10 @@ class NestedOptionalDependencyQualification(unittest.TestCase):
             if "bind_group" in q:
                 state="REPLAY_BOUND" if seen else "BOUND";seen.append(state)
                 return {"state":state,"bindings":[skip],"effect_authority":False}
+            if "'revision_current'" in q:
+                return {"execution_id":"root","cursor":"close","status":"IN_PROGRESS","revision_current":True,
+                        "revision_sha256":"a"*64,"dependencies":[{"binding":skip,"discovery_verified":True,
+                        "child_status":None,"terminal_proof":None}]}
             if "offer_v1" in q: return {"state":"OPEN","offer":{"execution_id":"root"}}
             raise AssertionError(q)
         def consume(*a,**k):
@@ -3626,5 +3637,43 @@ class NestedOptionalDependencyQualification(unittest.TestCase):
             self.assertEqual(result["dynamic_group_readback"]["groups"][0]["optional_dispositions"],[skip])
             self.assertEqual(seen,["BOUND","REPLAY_BOUND"])
 
+
+class DurableDependencyCheckpointQualification(unittest.TestCase):
+    def test_recover_from_ledger_without_worker_history(self):
+        from types import SimpleNamespace
+        from copy import deepcopy
+        binding={"parent_execution_id":"p","resume_step":"70","dependency_key":"x",
+                 "child_execution_id":"c"}
+        row={"binding":binding,"discovery_verified":True,"child_status":None,
+             "lineage_verified":None,"terminal_verified":None,"terminal_proof":None}
+        snapshot={"execution_id":"p","cursor":"70","status":"IN_PROGRESS","revision_current":True,
+                  "revision_sha256":"a"*64,"dependencies":[row]}
+        q=[]
+        def read(sql,*args):
+            q.append(sql)
+            return deepcopy(snapshot)
+        rd=SimpleNamespace(sql=read)
+        recover=m["recover_dependency_checkpoint"]
+        for changes,action in (
+            ({}, "ADMIT_EXACT_CHILD"),
+            ({"child_status":"IN_PROGRESS","lineage_verified":True},"RECOVER_EXISTING_CHILD"),
+            ({"child_status":"COMPLETED","lineage_verified":True},"BIND_TERMINAL"),
+            ({"child_status":"COMPLETED","lineage_verified":True,"terminal_verified":True,
+               "terminal_proof":{"child_execution_id":"c"}},"CONSUME_TERMINAL")):
+            original=deepcopy(row);row.update(changes)
+            result=recover(rd,"p","70")
+            self.assertEqual(result["dependencies"][0]["action"],action)
+            self.assertFalse(result["effect_authority"])
+            row.clear();row.update(original)
+        for bad in ({"discovery_verified":False},{"child_status":"IN_PROGRESS","lineage_verified":False},
+                    {"child_status":"COMPLETED","lineage_verified":True,"terminal_verified":False,
+                     "terminal_proof":{"child_execution_id":"foreign"}}):
+            original=deepcopy(row);row.update(bad)
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_DEPENDENCY_CHECKPOINT_INVALID"):
+                recover(rd,"p","70")
+            row.clear();row.update(original)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_DEPENDENCY_CHECKPOINT_PARENT_INVALID"):
+            recover(rd,"p","80")
+        self.assertTrue(all(sql.lstrip().startswith("SELECT") for sql in q))
 
 if __name__=="__main__": unittest.main()

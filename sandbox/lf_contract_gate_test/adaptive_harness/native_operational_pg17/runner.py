@@ -4284,6 +4284,70 @@ def dynamic_dependency_envelope(receiver,eid,specs,steps,parent_steps,*,nested_c
     return env,choices
 
 
+def recover_dependency_checkpoint(receiver,parent,cursor):
+    """Read-only recovery from the existing PG17 ledger, not a prior worker receipt.
+    Does not admit, claim, settle, or grant authority. A missing child is not PASS.
+    """
+    snapshot=receiver.sql("""SELECT jsonb_build_object(
+      'execution_id',e.execution_id,'cursor',private.lf_execution_cursor_v1(e.execution_id)->>'next_step',
+      'status',e.status,'revision_sha256',(private.lf_execution_pin_current_v1(e.execution_id,'OPERATION_REVISION')).pin_sha256,
+      'revision_current',private.lf_native_sandbox_dynamic_envelope_v1(e.execution_id) IS NOT NULL,
+      'dependencies',coalesce((SELECT jsonb_agg(jsonb_build_object(
+        'binding',x.proposal,'discovery_verified',p.seq IS NOT NULL AND p.pin_payload=x.proposal
+             AND p.pin_sha256=private.lf_canonical_sha256_v1(x.proposal),
+        'child_status',c.status,'lineage_verified',CASE WHEN c.execution_id IS NULL THEN NULL
+             ELSE private.lf_native_sandbox_parent_link_v1(c.execution_id)=x.proposal END,
+        'terminal_proof',t.pin_payload,'terminal_verified',CASE WHEN t.seq IS NULL THEN NULL
+             ELSE t.pin_payload=private.lf_native_sandbox_child_terminal_for_v2(e.execution_id,c.execution_id)
+             AND t.pin_sha256=private.lf_canonical_sha256_v1(t.pin_payload) END
+      ) ORDER BY x.dependency_key)
+      FROM private.lf_native_sandbox_dynamic_specs_v2(e.execution_id) x
+      LEFT JOIN LATERAL (SELECT (private.lf_execution_pin_current_v1(e.execution_id,'ARTIFACT','native-child-discovery:'||x.dependency_key)).*) p ON true
+      LEFT JOIN public.lf_operation_execution c ON c.execution_id=x.proposal->>'child_execution_id'
+      LEFT JOIN LATERAL (SELECT (private.lf_execution_pin_current_v1(e.execution_id,'ARTIFACT','native-child-terminal:'||c.execution_id)).*) t ON c.execution_id IS NOT NULL
+      WHERE x.spec->>'resume_step'=:'cursor'),'[]'::jsonb))
+      FROM public.lf_operation_execution e WHERE e.execution_id=:'eid';""",parent,cursor)
+    require(isinstance(snapshot,dict) and snapshot.get("execution_id")==parent
+            and snapshot.get("cursor")==cursor and snapshot.get("status")=="IN_PROGRESS"
+            and snapshot.get("revision_current") is True and isinstance(snapshot.get("revision_sha256"),str)
+            and re.fullmatch(r"[0-9a-f]{64}",snapshot["revision_sha256"])
+            and isinstance(snapshot.get("dependencies"),list) and bool(snapshot["dependencies"]),
+            "NATIVE_DEPENDENCY_CHECKPOINT_PARENT_INVALID")
+    errors=[]; actions=[]
+    for d in snapshot["dependencies"]:
+        b=d.get("binding") or {}
+        k=b.get("dependency_key")
+        if d.get("discovery_verified") is not True or b.get("parent_execution_id")!=parent or b.get("resume_step")!=cursor or not k:
+            errors.append({"dependency_key":k,"code":"DISCOVERY_PIN_INVALID","action":"Recover exact discovery pin"})
+            continue
+        status=d.get("child_status")
+        if b.get("disposition")=="SKIPPED":
+            action="SKIPPED" if status is None and not b.get("child_execution_id") and d.get("terminal_proof") is None else None
+        elif not b.get("child_execution_id"):
+            action=None
+        elif status is None and d.get("terminal_proof") is None:
+            action="ADMIT_EXACT_CHILD"
+        elif d.get("lineage_verified") is not True:
+            action=None
+        elif status=="COMPLETED":
+            action="CONSUME_TERMINAL" if d.get("terminal_verified") is True else (
+                "BIND_TERMINAL" if d.get("terminal_proof") is None else None)
+        elif d.get("terminal_proof") is None:
+            action="RECOVER_EXISTING_CHILD"
+        else:
+            action=None
+        if action is None:
+            errors.append({"dependency_key":k,"code":"CHILD_CHECKPOINT_INVALID","action":"Recover original child lineage and terminal proof"})
+        else:
+            actions.append({"binding":b,"action":action,"terminal_proof":d.get("terminal_proof")})
+    keys=[a["binding"]["dependency_key"] for a in actions]
+    if len(keys)!=len(set(keys)):
+        errors.append({"code":"DUPLICATE_DEPENDENCY","action":"Recover unique dependency keys"})
+    require(not errors,"NATIVE_DEPENDENCY_CHECKPOINT_INVALID:"+compact(errors))
+    return {"execution_id":parent,"cursor":cursor,"revision_sha256":snapshot["revision_sha256"],
+            "dependencies":actions,"effect_authority":False}
+
+
 def consume_dependency_groups(receiver,native_dispatch,consumer,owner,parent,op,parent_steps,parent_init,
                               envelope,choices,continuation_template,scope,mandate,prior,receipt_path,claim_hook,*,plans=None,shared_lock=None):
     from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -4311,7 +4375,12 @@ def consume_dependency_groups(receiver,native_dispatch,consumer,owner,parent,op,
                 "NATIVE_DYNAMIC_DISCOVERY_REQUIRED")
         replay=receiver.sql("SELECT private.lf_native_sandbox_bind_group_v2(:'eid');",parent,expected)
         require(replay=={**selected,"state":"REPLAY_BOUND"},"NATIVE_DYNAMIC_DISCOVERY_REPLAY_MISMATCH")
-        pending=[]; group={"discovery":selected,"discovery_replay":replay,"children":[],"optional_dispositions":skipped}
+        recovered=recover_dependency_checkpoint(receiver,parent,expected)
+        require([a["binding"] for a in recovered["dependencies"]]==dispositions
+                and all(a["action"] in {"ADMIT_EXACT_CHILD","SKIPPED"} for a in recovered["dependencies"]),
+                "NATIVE_DEPENDENCY_EXISTING_CHILD_REQUIRES_CONTINUATION")
+        pending=[]; group={"discovery":selected,"discovery_replay":replay,"children":[],"optional_dispositions":skipped,
+                           "durable_discovery_checkpoint":recovered}
         for binding in bindings:
             child_id=binding["child_execution_id"]
             role=(parent_init.get("mandate_role","parent")+":" if parent_init.get("mandate_role","parent")!="parent" else "child:")+binding["dependency_key"]
@@ -4371,6 +4440,14 @@ def consume_dependency_groups(receiver,native_dispatch,consumer,owner,parent,op,
                     if path.is_file():
                         checkpoint=json.loads(path.read_text()); checkpoint["dependency_role"]=role
                         checkpoints.append(checkpoint)
+        group["durable_return_checkpoint"]=recover_dependency_checkpoint(receiver,parent,expected)
+        if not errors:
+            require(all(a["action"] in {"CONSUME_TERMINAL","SKIPPED"}
+                        for a in group["durable_return_checkpoint"]["dependencies"]),
+                    "NATIVE_DEPENDENCY_DURABLE_RETURN_REQUIRED")
+            require({a["terminal_proof"]["child_execution_id"] for a in group["durable_return_checkpoint"]["dependencies"]
+                     if a["action"]=="CONSUME_TERMINAL"}=={c["execution_id"] for c in results},
+                    "NATIVE_DEPENDENCY_DURABLE_RETURN_MISMATCH")
         group_proofs.append(group)
         if errors:
             previous_children.extend(results)

@@ -198,9 +198,12 @@ def spatial_capacity():
         pieces.append(inspect.getsource(getattr(sit,name)))
     for name in ("RESPONSE","DECISION","OPTION_FIELDS","SCENE_FIELDS","MIN_OPTIONS","MAX_OPTIONS","FOCUS_COVER_MAX","CHOICE"):
         pieces.append(name+"="+repr(getattr(lay,name)))
-    pieces.append("RECENT_LAYOUTS="+repr(lay.load_history()[-lay.RECENT_PIECES:]))
+    for name in ("HISTORY_PATH","RECENT_PIECES"):
+        pieces.append(name+"="+repr(getattr(lay,name)))
+    for name in ("check_history","history_rows"):
+        pieces.append(inspect.getsource(getattr(lay,name)))
     pieces.append(inspect.getsource(observed_composition_family))
-    for name in ("_family","traits","changed","same_layout","measures","_numbers","_check_boxes","_check_texts_fit","accept_study"):
+    for name in ("_family","traits","changed","same_layout","measures","_numbers","_check_boxes","_check_texts_fit","diagnose_study","accept_study"):
         source=inspect.getsource(getattr(lay,name))
         if name=="_family":
             source=source.replace("    from saly_creative_blueprint_handoff_v1 import observed_composition_family\n","")
@@ -370,11 +373,11 @@ Carga `catalogo_etapas(guias)`. Por actividad registra insumos, salidas, aportes
 
 Ejecuta `evaluar_etapa(guias,pedido,recorrido,salida,aporte_plano,filas)` antes de avanzar. Filas por ID, insumos/salidas/aportes son listas de claves aceptadas. BLOCK: conserva intento, corrige origen, invalida sucesores. Recorrido final: once recibos PASS sucesivos; sus aportes reconstruyen el plano. `congelar(guias,pedido,criterios,plano,archivos,recorrido)` antes del prompt; criterios idénticos a etapa 11. Criterio: id, origen (lista), etapa, requisito, aplicabilidad, esperado, tolerancia (null si inaplicable), metodo, evidencia, correccion, vista, modo. Literal = transcripción exacta; juicio = interpretación/medidas justificadas.
 
-Plano: logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde left/right/center, espacio interlineal, tratamiento FILLED/OUTLINE. Archivos vincula peso a TTF oficial por huella. `prevision=prever_distribucion(plano,archivos,familia)`: cajas visibles exactas y esqueleto sin foto; no verifica foto. Sin fuente tipográfica acreditada: BLOCK.
+Plano: escena_caja [x,y,ancho,alto] de la opción elegida, fondo_escena si es parcial (rol autorizado), logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde left/right/center, espacio interlineal, tratamiento FILLED/OUTLINE. Archivos vincula peso a TTF oficial por huella. `prevision=prever_distribucion(plano,archivos,familia)`: cajas visibles exactas y esqueleto sin foto; no verifica foto. Sin fuente tipográfica acreditada: BLOCK.
 
 ## Prompt de imagen
 
-Solo foto 4:5: escena, gesto, indicio de solución, proporciones, luz, foco, encuadre. Protege cajas con superficie natural lisa; sin texto, logo, botón, gráficos, marcas.'''
+Solo foto 4:5: escena, gesto, indicio de solución, proporciones, luz, foco, encuadre. Conserva las coordenadas del foco en el lienzo; si escena_caja es parcial, la composición conserva únicamente esa ventana sin reescalar ni desplazar el foco y el resto usa el fondo del plano. Protege cajas con superficie natural lisa; sin texto, logo, botón, gráficos, marcas.'''
 
 
 def generated_contract(seen):
@@ -407,7 +410,7 @@ def build(include_contract=False):
             "asumiste. Pregunta solo si no se entiende qué comunicar.",
             "Haz las etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Antes de avanzar ejecuta evaluar_etapa; solo PASS permite consumir la salida; conserva también intentos BLOCK. Cita solo entradas necesarias, con vínculo exacto.",
             "Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.",
-            "Usa fuentes y validador vigentes; conserva recibos y muestra tabla si se solicita.",
+            "Usa fuentes y validador vigentes; conserva recibos y muestra tabla si se solicita. Los intentos bloqueados conservan su diagnóstico reproducible y sus alternativas reutilizables; no repitas la generación sin corregir la causa.",
             "Si un revisor devuelve el trabajo, corrige y repite esa etapa, hasta tres veces.",
             "Trabaja internamente. Muestra etapas, alternativas o planos solo si se solicitan. Respeta cualquier parada solicitada.",
             "Distingue las comprobaciones ejecutadas en el chat de la cadena P5 completa. No publiques ni guardes nada fuera del chat."]),
@@ -451,14 +454,15 @@ En 6–9 conserva fuentes, elecciones y descartes. Compara medidas completas, gr
         _stage(7, "Selección", seen["ART_SELECTION_V3"]),
         _stage(8, "Distribución", seen["LAYOUT_STUDY"], [
             "**Cada opción define:** " + _names(p["LAYOUT_STUDY"]["option_fields"]) + ".",
-            "**Últimas piezas, que no se repiten:**\n\n" + _bullets(
-                f"{r['piece']}: " + ", ".join(f"{TRAIT_NAMES[k]} {v}" for k, v in r["traits"].items())
-                for r in p["LAYOUT_STUDY"]["recent_layouts"]),
+            "Referencia historial: " + json.dumps({"ruta":__import__("saly_p5_layout_v1").HISTORY_PATH,"sha256":__import__("hashlib").sha256((ROOT/__import__("saly_p5_layout_v1").HISTORY_PATH).read_bytes()).hexdigest()},sort_keys=True),
+            "Resuelve el histórico de la referencia del mismo commit leído, no de ejemplos de la guía. Registra historial_distribucion=historial_layout(contenido,revision), con el JSON íntegro de esa lectura y el SHA del commit; contrasta su huella con la lectura autenticada y la referencia generada. Si diverge, actualiza la fuente/guía por su ruta, no sustituyas ni vacíes el histórico. Mantén las últimas piezas según el límite de la fuente y no declares una pieza no terminada como histórica.",
+            "Antes de elegir, identifica en cada territorio gesto/foco, dirección de mirada, área legible y recorrido; explica cómo cada propuesta responde a un atributo distinto del territorio y cómo cambia la jerarquía. No copies coordenadas de otro pedido ni justifiques con sinónimos la misma causa.",
+            "Ejecuta diagnostico_distribucion(guias,plano,options) antes de elegir; guarda el informe completo por intento, incluyendo medidas, rasgos, comparaciones históricas, pares y defectos. Un índice viable no equivale a un conjunto viable. Recupera opciones individualmente viables, corrige o sustituye las incompatibles y vuelve a medir todo el conjunto con la misma fuente y los mismos controles. No cambies el histórico, el umbral ni la causa solo para conseguir PASS. No reintentes sin delta causal. Conserva el diagnóstico PASS exacto en preflight_distribucion del aporte de etapa 8; el código lo reproduce.",
             "Distribuciones={elegida,opciones:[{name,born_from,gives_up,boxes}],decisiones:{nombre:{razon,medida,valor,dimensiones,medidas,tradeoff}}}. options idéntico a opciones. scene y focus según estudio original; medidas completas reproducidas; cuatro dimensiones del marco y pérdida concreta por alternativa. Guarda copy_aprobado en 4, territorio_elegido en 7 (SCENE_FIELDS, mismo nombre), layers=capas y escena_visible como campos descriptivos sin motivos. analisis_opciones por opción y analisis_visible para cajas visibles: grupos (roles cubiertos una vez), vacios (mayor caja vacía), dimensiones (del marco). Cada entrada: observado, funcion, rival, estado SUSTENTADO/DEFECTO/NO_VERIFICADO, evidencia [{ruta,valor}] exacta de medidas/cajas/marco. Firma agrupada: relación medida con ancla; firma sola: función del marco evidenciada. Elegida sin sustento: reexplora. Descartadas pueden fallar. Contrasta exclusiones, reserva/visible y fondo por componente de logo."]),
         _stage(9, "Plano", seen["ART_BLUEPRINT"]),
         "**Contraste obligatorio [foto/juicio;protagonista_visual,lectura_rival]** En foto aislada identifica qué acción o conflicto domina, qué evidencia lo diferencia y qué elemento contextual compite. El gesto distingue conflicto y desenlace y responde al titular. Si domina otra situación, o una lectura rival explica igual lo visible, reexplora. La presencia de todos los objetos no prueba jerarquía.",
         "**Contraste obligatorio [foto/juicio;aporte_foto,desenlace]** El gesto u objeto visible aporta la información adoptada por la exploración, y el indicio de salida previsto se distingue del conflicto sin inventar beneficios. El criterio se deriva de los elementos elegidos, no de objetos predefinidos.",
-        "Antes de aprobar el plano, registra prevision=prever_distribucion(plano,archivos,familia) y revisa grupos, espacios y firma con cajas visibles exactas. Conserva campaña/situación; titular no suple gesto. Foco delimita protagonista, no toda foto. Distancia/alineación/reserva no prueban grupo ni integración.",
+        "Conserva escena_caja y foco del estudio elegido, también si la foto ocupa una parte del lienzo. Si escena_caja es parcial, define fondo_escena={rol,color} con un rol de fondo admitido por identidad y vincula esa superficie a la revisión; no sustituyas la familia al montar. En esta guía de foto publicitaria no se admite escena nula. Los textos que queden fuera de escena deben conservar continuidad óptica, no convertirse en franjas. Antes de aprobar el plano, registra prevision=prever_distribucion(plano,archivos,familia) y revisa grupos, espacios y firma con cajas visibles exactas. Conserva campaña/situación; titular no suple gesto. Foco delimita protagonista, no toda foto. Distancia/alineación/reserva no prueban grupo ni integración.",
         "Sigue con la parte 3: `" + FOLDER + FILES[2] + "`."]) + "\n"
     three = notice + "\n\n".join([
         "# Guía P5 para ChatGPT, parte 3: revisión e imagen",

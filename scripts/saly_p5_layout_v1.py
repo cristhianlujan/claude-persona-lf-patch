@@ -60,10 +60,14 @@ REVIEW = """layout_options trae todas las distribuciones que se estudiaron, con 
 
 
 
-def load_history():
-    data = json.loads((ROOT / HISTORY_PATH).read_text(encoding="utf-8"))
+def history_rows(raw):
+    data = json.loads(raw)
     _require(data.get("schema") == "SALY_P5_LAYOUT_HISTORY_V1" and data.get("effect_authority") is False, "LAYOUT_HISTORY_SCHEMA")
-    return data["pieces"]
+    return check_history(data["pieces"])
+
+
+def load_history():
+    return history_rows((ROOT / HISTORY_PATH).read_text(encoding="utf-8"))
 
 
 def check_history(rows):
@@ -144,8 +148,10 @@ def _check_texts_fit(name, boxes, copy, canvas):
         _require(lines is not None and lines * size * 1.1 <= boxes[k][3], f"LAYOUT_TEXT_DOES_NOT_FIT:{name}:{k}")
 
 
-def accept_study(packet, response, seal):
-    """Measured options, or the exact reason why they are not real alternatives."""
+def diagnose_study(packet, response):
+    """Evaluate existing controls before admission; retain all independent defects and measured options.
+    A viable option is not a viable set or a visual judgment. No geometry is generated here.
+    """
     p = packet["payload"]
     canvas = p["canvas"]
     _require(isinstance(response, dict) and set(response) == set(p["response_fields"]) and response["schema"] == RESPONSE
@@ -153,22 +159,59 @@ def accept_study(packet, response, seal):
     options = response["options"]
     _require(isinstance(options, list) and MIN_OPTIONS <= len(options) <= MAX_OPTIONS, "LAYOUT_STUDY_OPTIONS")
     here = _stems(" ".join([*(p["territory"][k] for k in SCENE_FIELDS), *p["copy"].values()]))
-    for o in options:
-        _require(isinstance(o, dict) and set(o) == set(OPTION_FIELDS) and all(_note(o[k]) for k in OPTION_FIELDS[:3]), "LAYOUT_OPTION_FIELDS")
-        _check_boxes(o["name"], o["boxes"], p["box_keys"], canvas)
-        _check_texts_fit(o["name"], o["boxes"], p["copy"], canvas)
-        _require(len(_stems(o["born_from"]) & here) >= 2, "LAYOUT_NOT_BORN_FROM_THIS_PIECE:" + o["name"])
+    report = {"options": [], "pairs": [], "set_failures": [], "failures": []}
+    def attempt(failures, fn, *args):
+        try:
+            fn(*args)
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError, ZeroDivisionError) as exc:
+            failures.append(str(exc))
+    usable = []
+    for i,o in enumerate(options):
+        row = {"index":i, "name":o.get("name") if isinstance(o,dict) else None, "failures":[], "measures":None, "traits":None, "history":[]}
+        report["options"].append(row)
+        failed = row["failures"]
+        if not (isinstance(o,dict) and set(o)==set(OPTION_FIELDS) and all(_note(o[k]) for k in OPTION_FIELDS[:3])):
+            failed.append("LAYOUT_OPTION_FIELDS")
+            continue
+        attempt(failed, _check_boxes, o["name"], o["boxes"], p["box_keys"], canvas)
+        try:
+            row["measures"] = measures(o["boxes"],canvas)
+            row["traits"] = traits(o["boxes"],canvas)
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError, ZeroDivisionError):
+            continue  # malformed geometry cannot be compared; its original defect remains blocking
+        attempt(failed, _check_texts_fit, o["name"], o["boxes"], p["copy"], canvas)
+        attempt(failed, _require, len(_stems(o["born_from"]) & here)>=2, "LAYOUT_NOT_BORN_FROM_THIS_PIECE:"+o["name"])
         for r in p["recent_layouts"]:
-            _require(not same_layout(o["boxes"], r["boxes"], canvas), f"LAYOUT_REPEATS_A_RECENT_PIECE:{o['name']}:{r['piece']}")
-    _require(len({o["name"] for o in options}) == len(options), "LAYOUT_NAMES_REPEATED")
-    for i, a in enumerate(options):
-        for b in options[i + 1:]:
-            _require(not same_layout(a["boxes"], b["boxes"], canvas), f"LAYOUT_OPTIONS_ALIKE:{a['name']}:{b['name']}")
-            _require(not _near_same(a["born_from"], b["born_from"]), f"LAYOUT_SAME_CAUSE:{a['name']}:{b['name']}")
-    _require(len({perfil_logo(o["boxes"]) for o in options}) >= 2, "LAYOUT_LOGO_NO_RELATIVE_ALTERNATIVE")
-    if "cta" in p["copy"]:
-        _require(any(relaciones_logo(o["boxes"])["cta"]["solape_vertical_pct"] < 50 for o in options),
-                 "LAYOUT_LOGO_ALL_IN_CTA_ROW")
+            changes=changed(o["boxes"],r["boxes"],canvas)
+            same=same_layout(o["boxes"],r["boxes"],canvas)
+            row["history"].append({"piece":r["piece"],"changes":changes,"same":same})
+            attempt(failed,_require,not same,f"LAYOUT_REPEATS_A_RECENT_PIECE:{o['name']}:{r['piece']}")
+        usable.append((i,o))
+    attempt(report["set_failures"],_require,len({row["name"] for row in report["options"] if isinstance(row["name"],str)})==len(options),"LAYOUT_NAMES_REPEATED")
+    for i,a in usable:
+        for j,b in usable:
+            if j<=i: continue
+            changes=changed(a["boxes"],b["boxes"],canvas)
+            pair={"indices":[i,j],"names":[a["name"],b["name"]],"changes":changes,"failures":[]}
+            attempt(pair["failures"],_require,not same_layout(a["boxes"],b["boxes"],canvas),f"LAYOUT_OPTIONS_ALIKE:{a['name']}:{b['name']}")
+            attempt(pair["failures"],_require,not _near_same(a["born_from"],b["born_from"]),f"LAYOUT_SAME_CAUSE:{a['name']}:{b['name']}")
+            report["pairs"].append(pair)
+    if len(usable)==len(options):
+        attempt(report["set_failures"],_require,len({perfil_logo(o["boxes"]) for _,o in usable})>=2,"LAYOUT_LOGO_NO_RELATIVE_ALTERNATIVE")
+        if "cta" in p["copy"]:
+            attempt(report["set_failures"],_require,any(relaciones_logo(o["boxes"])["cta"]["solape_vertical_pct"]<50 for _,o in usable),"LAYOUT_LOGO_ALL_IN_CTA_ROW")
+    report["failures"]=[f for row in report["options"] for f in row["failures"]]+report["set_failures"]+[f for row in report["pairs"] for f in row["failures"]]
+    report["viable_indices"]=[row["index"] for row in report["options"] if not row["failures"] and row["measures"] is not None]
+    report["status"]="BLOCK" if report["failures"] or len(usable)!=len(options) else "PASS"
+    return report
+
+
+def accept_study(packet, response, seal):
+    """The same canonical admission, now backed by a recoverable diagnostic."""
+    report=diagnose_study(packet,response)
+    _require(report["status"]=="PASS", report["failures"][0] if report["failures"] else "LAYOUT_STUDY_UNVERIFIED")
+    p,options=packet["payload"],response["options"]
+    canvas=p["canvas"]
     return seal({"schema": DECISION, "study_request_sha256": packet["sha256"], "canvas": canvas, "instruction": CHOICE,
                  "choice_fields": ["chosen", "reason", "discarded"],
                  "options": [dict(json.loads(json.dumps(o)), traits=traits(o["boxes"], canvas), measures=measures(o["boxes"], canvas))

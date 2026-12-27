@@ -73,3 +73,9 @@ Replay must return the identical pin, and no incomplete subtree releases a paren
 Recovery is durable within the live PG17 ledger; archive continuity after teardown
 is not restoration of the same execution or evidence of persistent storage.
 Certification remains non-effect sandbox only. No new permissions or judge.
+
+### Recuperación de checkpoint de dependencias (candidato, sin activación)
+
+El receptor reconstruye el grupo desde los pines de revisión, descubrimiento y retorno y la ejecución hija real en el mismo PG17; el historial Python no es entrada del readback. Distingue ADMIT_EXACT_CHILD, RECOVER_EXISTING_CHILD, BIND_TERMINAL, CONSUME_TERMINAL y SKIPPED. El camino inicial no admite un hijo existente; para continuar ese caso debe usar la ruta de recuperación gobernada, no ejecutar una admisión nueva. Antes de integrar, el receptor comprueba cada retorno terminal persistido contra la relación y prueba recursiva existentes. Un retorno ajeno, pin inválido o cursor distinto bloquea con acción de subsanación. No se crea tabla, registro de permisos ni juez.
+
+Límite de calificación: rehidratar el checkpoint en la misma base no constituye recuperar una ejecución activa después de destruir PG17, ni acredita consumo real R06/R09 de perfiles productivos. La delegación profesional (resultado de un especialista, no invocación directa de su skill por el consumidor) sigue siendo candidata contractual; no cambia SUBSCRIPTION_OBSERVED ni las políticas del Núcleo.
