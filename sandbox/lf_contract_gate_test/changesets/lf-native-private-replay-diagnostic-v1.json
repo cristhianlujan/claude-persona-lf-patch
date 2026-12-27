@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-native-private-replay-diagnostic-v1",
+  "paths": {
+    "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
+    "docs/harness/consumo/carril_harness.md": "TRANSVERSAL_ASSETS",
+    "docs/harness/PLAN_MAESTRO.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-native-private-replay-diagnostic-v1.json": "CHANGESET_MANIFEST"
+  }
+}

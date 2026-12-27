@@ -144,6 +144,23 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             receipt=(root/"profile-native-continuation.json").read_text()
             self.assertNotIn("PRIVATE-FIXTURE",receipt)
             self.assertEqual(json.loads(receipt)["code"],"PRIVATE_NATIVE_REPLAY_COMPLETED")
+            self.assertNotIn("replay_diagnostic",json.loads(receipt))
+            for reason, expected in (("PROFILE_NATIVE_SEMANTIC_RECORD_REJECTED", "PROFILE_NATIVE_SEMANTIC_RECORD_REJECTED"),
+                                     ("PRIVATE-FIXTURE", "PRIVATE_NATIVE_UNCLASSIFIED_FAILURE")):
+                def blocked_replay(request):
+                    replay(request)
+                    g["private_native_replay_diagnostic"]("SEMANTIC_OR_REPORT_RECORD",409,
+                        {"code":reason,"details":{"private":"PRIVATE-FIXTURE"}})
+                    return 1
+                with patch.dict(g,{"oidc":lambda:"fixture","call_json":lambda *a:(200,reply),"main":blocked_replay}), \
+                    patch.dict(os.environ,{"GITHUB_SHA":sha,"RUNNER_TEMP":self.tmp.name}):
+                    self.assertEqual(g["run_private_native_reference"]({"execution_id":eid,"ref":ref}),1)
+                receipt=(root/"profile-native-continuation.json").read_text()
+                self.assertNotIn("PRIVATE-FIXTURE",receipt)
+                self.assertEqual(json.loads(receipt)["replay_diagnostic"],
+                    {"stage":"SEMANTIC_OR_REPORT_RECORD","http_status":409,"code":expected})
+                self.assertIsNone(g["_PRIVATE_NATIVE_DIAGNOSTIC"].get())
+                self.assertFalse((root/"profile-native-output.json").exists())
             self.assertEqual(list(Path(self.tmp.name).glob("lf-private-native-*")),[])
         finally:
             os.chdir(old)
