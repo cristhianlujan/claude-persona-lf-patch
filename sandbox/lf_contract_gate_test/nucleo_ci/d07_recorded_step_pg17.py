@@ -221,6 +221,8 @@ def profile_bridge(root, query, setup):
     names=("lf_profile_execution_trust_validation_v1","lf_profile_execution_trust_validation_v2",
            "lf_profile_step70_clean_eval_context_verify_v1","lf_profile_native_bridge_record_semantic_v1")
     functions="\n".join(function(sources[0 if i==0 else 1],name) for i,name in enumerate(names))
+    family,=mig.glob("*_lf_input_family_inheritance_reference_v1.sql")
+    functions+="\n"+function(family.read_text(),"lf_input_family_semantic_transfer_eval_for_run_v1")
     # Resolve the existing public wrapper from repository history. Reject
     # source drift rather than building a replacement recorder.
     wrappers=[]
@@ -236,10 +238,14 @@ def profile_bridge(root, query, setup):
             wrappers.append(wrapper)
     assert wrappers,"PROFILE_BRIDGE_EXISTING_RECORDER_SOURCE_MISSING"
     fixture=r"""
+    -- Same projected receipt ledger used by profile_judge_pg17.sql.
+    CREATE TABLE IF NOT EXISTS public.lf_ig_native_chat_receipt_v1(execution_id text,seq int);
     INSERT INTO public.lf_operation_registry(operation_code,version,status,source_repo,applies_to_asset_type,lifecycle_state_code)
      VALUES('EJECUCION_PERFIL_LF','v0.1','PRODUCCION_CONTROLADA_READ_ONLY','Supabase/LF_OPERATION_GOVERNANCE','PERFIL','OP_OPERATIONAL');
     INSERT INTO public.lf_operation_steps(operation_code,step_order,step_id,evidence_required,source_path,execution_order)
-     SELECT 'EJECUCION_PERFIL_LF',n,s,'fixture','fixture/profile',n FROM (VALUES(40,'input_validate'),(50,'execute_profile'),(60,'output_validate'),(70,'semantic_judge')) v(n,s);
+     SELECT 'EJECUCION_PERFIL_LF',n,s,'fixture','fixture/profile',n FROM (VALUES(0,'init_execution'),(10,'router'),(20,'profile_resolve'),(30,'profile_source_read'),
+       (40,'input_validate'),(45,'context_admission'),(47,'research_baseline_freeze'),(50,'execute_profile'),
+       (60,'output_validate'),(70,'semantic_judge'),(80,'report_output')) v(n,s);
     INSERT INTO public.lf_operation_judges(operation_code,judge_code,judge_path,pass_if,fail_if,result_values,status)
      VALUES('EJECUCION_PERFIL_LF','JUDGE-EJECUCION-PERFIL-LF-v0.1','fixture/profile','[]','[]',
      '["STEP_PASS_WITH_EVIDENCE","BLOCKED_STEP_NOT_CLEAN","RETURN_TO_ROUTER"]','ACTIVE_ENFORCEMENT');
@@ -249,7 +255,9 @@ def profile_bridge(root, query, setup):
      FROM public.lf_operation_steps WHERE operation_code='EJECUCION_PERFIL_LF';
     INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,contract_code,purpose,blocking_code,mini_judge_code,status,next_if_pass)
      VALUES('EJECUCION_PERFIL_LF','semantic_judge',70,70,'CONTRACT-EJECUCION-PERFIL-LF-v0.1','Validar soporte semántico.',
-     'BLOCKED_EJECUCION_PERFIL_LF_SEMANTIC_JUDGE_NOT_CLEAN','JUDGE-EJECUCION-PERFIL-LF-v0.1','ACTIVE_ENFORCEMENT','report_output');
+     'BLOCKED_EJECUCION_PERFIL_LF_SEMANTIC_JUDGE_NOT_CLEAN','JUDGE-EJECUCION-PERFIL-LF-v0.1','ACTIVE_ENFORCEMENT','report_output'),
+     ('EJECUCION_PERFIL_LF','report_output',80,80,'CONTRACT-EJECUCION-PERFIL-LF-v0.1','Reportar resultado verificado.',
+     'BLOCKED_EJECUCION_PERFIL_LF_REPORT_OUTPUT_NOT_CLEAN','JUDGE-EJECUCION-PERFIL-LF-v0.1','ACTIVE_ENFORCEMENT',NULL);
     INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_path,target_repo,status,manifest,created_by_execution_id,idempotency_key,request_sha256)
      SELECT 'ZZT-A3-PROFILE','EJECUCION_PERFIL_LF','PERFIL','FIXTURE-PROFILE','fixture/profile',target_repo,'IN_PROGRESS',
       jsonb_set(manifest,'{profile_handoff,skill_run_id}','"A3-PROFILE"')||
@@ -260,7 +268,10 @@ def profile_bridge(root, query, setup):
       '{"escribe":false,"target_code":"FIXTURE-PROFILE","target_path":"fixture/profile","operacion_requerida":"EJECUCION_PERFIL_LF"}');
     INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload,created_by_execution_id)
      SELECT 'ZZT-A3-PROFILE',n,s,'STEP_PASS_WITH_EVIDENCE','fixture/'||s,p,'ZZT-A3-PARENT'
-     FROM (VALUES(40,'input_validate',jsonb_build_object('scope_authority_packet_sha256','sha256:'||repeat('b',64))),
+     FROM (VALUES(0,'init_execution','{}'::jsonb),(10,'router','{}'::jsonb),
+     (20,'profile_resolve','{}'::jsonb),(30,'profile_source_read','{}'::jsonb),
+     (45,'context_admission','{}'::jsonb),(47,'research_baseline_freeze','{}'::jsonb),
+     (40,'input_validate',jsonb_build_object('scope_authority_packet_sha256','sha256:'||repeat('b',64))),
      (50,'execute_profile',jsonb_build_object('raw_output_sha256',repeat('a',64),'candidate_digest','sha256:'||repeat('a',64))),
      (60,'output_validate','{"deterministic_validation":{"status":"PASS"}}'::jsonb)) v(n,s,p);
     CREATE TEMP TABLE bridge_before AS SELECT step_id,evidence_ref,evidence_payload,status FROM public.lf_operation_execution_steps WHERE execution_id='ZZT-A3-PROFILE';
@@ -318,11 +329,45 @@ $new$;
       ASSERT NOT EXISTS(SELECT 1 FROM bridge_before b JOIN public.lf_operation_execution_steps s USING(step_id)
         WHERE s.execution_id='ZZT-A3-PROFILE' AND (s.evidence_payload,s.evidence_ref,s.status) IS DISTINCT FROM (b.evidence_payload,b.evidence_ref,b.status)),r::text;
       SELECT count(*) INTO cnt FROM public.lf_operation_execution_steps WHERE execution_id='ZZT-A3-PROFILE';
-      ASSERT cnt=4 AND private.lf_execution_cursor_v1('ZZT-A3-PROFILE')->>'next_step'='semantic_judge',r::text;
+      ASSERT cnt=10 AND private.lf_execution_cursor_v1('ZZT-A3-PROFILE')->>'next_step'='semantic_judge',r::text;
       r:=public.lf_profile_native_bridge_record_semantic_v1('ZZT-A3-PARENT',(SELECT review FROM bridge_input),'fixture/review','ZZT-A3-PARENT');
       ASSERT r->>'blocking_code'='BLOCK_PROFILE_NATIVE_SEMANTIC_EXECUTION_INVALID',r::text;
     END $bridge$;
-    SELECT 'PROFILE_BRIDGE_D07_REJECTION_PG17_PASS exact_bridge=true recorder=true claim=true rollback=true no_effect=true';
+    -- Synthetic review follows the SAME_CONTEXT V3 evidence shape already
+    -- exercised by profile_judge_pg17.sql; no claim of business evaluation.
+    -- The original 40/50/60 evidence and D07 source receipt remain immutable.
+    DO $retry$
+    DECLARE v jsonb; j jsonb; review jsonb; r jsonb; order0 jsonb; retry0 jsonb;
+    BEGIN
+      order0:=private.lf_d07_recorded_step_latest_v1('ZZT-A3-PROFILE','semantic_judge')->'order';
+      ASSERT order0->>'state'='DISPATCHED',order0::text;
+      v:=jsonb_build_object('review_mode','CURRENT_CONTEXT_REVIEW','verdict','PASS_REVIEWED_CURRENT_CONTEXT',
+       'candidate_sha256',repeat('a',64),'scope_packet_sha256',repeat('b',64),'reviewer_is_producer',true,
+       'producer_independence_proven',false,'model_call_count',0,'blocking_codes','[]'::jsonb,'unsupported_claims','[]'::jsonb);
+      j:=v||jsonb_build_object('source_refs',jsonb_build_array('fixture'),'resolved_context_refs',jsonb_build_array('fixture'),
+       'router_direct_consistency','NOT_TESTED','counterfactual_result','PASS','decision_checks',
+       (SELECT jsonb_object_agg(k,jsonb_build_object('result',true)) FROM unnest(string_to_array(
+        'context_resolution_valid evidence_supported decision_resolves_objective authority_resolution_valid constraints_preserved claims_authorized materiality_handled_correctly tradeoff_defensible acceptance_detects_wrong_implementation handoff_implementation_ready counterfactual_trajectory',' ')) k)
+        ||'{"router_direct_consistency":{"result":"not_applicable","applicability":"ROUTER_ONLY"}}'::jsonb);
+      review:=v||jsonb_build_object('status','PASS','validator_status','PASS','judge_v3_evidence',j,'result',v);
+      r:=public.lf_profile_native_bridge_record_semantic_v1('ZZT-A3-PROFILE',review,'fixture/review-corrected','ZZT-A3-PARENT');
+      ASSERT r->>'status'='SEMANTIC_JUDGE_RECORDED' AND r->>'next_step'='report_output',r::text;
+      retry0:=private.lf_d07_recorded_step_latest_v1('ZZT-A3-PROFILE','semantic_judge')->'order';
+      ASSERT retry0->>'state'='STEP_REVALIDATED' AND retry0->>'source_d06_receipt_sha256'=order0->>'source_d06_receipt_sha256'
+        AND retry0->'budget'=order0->'budget',retry0::text;
+      ASSERT EXISTS(SELECT 1 FROM private.lf_harness_dispatch_v1 WHERE execution_id='ZZT-A3-PROFILE'
+        AND dispatch_id=(order0->>'dispatch_id')::bigint AND status='DONE'),retry0::text;
+      ASSERT NOT EXISTS(SELECT 1 FROM bridge_before b JOIN public.lf_operation_execution_steps s USING(step_id)
+        WHERE s.execution_id='ZZT-A3-PROFILE' AND (s.evidence_payload,s.evidence_ref,s.status) IS DISTINCT FROM (b.evidence_payload,b.evidence_ref,b.status)),'producer changed';
+      r:=public.lf_record_profile_execution_step_v1('ZZT-A3-PROFILE','report_output','fixture/report',
+        jsonb_build_object('result','PASS_REVIEWED_CURRENT_CONTEXT','profile_code','FIXTURE-PROFILE',
+         'execution_id','ZZT-A3-PROFILE','no_write_performed',true,'candidate_sha256',repeat('a',64),
+         'scope_packet_sha256',repeat('b',64)),'ZZT-A3-PARENT');
+      ASSERT r->>'status'='STEP_PASS_WITH_EVIDENCE',r::text;
+      ASSERT (SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id='ZZT-A3-PROFILE'
+        AND status='STEP_PASS_WITH_EVIDENCE')=11,r::text;
+    END $retry$;
+    SELECT 'PROFILE_BRIDGE_D07_REJECTION_PG17_PASS exact_bridge=true recorder=true claim=true revalidated=true report_80=true rollback=true no_effect=true synthetic_review=true';
     """
     output=query("BEGIN;\n"+setup+"\nSET LOCAL check_function_bodies=off;\n"+functions+"\n"+wrappers[-1]+"\n"+fixture+patch+cases+"\nROLLBACK;")
     assert "PROFILE_BRIDGE_D07_REJECTION_PG17_PASS" in output,output
