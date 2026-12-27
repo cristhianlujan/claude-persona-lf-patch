@@ -3416,8 +3416,8 @@ def run_creator_flexible_r09(changed):
     if reference_test:
         if sum(line.startswith("R09_REFERENCE_CANDIDATE_PASS ") for line in lines) != 1 or lines.count("R09_REFERENCE_ROLLBACK_PASS") != 1 or lines.count("R09_REFERENCE_BASELINE_BLOCK PASS two profiles, exact policy gate") != 1:
             raise RuntimeError("R09_REFERENCE_EVIDENCE_MISSING")
-        incremental = common["ValidationReport"](("A_B", "C"), name="r09-incremental-homologation")
-        for domain, marker in (("A_B", "R09_INCREMENTAL_A_B_PASS "), ("C", "R09_INCREMENTAL_C_PASS ")):
+        incremental = common["ValidationReport"](("A_B", "C", "PERSISTENCE"), name="r09-incremental-homologation")
+        for domain, marker in (("A_B", "R09_INCREMENTAL_A_B_PASS "), ("C", "R09_INCREMENTAL_C_PASS "), ("PERSISTENCE", "R09_PERSISTENCE_WRITER_PASS ")):
             incremental.check(domain, sum(line.startswith(marker) for line in lines) == 1,
                               "R09_INCREMENTAL_EVIDENCE_MISSING", {"action": "Run the exact ordered cases and verify the receipt marker"})
         incremental.raise_if_failed()

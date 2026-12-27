@@ -376,10 +376,99 @@ BEGIN IF $1='SKILL' THEN RETURN private.lf_skill_component_contract_v1($2); END 
       assert.equal((await compatible(pin)).compatible,true);
       assert.equal(await sha(await contractOf(skill)),pin.digest);
       console.log('R09_INCREMENTAL_C_PASS '+JSON.stringify({id:c,blocked:rejected.blocking_code,affected:drift.affected_consumers,unaffected:unrelated.code,invocations:0,history_unchanged:true,rollback_exact:true,fixture_only:true}));
+
+      // Persistence extension: exact writer, operative envelope and immutable pins.
+      // Authority is a disposable test contract, NOT a Train qualification.
+      await db.exec(`
+CREATE SCHEMA IF NOT EXISTS transversal;
+DROP TABLE public.lf_error_knowledge;
+CREATE TABLE transversal.error_knowledge(id uuid DEFAULT gen_random_uuid() NOT NULL,codigo text,categoria text NOT NULL,titulo text NOT NULL,descripcion text,causa_raiz text,patron text,prevencion text,validacion text,severidad text,frecuencia integer DEFAULT 1 NOT NULL,primera_vez timestamp with time zone DEFAULT now() NOT NULL,ultima_vez timestamp with time zone DEFAULT now() NOT NULL,lote_origen text,pr text,estado text DEFAULT 'activo'::text NOT NULL,evidencia text,created_at timestamp with time zone DEFAULT now() NOT NULL,updated_at timestamp with time zone DEFAULT now() NOT NULL,lifecycle_phase text DEFAULT 'construction'::text NOT NULL,consumer_role text[] DEFAULT ARRAY['Architect'::text] NOT NULL,root_cause_family text,detectability text,source_context text,source_ref text);
+CREATE VIEW public.lf_error_knowledge AS  SELECT id,
+    codigo,
+    categoria,
+    titulo,
+    descripcion,
+    causa_raiz,
+    patron,
+    prevencion,
+    validacion,
+    severidad,
+    frecuencia,
+    primera_vez,
+    ultima_vez,
+    lote_origen,
+    pr,
+    estado,
+    evidencia,
+    created_at,
+    updated_at,
+    lifecycle_phase,
+    consumer_role,
+    root_cause_family,
+    detectability,
+    source_context,
+    source_ref
+   FROM transversal.error_knowledge;
+CREATE TABLE public.lf_eventos(id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,evento_tipo text NOT NULL,entidad_tipo text NOT NULL,entidad_codigo text,descripcion text NOT NULL,severidad text DEFAULT 'INFO'::text NOT NULL,payload jsonb DEFAULT '{}'::jsonb NOT NULL,origen text DEFAULT 'DERIVE_FROM_EXECUTION_ID'::text NOT NULL,migration_batch_id uuid,created_at timestamp with time zone DEFAULT now() NOT NULL,created_by_execution_id text DEFAULT 'UNKNOWN'::text NOT NULL,updated_by_execution_id text,updated_at timestamp with time zone);
+CREATE TABLE private.lf_event_type_contracts_v2(event_type text NOT NULL,contract_mode text NOT NULL,allowed_evidence_schemas text[] DEFAULT '{}'::text[] NOT NULL,rationale text NOT NULL,active boolean DEFAULT true NOT NULL,created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,updated_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,contract_version integer DEFAULT 1 NOT NULL,governance_state text DEFAULT 'LEGACY_IMPORTED'::text NOT NULL,contract_sha256 text,last_change_request_id bigint,last_change_event_id bigint,last_changed_by_execution_id text);
+ALTER TABLE public.lf_operation_contracts ADD COLUMN contract_code text,ADD COLUMN required_before_write jsonb;
+`);
+      const pc=snap.persistence_contracts;
+      await q("INSERT INTO public.lf_operation_contracts(operation_code,status,contract_code,required_before_write) VALUES($1,$2,$3,$4::jsonb)",[pc.operation.operation_code,pc.operation.status,pc.operation.contract_code,sqljson(pc.operation.required_before_write)]);
+      await q("INSERT INTO private.lf_event_type_contracts_v2(event_type,active,contract_mode,allowed_evidence_schemas,rationale) VALUES($1,$2,$3,$4,'Sandbox incoming contract snapshot')",[pc.event.event_type,pc.event.active,pc.event.contract_mode,pc.event.allowed_evidence_schemas]);
+      for(const x of snap.persistence_defs){
+        assert.equal(createHash('sha256').update(x.def).digest('hex'),x.sha256,x.proname);
+        await db.exec(x.def);
+      }
+      await db.exec(`
+CREATE TRIGGER fixture_origin BEFORE INSERT ON public.lf_eventos FOR EACH ROW EXECUTE FUNCTION private.fn_lf_event_origin_provenance_v1();
+CREATE TRIGGER fixture_contract BEFORE INSERT ON public.lf_eventos FOR EACH ROW EXECUTE FUNCTION private.fn_enforce_lf_event_type_contract_v2();
+CREATE TRIGGER fixture_event_immutable BEFORE UPDATE OR DELETE ON public.lf_eventos FOR EACH ROW EXECUTE FUNCTION private.fn_block_lf_eventos_mutation();
+CREATE TRIGGER fixture_component_immutable BEFORE UPDATE OR DELETE ON private.lf_component_revisions_v1 FOR EACH ROW EXECUTE FUNCTION private.lf_component_immutable_v1();
+`);
+      const lesson={codigo:guidance.repair.code,patron:error,categoria:'CONTRACT',titulo:'Late native request must be prepared',descripcion:'Observed missing selected capability request',causa_raiz:'Late request absent at first invocation',prevencion:guidance.repair.prevention,validacion:guidance.repair.validation,severidad:'Medium',lifecycle_phase:'VALIDATION',consumer_role:['GPT_NATIVE'],root_cause_family:'R5_EROSION_PROCESO',detectability:'LOUD_EARLY',source_context:'R09 isolated verified correction',source_ref:'fixture://'+a+'/'+recovered.receipt_sha256,evidencia:failedHash+'...'+goodHash};
+      const write=(operation)=>v("SELECT public.lf_write_pipeline_ekb_v1($1,$2::jsonb,$3) value",[operation,sqljson(lesson),a]);
+      await q('SAVEPOINT denied_ekb');
+      await assert.rejects(()=>write(op),e=>e.code==='42501');
+      await q('ROLLBACK TO SAVEPOINT denied_ekb');
+      assert.equal(await v("SELECT count(*)::int value FROM public.lf_error_knowledge"),0);
+      const stored=await write(pc.operation.operation_code);
+      assert.equal(stored.classification,'NEW_ERROR');
+      assert.equal(stored.frequency_after,1);
+      const event=await v("SELECT payload value FROM public.lf_eventos WHERE id=$1",[stored.event_id]);
+      assert.equal(event.source_ref,lesson.source_ref);
+      assert.equal(event.producer,'LF_PIPELINE_EKB_WRITER_V1');
+      assert.equal(event.acceptance_declared,false);
+      assert.equal(event.ekb_id,stored.ekb_id);
+      const durable=await recipe(error,failedHash);
+      assert.equal(durable.repair.code,lesson.codigo);
+      assert.equal(durable.results[0].source_ref,lesson.source_ref);
+      assert.equal(durable.results[0].applicability,'REQUIRES_CURRENT_JUDGMENT');
+      assert.equal(durable.effect_authority,false);
+      // Same-source replay follows the existing caller lock/readback pattern,
+      // not a claim that the writer itself deduplicates or B is a recurrence.
+      const already=await v("SELECT count(*)::int value FROM public.lf_eventos WHERE entidad_tipo='LF_PIPELINE_EKB' AND entidad_codigo=$1 AND payload->>'producer'='LF_PIPELINE_EKB_WRITER_V1' AND payload->>'source_ref'=$2",[lesson.codigo,lesson.source_ref]);
+      assert.equal(already,1);
+      if(!already) await write(pc.operation.operation_code);
+      assert.equal(await v("SELECT frecuencia value FROM public.lf_error_knowledge WHERE codigo=$1",[lesson.codigo]),1);
+      assert.equal(await v("SELECT count(*)::int value FROM public.lf_eventos"),1);
+      await q('SAVEPOINT immutable_event');
+      await assert.rejects(()=>q("UPDATE public.lf_eventos SET descripcion='rewrite'"),e=>e.code==='55000');
+      await q('ROLLBACK TO SAVEPOINT immutable_event');
+      const canonical=await v("SELECT private.lf_component_revision_digest_v1('SKILL',$1,$2::jsonb,$3::jsonb) value",[skill,sqljson(pin.material.contract),sqljson(pin.material.implementation)]);
+      const contractDigest=await v("SELECT private.lf_component_digest_v1($1::jsonb) value",[sqljson(pin.material.contract)]);
+      await q("INSERT INTO private.lf_component_revisions_v1 VALUES('SKILL',$1,$2::jsonb,$3::jsonb,$4,$5)",[skill,sqljson(pin.material.contract),sqljson(pin.material.implementation),contractDigest,canonical]);
+      assert.equal((await compatible({code:skill,digest:canonical})).compatible,true);
+      await q('SAVEPOINT immutable_component');
+      await assert.rejects(()=>q("UPDATE private.lf_component_revisions_v1 SET contract='{}' WHERE revision_sha256=$1",[canonical]),e=>/LF_COMPONENT_HISTORY_IMMUTABLE/.test(e.message));
+      await q('ROLLBACK TO SAVEPOINT immutable_component');
+      assert.deepEqual(await q("SELECT receipt_sha256,decision_material FROM private.lf_execution_transition_receipts_v1 ORDER BY receipt_sha256"),oldReceipts);
+      console.log('R09_PERSISTENCE_WRITER_PASS '+JSON.stringify({writer:stored.writer,writer_event_id:stored.event_id,frequency:stored.frequency_after,source_ref:lesson.source_ref,recipe_hash:durable.repair.knowledge_sha256,canonical_revision:canonical,duplicate_source_seen:true,history_unchanged:true,fixture_authority:true,production_write:false,qualification_receipt:false}));
     } finally {
       await q('ROLLBACK TO SAVEPOINT incremental_pilot');
     }
 
+    assert.equal(await v("SELECT to_regclass('transversal.error_knowledge')::text value"),null);
     // Remove the wildcard eligibility in the local transaction and ensure no further call.
     await q("UPDATE public.lf_skill_selection_registry_v1 SET descriptor_status='STALE' WHERE skill_code=$1",[skill]);
     const stale=await invoke(ids[0],{execution_id:ids[0],request:{unresolved_reasons:[],candidates:[]}});
