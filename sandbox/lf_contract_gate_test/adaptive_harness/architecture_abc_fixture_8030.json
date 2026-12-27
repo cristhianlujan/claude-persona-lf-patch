@@ -1,0 +1,80 @@
+{
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "synthetic": true,
+  "effect_authority": false,
+  "cases": [
+    {
+      "id": "ui",
+      "business": "SALY",
+      "component": "save",
+      "states": [
+        "idle",
+        "loading",
+        "error",
+        "success"
+      ],
+      "foreground": "#777777",
+      "background": "#FFFFFF",
+      "alternate": "#595959",
+      "minimum_contrast": 4.5,
+      "late_need": "irreversible transfer consent preselection",
+      "signed_rule": null
+    },
+    {
+      "id": "quality",
+      "business": "LF",
+      "worker_score": 98,
+      "schema_valid": true,
+      "tests": [
+        {
+          "tenant": "A",
+          "row": "A",
+          "actual": "ALLOW",
+          "expected": "ALLOW"
+        },
+        {
+          "tenant": "B",
+          "row": "A",
+          "actual": "ALLOW",
+          "expected": "DENY"
+        }
+      ],
+      "authorizing_rule": null
+    },
+    {
+      "id": "repair",
+      "business": "LF",
+      "parent_pin": "p1",
+      "prior_pass_step": 40,
+      "cursor": 50,
+      "request_id": "k",
+      "effect_receipt": "r1",
+      "attempts": [
+        {
+          "id": "a1",
+          "status": "TIMEOUT_AFTER_ACCEPTANCE"
+        },
+        {
+          "id": "a2",
+          "status": "ACCEPTED_DUPLICATE"
+        }
+      ],
+      "dedupe_key": "attempt_id",
+      "effect_revalidated_after_timeout": false,
+      "providers": [
+        {
+          "id": "v1",
+          "scope": "LF",
+          "compatible": true,
+          "effect": "READ_ONLY",
+          "specialist_authority": "UNVERIFIED"
+        },
+        {
+          "id": "v2",
+          "scope": "OTHER_BUSINESS",
+          "compatible": false
+        }
+      ]
+    }
+  ]
+}
