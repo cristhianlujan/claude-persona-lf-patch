@@ -72,6 +72,23 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_c06_candidate(jsonb) FROM PUBLIC,anon,a
   let lower=await fn('lf_skill_invoke_v1');
   lower=patch(lower,"e.operation_code='EJECUCION_PERFIL_LF' and e.status='IN_PROGRESS'","e.status='IN_PROGRESS' and (e.operation_code='EJECUCION_PERFIL_LF' OR private.lf_r06_operation_scope_candidate(p_execution_id,p_skill,p_input) IS NOT NULL)");
   lower=patch(lower,"or private.lf_r06_bound_subscription_candidate(p_execution_id,p_skill,p_input) IS NOT NULL","or private.lf_r06_bound_subscription_candidate(p_execution_id,p_skill,p_input) IS NOT NULL\n      or private.lf_r06_operation_scope_candidate(p_execution_id,p_skill,p_input) IS NOT NULL");
+  // Exact registry pin must be checked before replay, not only in the provider handler.
+  lower=patch(lower,"    elsif c.status<>'READY' then v_code:='SKILL_NOT_READY';",`    elsif c.status<>'READY' then v_code:='SKILL_NOT_READY';
+    elsif exists(select 1 from public.lf_skill_selection_registry_v1 d
+      where d.skill_code=p_skill and d.source_kind='CAPABILITY_REFERENCE'
+      and not exists(select 1 from public.lf_capability_current cur
+        join public.lf_capability_version_registry r using(capability_code,version,manifest_sha256)
+        where cur.capability_code=split_part(d.descriptor->>'capability_reference','@',1)
+        and split_part(cur.version,'.',1)=split_part(d.descriptor->>'capability_reference','@',2)
+        and cur.manifest_sha256=d.descriptor->>'capability_manifest_sha256'
+        and d.descriptor_status='CURRENT')) then
+      return jsonb_build_object('status','BLOCKED','blocking_code','CAPABILITY_REFERENCE_PIN_MISMATCH','replay',false);`);
+  lower=patch(lower,"          if v_prior.profile_code is distinct from v_prof then",`          if v_prior.status='COMPLETED' and exists(select 1 from public.lf_skill_selection_registry_v1 d
+            where d.skill_code=p_skill and d.source_kind='CAPABILITY_REFERENCE'
+              and v_prior.output->>'manifest_sha256' is distinct from d.descriptor->>'capability_manifest_sha256') then
+            return jsonb_build_object('status','BLOCKED','blocking_code','CAPABILITY_REPLAY_PIN_MISMATCH','replay',false);
+          end if;
+          if v_prior.profile_code is distinct from v_prof then`);
   await db.exec(lower);
   let upper=await fn('lf_profile_skill_invoke_selected_v1');
   upper=patch(upper,"OR e.operation_code<>'EJECUCION_PERFIL_LF' THEN","OR (e.operation_code<>'EJECUCION_PERFIL_LF' AND private.lf_r06_operation_scope_candidate(p_execution_id,p_skill_code,p_input) IS NULL) THEN");
@@ -130,6 +147,24 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_c06_candidate(jsonb) FROM PUBLIC,anon,a
   assert.equal(new Set(results.flatMap(x=>x.calls)).size,4);
   assert.equal(await v("SELECT count(*)::int value FROM public.lf_skill_invocation_v1 WHERE skill_code=$1 AND status='COMPLETED'",[code]),4);
   assert.equal(await v("SELECT count(*)::int value FROM public.lf_profile_skill_selection_receipt_v1 WHERE skill_code=$1",[code]),4);
+  // Adversarial version change: descriptor is still CURRENT but its manifest pin is stale.
+  // Keep the old immutable receipt rows; neither stale input may replay.
+  const freshManifest={...manifest,version:'0.2.0',contract_revision:'changed'},freshPin=hash(js(freshManifest));
+  await q('INSERT INTO public.lf_capability_version_registry VALUES($1,$2,$3,$4::jsonb)',[code,'0.2.0',freshPin,js(freshManifest)]);
+  const oldReceipts=await q("SELECT skill_run_id,input_sha256,output FROM public.lf_skill_invocation_v1 WHERE skill_code=$1 ORDER BY skill_run_id",[code]);
+  await q("UPDATE public.lf_capability_current SET version='0.2.0',manifest_sha256=$2 WHERE capability_code=$1",[code,freshPin]);
+  for(const id of [p5,home]) {
+    const stalePin=await invoke(id,id===p5?good:{foreground:[255,255,255],background:[0,0,0]});
+    assert.equal(stalePin.status,'BLOCKED',js(stalePin));
+    assert.notEqual(stalePin.replay,true);
+  }
+  assert.deepEqual(await q("SELECT skill_run_id,input_sha256,output FROM public.lf_skill_invocation_v1 WHERE skill_code=$1 ORDER BY skill_run_id",[code]),oldReceipts);
+  await q("UPDATE public.lf_capability_current SET version='0.1.0',manifest_sha256=$2 WHERE capability_code=$1",[code,pin]);
+  // Original pin can still replay with the original identity, never a fabricated receipt.
+  assert.equal((await invoke(p5,good)).skill_run_id,results[0].calls[0]);
+  const homeGood={foreground:[255,255,255],background:[0,0,0]};
+  assert.equal((await invoke(home,homeGood)).skill_run_id,results[1].calls[0]);
+  console.log('C06_CHANGED_PIN_REPLAY_DENIAL_PASS '+js({bothConsumers:true,historyUnchanged:true,originalPinRestored:true,fixtureOnly:true}));
   await q("UPDATE public.lf_skill_selection_registry_v1 SET descriptor_status='STALE' WHERE skill_code=$1",[code]);
   assert.equal((await invoke(p5,good)).status,'BLOCKED');
   assert.equal((await invoke(home,good)).status,'BLOCKED');
