@@ -11,6 +11,7 @@ check=m["terminal_readback"]
 _program_tests=runpy.run_path(str(Path(__file__).with_name("test_program_continuity.py")))
 ProgramAdmission=_program_tests["ProgramAdmission"]
 ProgramRunnerBinding=_program_tests["RunnerBinding"]
+from test_composition_c_candidate import CompositionCandidate
 checkpoint=m["failure_checkpoint"]
 
 class CIRecoveryBoundary(unittest.TestCase):
@@ -262,6 +263,79 @@ class NativePreAdmissionProof(unittest.TestCase):
                         exhausted.replace("return read()","return write()"),
                         "NATIVE_PG17_CONSUMED={}\n"+exhausted):
             self.assertFalse(check(current,invalid))
+
+    def test_atomic_initial_admission_abort_is_source_bound(self):
+        import ast
+        import subprocess
+        from functools import lru_cache
+        @lru_cache(None)
+        def load(path):
+            return subprocess.check_output(["git","show","HEAD:"+path],
+                cwd=Path(__file__).resolve().parents[4]).decode("utf-8")
+        locations=m["historical_transport_lines"](load)
+        script="/fixture/scripts/lf_profile_native_resume.py"
+        def transport(scope,fn,stmt):
+            line=next(i for i,v in locations.items() if v==(scope,stmt))
+            return f'File "{script}", line {line}, in {fn}\n    {stmt}\n'
+        call=next(n.value for n in self.funcs["admit_operation"].body if isinstance(n,ast.Assign)
+                  and any(isinstance(t,ast.Name) and t.id=="init" for t in n.targets))
+        excerpt=self.source.splitlines()[call.lineno-1:call.end_lineno]
+        first='init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate,program=program)'
+        parent='parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,config["scope"],mandate,program=program)'
+        def trace(reason,op,caller=first):
+            return ("PG17_NATIVE_SQL_ERROR: ERROR:  "+reason+"\n"
+              +"DETAIL:  Failing row contains ("+op+", field_a, null).\n"
+              +"Traceback (most recent call last):\n"
+              +transport((),"<module>","sys.exit(main())")
+              +transport(("main",),"main",'return adapter["run"](receiver,native_dispatch=receiver)')
+              +self.frame("run","return _run(receiver,native_dispatch)")
+              +self.frame("_run",caller)
+              +f'File "{self.path}", line {call.lineno}, in admit_operation\n'
+              +"\n".join(excerpt[:2])+f"\n    ...<{len(excerpt)-4} lines>...\n"
+              +"\n".join(excerpt[-2:])+"\n"
+              +transport(("GitHubIssueDispatchReceiver","sql"),"sql",'raise RuntimeError("NATIVE_PG17_SQL_FAILED")')
+              +"RuntimeError: NATIVE_PG17_SQL_FAILED\n"
+              +"##[error]Process completed with exit code 1.\n")
+        check=lambda log,source=self.source,run=42,loader=load: m["native_atomic_admission_abort"](source,log,loader,run)
+        a=trace('null value in column "field_a" of relation "lf_operation_step_contracts" violates not-null constraint',"OP_NATIVE_42")
+        b=trace('new row for relation "lf_operation_registry" violates check constraint "fixture_check"',"OP_NATIVE_42")
+        c=trace('duplicate key value violates unique constraint "fixture_key"',"OP_NATIVE_42_PARENT",parent)
+        dynamic_parent='parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,{},config["scope"],mandate,dynamic_envelope=envelope)'
+        d=trace('duplicate key value violates unique constraint "fixture_key"',"OP_NATIVE_42_PARENT",dynamic_parent)
+        for log in (a,b,c,d):
+            self.assertTrue(check(log))
+            self.assertTrue(check("\n".join("2000-01-01T00:00:00.0000000Z "+l for l in log.splitlines())))
+        for invalid in (a.replace("OP_NATIVE_42","OP_NATIVE_420"),
+                        a.replace("null value", "connection lost"),
+                        a.replace("DETAIL:", "NOTICE:"),
+                        a.replace("NATIVE_PG17_SQL_FAILED","NATIVE_RESPONSE_TIMEOUT_NONTERMINAL"),
+                        a.replace(first,'init=admit_operation(receiver,eid,op,steps,continuation_template,binding,config["scope"],mandate,program=program)'),
+                        a.replace("in admit_operation","in foreign"),
+                        a.replace(f"...<{len(excerpt)-4} lines>...", f"...<{len(excerpt)-5} lines>..."),
+                        d.replace("OP_NATIVE_42_PARENT","OP_NATIVE_42_CHILD"),
+                        "NATIVE_PG17_ADMISSION_OPEN={}\n"+d,
+                        a+a,"missing archive",
+                        a+"NATIVE_PG17_ADMISSION_OPEN={}","NATIVE_PG17_CLAIMED={}\n"+a,
+                        "LF_NATIVE_PROGRAM_STAGE_ADMITTED={}\n"+a,
+                        a+"NATIVE_PG17_CONSUMED={}",a.replace("exit code 1","exit code 2")):
+            self.assertFalse(check(invalid))
+        self.assertFalse(check(a,run=43))
+        self.assertFalse(check(a,source=self.source.replace('COMMIT;""",eid,"",op=op', 'COMMIT; SELECT 1;""",eid,"",op=op',1)))
+        self.assertFalse(check(a,source=self.source.replace(first, "other()\n        "+first,1)))
+        self.assertFalse(check(a,loader=lambda path:None))
+        def different_transport(path):
+            material=load(path)
+            if path.endswith("native_resume_candidate.patch"):
+                material=material.replace('check=False, text=True, timeout=20','check=False, text=True, timeout=21')
+            return material
+        self.assertFalse(check(a,loader=different_transport))
+
+    def test_purpose_rejected_before_admission(self):
+        from types import SimpleNamespace
+        for purpose in (None,"","   ",7):
+            step={"step_id":"fixture","criteria":["Evidence"],"source_paths":[],"purpose":purpose}
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_STEP_CONFIG_INVALID"):
+                m["prepare_steps"](SimpleNamespace(),Path("."),[step])
 
     def test_missing_archive_is_not_proof(self):
         self.assertFalse(self.check(self.source,"missing receipt"))
@@ -2417,7 +2491,7 @@ class SuccessorReadback(unittest.TestCase):
                      "effect_authority":False,"lease":{"held":False}}
         self.open={"state":"OPEN","effect_authority":False,
                    "offer":{"execution_id":self.eid,"cursor_step":"apply"}}
-    def call(self,readbacks):
+    def call(self,readbacks,**kwargs):
         class Receiver:
             def __init__(self,rows):
                 self.rows=iter(rows); self.enqueues=0
@@ -2427,7 +2501,7 @@ class SuccessorReadback(unittest.TestCase):
                     self.enqueues+=1; return {"enqueued":1}
                 return next(self.rows)
         r=Receiver(readbacks)
-        return m["resolve_consumed_successor"](r,self.eid,self.receipt,self.steps),r.enqueues
+        return m["resolve_consumed_successor"](r,self.eid,self.receipt,self.steps,**kwargs),r.enqueues
     def test_existing_offer(self):
         self.assertEqual(self.call([{"execution":self.active,"offer":self.open}]),(self.open,0))
     def test_recover_missing_offer(self):
@@ -2444,6 +2518,28 @@ class SuccessorReadback(unittest.TestCase):
     def test_canonical_block_is_preserved(self):
         with self.assertRaisesRegex(RuntimeError,"CANONICAL_BLOCK.*NATIVE_PARENT_BINDING_INVALID"):
             self.call([{"execution":self.active,"offer":{"state":"BLOCKED","code":"NATIVE_PARENT_BINDING_INVALID"}}])
+    def test_dynamic_child_returns_to_identical_cursor(self):
+        seen=[]
+        blocked={"state":"BLOCKED","code":"NATIVE_DYNAMIC_CHILD_REQUIRED"}
+        result=self.call([{"execution":self.active,"offer":blocked},{"execution":self.active,"offer":self.open}],
+                         on_dynamic_child=lambda receipt,cursor:seen.append((receipt,cursor)))
+        self.assertEqual(result,(self.open,0))
+        self.assertEqual(seen,[(self.receipt,"apply")])
+    def test_dynamic_child_cannot_override_other_blocks(self):
+        seen=[]
+        with self.assertRaisesRegex(RuntimeError,"CANONICAL_BLOCK"):
+            self.call([{"execution":self.active,"offer":{"state":"BLOCKED","code":"NATIVE_PARENT_BINDING_INVALID"}}],
+                      on_dynamic_child=lambda *_:seen.append(True))
+        self.assertEqual(seen,[])
+    def test_dynamic_child_cannot_change_parent_cursor(self):
+        blocked={"state":"BLOCKED","code":"NATIVE_DYNAMIC_CHILD_REQUIRED"}
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_SUCCESSOR_CANONICAL_CURSOR_MISMATCH"):
+            self.call([{"execution":self.active,"offer":blocked},
+                       {"execution":{**self.active,"cursor_step":"foreign"},"offer":self.open}],
+                      on_dynamic_child=lambda *_:None)
+    def test_dynamic_child_without_callback_cannot_proceed(self):
+        with self.assertRaisesRegex(RuntimeError,"CANONICAL_BLOCK"):
+            self.call([{"execution":self.active,"offer":{"state":"BLOCKED","code":"NATIVE_DYNAMIC_CHILD_REQUIRED"}}])
     def test_missing_receipt_digest(self):
         self.receipt["receipt_sha256"]=""
         with self.assertRaisesRegex(RuntimeError,"RECEIPT_REQUIRED"):
