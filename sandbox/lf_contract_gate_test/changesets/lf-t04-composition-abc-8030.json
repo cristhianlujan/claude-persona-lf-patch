@@ -24,6 +24,9 @@
     "supabase/tests/saly_identity_matrix_candidate.py": "RUNTIME_TESTING",
     "supabase/tests/saly_identity_applicability_candidate.py": "RUNTIME_TESTING",
     "supabase/tests/saly_font_resource_candidate.py": "RUNTIME_TESTING",
-    "sandbox_runs/saly_v04_final/sdk/visual_engine/run_skills_route_cli_v3.py": "RUNTIME_TESTING"
+    "sandbox_runs/saly_v04_final/sdk/visual_engine/run_skills_route_cli_v3.py": "RUNTIME_TESTING",
+    "supabase/tests/lf_saly_policy_registry_candidate.mjs": "RUNTIME_TESTING",
+    "supabase/tests/fixtures/saly_identity_policy_candidate_v1.json": "RUNTIME_TESTING",
+    "supabase/tests/saly_font_consumer_binding_candidate.py": "RUNTIME_TESTING"
   }
 }

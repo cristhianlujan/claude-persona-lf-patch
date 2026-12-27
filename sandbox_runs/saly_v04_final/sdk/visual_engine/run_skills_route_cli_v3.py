@@ -108,6 +108,10 @@ def main():
         font_receipt=verify(bindings,receipt)
         (work/'render'/'font_resource_candidate_receipt.json').write_text(json.dumps(font_receipt,ensure_ascii=False))
         print('SALY_COMMON_FONT_RESOURCE_CANDIDATE_PASS '+json.dumps(font_receipt,ensure_ascii=False),flush=True)
+        from saly_font_consumer_binding_candidate import verify_consumers
+        consumption=verify_consumers(bound_art,bindings,receipt,font_receipt)
+        (work/'render'/'font_consumer_binding_receipt.json').write_text(json.dumps(consumption,ensure_ascii=False))
+        print('SALY_FONT_CONSUMER_BINDING_CANDIDATE_PASS '+json.dumps(consumption,ensure_ascii=False),flush=True)
         trace.update(png_sha256=receipt['png_sha256'], scene='PLACEHOLDER_NOT_GENERATED',
                      clipped=[l['id'] for l in receipt['layers'] if l['clipped']])
     print('SALY_SKILLS_V3_CLI_TRACE ' + json.dumps(trace, ensure_ascii=False), flush=True)

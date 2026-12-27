@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {testPolicyRegistry} from './lf_saly_policy_registry_candidate.mjs';
 const js=JSON.stringify,hash=x=>createHash('sha256').update(x).digest('hex');
 const root=new URL('../../',import.meta.url);
 const paths={
@@ -181,6 +182,7 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_saly_resolver_candidate(jsonb) FROM PUB
    }
   }
   assert.equal(new Set(results.map(x=>x.receipt)).size,2);
+  await testPolicyRegistry(db,q,v,results);
   assert.deepEqual(matrices[0],matrices[1]);
   console.log('SALY_IDENTITY_APPLICABILITY_CANDIDATE_PASS '+js({policies,existing_medium_authority:true,policy_only_fixture:true,production_write:false}));
   const matrix=matrices[0];

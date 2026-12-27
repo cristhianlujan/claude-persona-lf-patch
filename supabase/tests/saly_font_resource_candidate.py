@@ -4,6 +4,7 @@ No font resource approval or Home production compositor admission is claimed.
 import hashlib,json,os,sys
 from pathlib import Path
 from io import BytesIO
+from html import escape
 from PIL import ImageFont
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[2]
@@ -19,15 +20,17 @@ OTF={400:'d4f2b9e148059a15f014cb0f0b8fea8cd11bfa447dd483bedf1b0adc0e2ba799',
      700:'9fc6261e817d0b1b2bf1953d8799bb1c837d11aeebbf83ae352e7b4d6de6425d'}
 STYLE={400:'Regular',500:'Medium',600:'SemiBold',700:'Bold'}
 def sha(b):return hashlib.sha256(b).hexdigest()
-def browser_probe(resources):
+def browser_probe(resources,samples=None):
  """Actual browser font readback for separate P5 and Home samples; no site writes."""
  css=[];markup=[];routes={}
  for lane in ('P5','HOME'):
   for weight,raw in resources.items():
+   if samples is not None and (lane,weight) not in samples:continue
+   sample='SALY · Acción y gestión 0123' if samples is None else samples[(lane,weight)]
    url='https://saly-assets.invalid/font-probe/'+lane+'/'+str(weight)
    routes[url]=raw;alias='SALYProbe'+lane
    css.append(f"@font-face{{font-family:{alias};src:url('{url}');font-weight:{weight};font-style:normal;font-display:block}}")
-   markup.append(f'<p id="{lane}-{weight}" style="font-family:{alias};font-weight:{weight};font-synthesis:none;font-size:24px">SALY · Acción y gestión 0123</p>')
+   markup.append(f'<p id="{lane}-{weight}" style="font-family:{alias};font-weight:{weight};font-synthesis:none;font-size:24px">{escape(sample)}</p>')
   markup.append(f'<p id="{lane}-missing" style="font-family:SALYAbsent{lane},serif;font-weight:600;font-synthesis:none;font-size:24px">SALY</p>')
  html='<style>'+''.join(css)+'</style>'+''.join(markup)
  with sync_playwright() as p:
@@ -45,6 +48,7 @@ def browser_probe(resources):
    result=[]
    for lane in ('P5','HOME'):
     for w in [*resources,'missing']:
+     if w!='missing' and samples is not None and (lane,w) not in samples:continue
      selector=f'#{lane}-{w}';nid=session.send('DOM.querySelector',{'nodeId':doc,'selector':selector})['nodeId']
      faces=session.send('CSS.getPlatformFontsForNode',{'nodeId':nid})['fonts']
      if w=='missing':
