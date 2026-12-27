@@ -102,6 +102,12 @@ def main():
             assert im.size == (1080, 1350)
         assert receipt['png_sha256'] == sha(png) and receipt['effect_authority'] is False
         assert not any(l['clipped'] for l in receipt['layers'])
+        # Run the common font producer specimen using existing provision and exact P5 receipt.
+        sys.path.insert(0,str(ROOT/'supabase/tests'))
+        from saly_font_resource_candidate import verify
+        font_receipt=verify(bindings,receipt)
+        (work/'render'/'font_resource_candidate_receipt.json').write_text(json.dumps(font_receipt,ensure_ascii=False))
+        print('SALY_COMMON_FONT_RESOURCE_CANDIDATE_PASS '+json.dumps(font_receipt,ensure_ascii=False),flush=True)
         trace.update(png_sha256=receipt['png_sha256'], scene='PLACEHOLDER_NOT_GENERATED',
                      clipped=[l['id'] for l in receipt['layers'] if l['clipped']])
     print('SALY_SKILLS_V3_CLI_TRACE ' + json.dumps(trace, ensure_ascii=False), flush=True)

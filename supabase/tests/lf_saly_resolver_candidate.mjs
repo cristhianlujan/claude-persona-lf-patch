@@ -156,13 +156,16 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_saly_resolver_candidate(jsonb) FROM PUB
     assert.equal((await invoke(id,bad)).status,'BLOCKED');negative++;
    }
   }
-  const results=[],matrices=[];
+  const results=[],matrices=[],policies=[];
   for(const [id,req,lane] of [[p5,p5Req,'P5'],[home,homeReq,'HOME']]){
    const done=await invoke(id,req);assert.equal(done.status,'COMPLETED',js(done).slice(0,3000));
    assert.deepEqual(done.output.resolved,baseline);assert.equal(done.output.generation_authorized,false);
    const projection=spawnSync('python3',[fileURLToPath(new URL('./saly_identity_matrix_candidate.py',import.meta.url)),'--verify'],{input:js(done.output.resolved),encoding:'utf8',maxBuffer:2*1024*1024});
    assert.equal(projection.status,0,projection.stderr);const matrix=JSON.parse(projection.stdout);
    matrices.push(matrix);
+   const policy=spawnSync('python3',[fileURLToPath(new URL('./saly_identity_applicability_candidate.py',import.meta.url))],{input:js({lane,rows:done.output.resolved,selection:done.output.medium_selection,error:done.output.medium_error,request:{...req,purpose:'GENERAL'}}),encoding:'utf8',maxBuffer:2*1024*1024});
+   assert.equal(policy.status,0,policy.stderr);policies.push(JSON.parse(policy.stdout));
+
    const replay=await invoke(id,req);assert.equal(replay.skill_run_id,done.skill_run_id);assert.equal(replay.replay,true);
    if(lane==='P5'){
     const scope=done.output.medium_selection;assert.equal(scope.selected_count,0);assert.equal(scope.omitted_count,57);
@@ -179,6 +182,7 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_saly_resolver_candidate(jsonb) FROM PUB
   }
   assert.equal(new Set(results.map(x=>x.receipt)).size,2);
   assert.deepEqual(matrices[0],matrices[1]);
+  console.log('SALY_IDENTITY_APPLICABILITY_CANDIDATE_PASS '+js({policies,existing_medium_authority:true,policy_only_fixture:true,production_write:false}));
   const matrix=matrices[0];
   console.log('SALY_IDENTITY_MATRIX_CANDIDATE_PASS '+js({lanes:results.map(x=>x.lane),rows:matrix.rows.length,color_codes:matrix.rows.filter(x=>x.family==='COLOR').length,unique_hex:Object.keys(matrix.palette).length,ordered_pairs:matrix.contrast.length,normal_pass:matrix.contrast.filter(x=>x.aa_normal).length,nontext_or_large_pass:matrix.contrast.filter(x=>x.aa_large_or_nontext).length,retired_dependency:matrix.rows.filter(x=>x.derivation_state==='RETIRADO_DEPENDENCIA').map(x=>x.code),both_generation_blocked:true,fixture_only:true,production_write:false}));
   assert.equal(await v("SELECT count(*)::int value FROM public.lf_skill_invocation_v1 WHERE skill_code=$1 AND status='COMPLETED'",[code]),2);
