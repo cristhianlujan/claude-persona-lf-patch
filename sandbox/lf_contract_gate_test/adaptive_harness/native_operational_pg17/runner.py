@@ -3701,6 +3701,22 @@ def read_ancestry(receiver,old):
         raise
 
 
+def verify_distinct_mandate_exit(receiver,closed,run,old,root,channel):
+    """Reconcile the original immutable bot delivery and the exact live head."""
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    comment=receiver.gh(f"repos/{receiver.repo}/issues/comments/{closed['exit_comment_id']}")
+    require(comment.get("id")==closed["exit_comment_id"]
+            and comment.get("issue_url")==f"https://api.github.com/repos/{receiver.repo}/issues/{receiver.issue}"
+            and comment.get("user",{}).get("login")=="github-actions[bot]"
+            and comment.get("body")==closed["exit_body"],code)
+    again=receiver.gh(f"{root}/runs/{run['id']}")
+    if again.get("run_attempt")!=1:
+        again=receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
+    require(again.get("head_sha")==old and again.get("run_attempt")==1
+            and again.get("status")=="completed" and recovery_channel(again)==channel,code)
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+
+
 def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correction=None,config_correction=None):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
@@ -3806,17 +3822,7 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
                 try:
                     closed=helper["read_closed_foreign_mandate_archive"](
                         downloaded.stdout,found[0],run,selected[0],mandate)
-                    comment=receiver.gh(f"repos/{receiver.repo}/issues/comments/{closed['exit_comment_id']}")
-                    require(comment.get("id")==closed["exit_comment_id"]
-                            and comment.get("issue_url")==f"https://api.github.com/repos/{receiver.repo}/issues/{receiver.issue}"
-                            and comment.get("user",{}).get("login")=="github-actions[bot]"
-                            and comment.get("body")==closed["exit_body"],code)
-                    again=receiver.gh(f"{root}/runs/{run['id']}")
-                    if again.get("run_attempt")!=1:
-                        again=receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
-                    require(again.get("head_sha")==old and again.get("run_attempt")==1
-                            and again.get("status")=="completed" and recovery_channel(again)==channel,code)
-                    require_current(receiver,"NATIVE_HEAD_CHANGED")
+                    verify_distinct_mandate_exit(receiver,closed,run,old,root,channel)
                     print("LF_NATIVE_DISTINCT_MANDATE_CLOSED="+compact(
                         {k:v for k,v in closed.items() if k!="exit_body"}),flush=True)
                     continue
