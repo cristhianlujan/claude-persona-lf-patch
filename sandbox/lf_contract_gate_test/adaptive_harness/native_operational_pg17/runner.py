@@ -1347,13 +1347,282 @@ def collect_claim_responses(receiver, public, posted, owner, canonical, canonica
     return matches
 
 
+def validate_native_flow_policy(policy):
+    V=runpy.run_path(str(Path(__file__).resolve().parents[2]/
+        "transversal_assets/validation_report/validation_report.py"))["ValidationReport"]
+    domains={
+      "topology":{"max_children":(1,6),"max_depth":(1,7),"max_steps":(2,8),"max_open_dispatches":(2,8)},
+      "flow":{"max_inflight":(1,6),"max_waiting":(1,8),"batch_size":(1,6),
+              "min_start_interval_ms":(1,60000),"max_wait_seconds":(1,180)},
+      "budget":{"max_exchanges":(2,40),"max_cognitive_requests":(1,16),"max_request_bytes":(1,8000000)},
+      "resilience":{"max_read_retries":(0,2),"backoff_base_ms":(1,2000),"backoff_cap_ms":(1,8000),
+                    "circuit_failures":(1,3)}}
+    report=V(tuple(domains)+("shape","relationships"),"native-flow-control")
+    value=policy if isinstance(policy,dict) else {}
+    expected={key for fields in domains.values() for key in fields}
+    if "shared_pool" in value: expected.add("shared_pool")
+    report.check("shape",set(value)==expected,"NATIVE_FLOW_POLICY_FIELDS",
+                 {"action":"Supply exactly the versioned candidate fields","missing":sorted(expected-set(value)),
+                  "unexpected":sorted(set(value)-expected)})
+    for domain,fields in domains.items():
+        for key,(lo,hi) in fields.items():
+            v=value.get(key)
+            report.check(domain,type(v) is int and lo<=v<=hi,"NATIVE_FLOW_POLICY_RANGE",
+                         {"field":key,"action":"Use integer in admitted carrier range","min":lo,"max":hi})
+    valid_int=lambda *keys: all(type(value.get(k)) is int for k in keys)
+    report.check("relationships",valid_int("batch_size","max_children") and value["batch_size"]<=value["max_children"],
+                 "NATIVE_FLOW_BATCH_CHILD_LIMIT",{"action":"Reduce batch_size to max_children"})
+    report.check("relationships",valid_int("backoff_base_ms","backoff_cap_ms") and value["backoff_base_ms"]<=value["backoff_cap_ms"],
+                 "NATIVE_FLOW_BACKOFF_RANGE",{"action":"Cap must be at least base"})
+    if "shared_pool" in value:
+        pool=value["shared_pool"]
+        ranges={"max_roots":(1,16),"max_inflight":(1,16),"max_exchanges":(1,160),
+                "max_cognitive_requests":(1,64),"max_request_bytes":(1,32000000)}
+        report.check("shape",isinstance(pool,dict) and set(pool)==set(ranges),
+                     "NATIVE_FLOW_SHARED_POOL_FIELDS",{"action":"Declare the complete common pool policy"})
+        for key,(lo,hi) in ranges.items():
+            v=pool.get(key) if isinstance(pool,dict) else None
+            report.check("budget",type(v) is int and lo<=v<=hi,"NATIVE_FLOW_SHARED_POOL_RANGE",
+                         {"field":key,"action":"Use integer within the isolated carrier range","min":lo,"max":hi})
+    report.raise_if_failed()
+    return dict(value)
+
+
+class NativeFlowStop(RuntimeError):
+    """Nonterminal flow-control stop; the existing failure checkpoint owns disposition."""
+    def __init__(self,code,binding,readback):
+        super().__init__(code)
+        self.wait_evidence={"binding":dict(binding),"flow_control":readback,
+            "disposition":"ISOLATED_FOR_GOVERNED_RECOVERY","reason":code,
+            "effect_authority":False,"terminal_response_allowed":False,
+            "next_action":"RECONCILE_CANONICAL_STATE_AND_CONSUME_AUTHORIZED_NEXT_CONTRACT"}
+
+
+class NativeFlowGate:
+    """One bounded gate for the exact sandbox mandate, shared across descendants.
+    It does not dispatch, create workers, reserve D07 repairs or estimate model tokens.
+    The existing queue remains authoritative; the optional PG17 pin journal
+    retains reservations and settlement across coordinator replacement.
+    """
+    def __init__(self,policy):
+        from threading import Condition
+        self.policy=validate_native_flow_policy(policy)
+        self.cv=Condition()
+        self.active=self.waiting=self.peak_active=self.peak_waiting=0
+        self.exchanges=self.cognitive=self.request_bytes=self.failures=0
+        self.last_start=None
+        self.circuit_open=False
+        self.peak_open_dispatches=0
+        self.stops=[]
+        self.durable=None
+        self.durable_readback=None
+        self.reservations=set()
+
+    def attach(self,receiver,root,mandate,prior=None):
+        # Never reconstruct a spent budget from a new disposable database.
+        # The prior archive must first be reconciled by the governed carrier.
+        if prior is not None:
+            self.stop("NATIVE_FLOW_PRIOR_CARRIER_RECONCILIATION_REQUIRED",{"execution_id":root})
+        self.durable=(receiver,root,mandate)
+        result=self.durable_call("READ",{})
+        if result.get("state")!="VERIFIED" or result.get("policy")!=self.policy:
+            self.stop(result.get("code") or "NATIVE_FLOW_DURABLE_SCOPE_REQUIRED",{"execution_id":root})
+
+    def durable_call(self,action,binding,*,size=0,outcome=None):
+        receiver,root,mandate=self.durable
+        result=receiver.sql("""SELECT private.lf_native_sandbox_flow_state_v1(
+          :'eid',:'mandate'::jsonb,:'head',:'run_id',:'action',:'binding'::jsonb,
+          :'size'::integer,NULLIF(:'outcome',''));""",root,"",
+          mandate=compact(mandate),run_id=receiver.run,action=action,binding=compact(binding),
+          size=str(size),outcome=outcome or "")
+        if result.get("durable_gate_state_attested") is True:
+            self.durable_readback=result
+            self.exchanges=result["exchanges_reserved"]
+            self.cognitive=result["cognitive_requests_reserved"]
+            self.request_bytes=result["request_bytes_reserved"]
+            self.failures=result["consecutive_transport_failures"]
+            self.circuit_open=result["circuit_open"]
+        else:
+            self.durable_readback=None
+        return result
+
+    def reconcile(self,binding):
+        # This is evidence-only and cannot issue or repeat the remote POST.
+        # The SQL reader accepts only the original exact canonical receipt.
+        with self.cv:
+            if self.durable is None:
+                self.stop("NATIVE_FLOW_DURABLE_SCOPE_REQUIRED",binding)
+            result=self.durable_call("RECONCILE",binding)
+            if result.get("state")!="VERIFIED":
+                self.stop(result.get("code") or "NATIVE_FLOW_RECONCILIATION_CANONICAL_PROOF_REQUIRED",binding)
+            self.cv.notify_all()
+            return result
+
+    def snapshot(self):
+        with self.cv:
+            return {"policy":dict(self.policy),"active_exchanges":self.active,"waiting_exchanges":self.waiting,
+                    "peak_active":self.peak_active,"peak_waiting":self.peak_waiting,
+                    "exchanges_reserved":self.exchanges,"cognitive_requests_reserved":self.cognitive,
+                    "request_bytes_reserved":self.request_bytes,"actual_model_tokens":None,
+                    "consecutive_transport_failures":self.failures,"circuit_open":self.circuit_open,
+                    "peak_open_dispatches":self.peak_open_dispatches,"stops":list(self.stops),
+                    "scope":"SINGLE_ADMITTED_SANDBOX_MANDATE",
+                    "durable_gate_state_attested":self.durable_readback is not None,
+                    "durable_readback":self.durable_readback,
+                    "effect_authority":False}
+
+    def stop(self,code,binding):
+        self.stops.append({"code":code,"execution_id":binding.get("execution_id"),
+                           "dispatch_id":binding.get("dispatch_id"),"cursor_step":binding.get("cursor_step")})
+        raise NativeFlowStop(code,binding,self.snapshot())
+
+    def deadline(self,wait_limit):
+        end=time.monotonic()+self.policy["max_wait_seconds"]
+        return min(end,wait_limit) if wait_limit is not None else end
+
+    def slot(self,binding,fn,wait_limit):
+        deadline=self.deadline(wait_limit)
+        with self.cv:
+            if self.durable is not None:
+                result=self.durable_call("READ",binding)
+                if result.get("state")!="VERIFIED": self.stop(result.get("code") or "NATIVE_FLOW_DURABLE_READ_REQUIRED",binding)
+            if self.circuit_open: self.stop("NATIVE_FLOW_CIRCUIT_OPEN",binding)
+            if self.active>=self.policy["max_inflight"]:
+                if self.waiting>=self.policy["max_waiting"]:
+                    self.stop("NATIVE_FLOW_BACKPRESSURE_QUEUE_FULL",binding)
+                self.waiting+=1
+                self.peak_waiting=max(self.peak_waiting,self.waiting)
+                try:
+                    while self.active>=self.policy["max_inflight"] and not self.circuit_open:
+                        remaining=deadline-time.monotonic()
+                        if remaining<=0: self.stop("NATIVE_FLOW_BACKPRESSURE_TIMEOUT",binding)
+                        self.cv.wait(remaining)
+                    if self.circuit_open: self.stop("NATIVE_FLOW_CIRCUIT_OPEN",binding)
+                finally:
+                    self.waiting-=1
+            if time.monotonic()>=deadline: self.stop("NATIVE_FLOW_BACKPRESSURE_TIMEOUT",binding)
+            self.active+=1
+            self.peak_active=max(self.peak_active,self.active)
+        outcome="ISOLATED"
+        try:
+            result=fn()
+            outcome="SUCCESS"
+            with self.cv:
+                if self.durable is None and not self.circuit_open: self.failures=0
+            return result
+        except RuntimeError as exc:
+            # Only an observed transport failure opens this breaker. A business
+            # BLOCK, wrong fence, or missing specialist is not a service outage.
+            if str(exc).startswith("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:"):
+                outcome="TRANSPORT_FAILURE"
+                with self.cv:
+                    if self.durable is None:
+                        self.failures+=1
+                        if self.failures>=self.policy["circuit_failures"]:
+                            self.circuit_open=True
+                    self.cv.notify_all()
+            raise
+        finally:
+            with self.cv:
+                try:
+                    k=compact(binding)
+                    if self.durable is not None and k in self.reservations:
+                        self.reservations.remove(k)
+                        result=self.durable_call("SETTLE",binding,outcome=outcome)
+                        if result.get("state")!="VERIFIED":
+                            self.stop(result.get("code") or "NATIVE_FLOW_DURABLE_SETTLEMENT_REQUIRED",binding)
+                finally:
+                    self.active-=1
+                    self.cv.notify_all()
+
+    def publication(self,binding,body,wait_limit,validate=None,emit=None):
+        deadline=self.deadline(wait_limit)
+        size=len(body.encode("utf-8"))
+        with self.cv:
+            while True:
+                if self.circuit_open: self.stop("NATIVE_FLOW_CIRCUIT_OPEN",binding)
+                now=time.monotonic()
+                if now>=deadline: self.stop("NATIVE_FLOW_RATE_WAIT_TIMEOUT",binding)
+                delay=(self.last_start+self.policy["min_start_interval_ms"]/1000-now
+                       if self.last_start is not None else 0)
+                if delay<=0: break
+                self.cv.wait(min(delay,deadline-now))
+            # Reservation is conservative: an ambiguous POST is never refunded
+            # or automatically replayed. Actual model tokens are not observable.
+            if self.exchanges>=self.policy["max_exchanges"]:
+                self.stop("NATIVE_FLOW_EXCHANGE_BUDGET_EXHAUSTED",binding)
+            if binding.get("phase")=="EVALUATE" and self.cognitive>=self.policy["max_cognitive_requests"]:
+                self.stop("NATIVE_FLOW_COGNITIVE_BUDGET_EXHAUSTED",binding)
+            if self.request_bytes+size>self.policy["max_request_bytes"]:
+                self.stop("NATIVE_FLOW_REQUEST_BYTES_EXHAUSTED",binding)
+            if validate is not None:
+                validate()
+            if time.monotonic()>=deadline:
+                self.stop("NATIVE_FLOW_RATE_WAIT_TIMEOUT",binding)
+            if self.durable is not None:
+                while True:
+                    if time.monotonic()>=deadline:
+                        self.stop("NATIVE_FLOW_RATE_WAIT_TIMEOUT",binding)
+                    result=self.durable_call("RESERVE",binding,size=size)
+                    if result.get("state")=="VERIFIED":
+                        self.reservations.add(compact(binding))
+                        break
+                    if result.get("code")!="NATIVE_FLOW_DURABLE_RATE_WAIT":
+                        self.stop(result.get("code") or "NATIVE_FLOW_DURABLE_RESERVATION_REQUIRED",binding)
+                    remaining=deadline-time.monotonic()
+                    if remaining<=0: self.stop("NATIVE_FLOW_RATE_WAIT_TIMEOUT",binding)
+                    self.cv.wait(min(remaining,self.policy["min_start_interval_ms"]/1000))
+                    if validate is not None: validate()
+            else:
+                self.exchanges+=1
+                self.cognitive+=int(binding.get("phase")=="EVALUATE")
+                self.request_bytes+=size
+            self.last_start=time.monotonic()
+            self.cv.notify_all()
+            # Same reservation and exact POST under this short transport
+            # lock, never across response waits, descendants or D07.
+            return emit() if emit is not None else None
+
+    def observed_queue(self,receiver,eid,mandate):
+        # The existing unique open-dispatch index bounds one open row per
+        # admitted execution. Count only this isolated exact mandate and run.
+        rb=receiver.sql("""SELECT jsonb_build_object('open_dispatches',count(*))
+          FROM private.lf_harness_dispatch_v1 d
+          JOIN public.lf_operation_execution e USING(execution_id)
+          WHERE d.status IN ('QUEUED','CLAIMED')
+            AND e.manifest->>'native_sandbox'='true'
+            AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+            AND e.manifest->'direct_mandate'=:'mandate'::jsonb;""",eid,"",
+           run_id=receiver.run,mandate=compact(mandate))
+        with self.cv:
+            n=rb.get("open_dispatches")
+            if type(n) is not int or n<0 or n>self.policy["max_open_dispatches"]:
+                self.stop("NATIVE_FLOW_OPEN_DISPATCH_BOUND",{"execution_id":eid})
+            self.peak_open_dispatches=max(self.peak_open_dispatches,n)
+        return rb
+
+    def read_delays(self):
+        # Bounded exponential delay plus jitter, only for idempotent reads.
+        from random import uniform
+        p=self.policy
+        return tuple(min(p["backoff_cap_ms"],p["backoff_base_ms"]*(2**i))*uniform(.5,1)/1000
+                     for i in range(p["max_read_retries"]))
+
+
+def native_flow_gate(receiver):
+    # runner.py is independently loaded through runpy by the existing receiver.
+    gate=getattr(receiver,"native_flow_gate",None)
+    return gate if gate is not None and gate.__class__.__name__=="NativeFlowGate" and isinstance(gate.policy,dict) else None
+
+
 def poll_native_comments(receiver, deadline):
     return bounded_native_read(receiver,deadline,receiver.comments,"NATIVE_COMMENT_READ",guard_first=True)
 
 
 def bounded_native_read(receiver,deadline,read,label,*,guard_first=False):
     """Only for idempotent GETs. Never replay a dispatch or reserve a repair."""
-    delays=(1,2)
+    gate=native_flow_gate(receiver)
+    delays=gate.read_delays() if gate is not None else (1,2)
     for attempt in range(len(delays)+1):
         if time.monotonic()>=deadline:
             raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
@@ -1545,6 +1814,13 @@ def await_native_response(receiver,public,posted,owner,canonical,canonical_body,
 
 
 def exchange(receiver,cp):
+    gate=native_flow_gate(receiver)
+    if gate is None:
+        return _exchange(receiver,cp)
+    return gate.slot(cp["binding"],lambda:_exchange(receiver,cp),native_wait_policy()["wait_limit"])
+
+
+def _exchange(receiver,cp):
     started=time.monotonic()
     policy=native_wait_policy()
     require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
@@ -1606,7 +1882,38 @@ def exchange(receiver,cp):
     public={"binding":binding,"phase":binding["phase"],"task":cp["task"],"effect_authority":False,
             "sandbox":True,"reply_format":cp["reply_format"]}
     body=receiver.REQUEST+compact(public)
-    posted=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments","--method","POST","-f","body="+body)
+    gate=native_flow_gate(receiver)
+    def validate_after_rate_wait():
+        # No post on timeout; revalidate the exact offer or claim after rate wait.
+        require_current(receiver,"NATIVE_HEAD_CHANGED")
+        for c in receiver.comments():
+            if c.get("user",{}).get("login")=="github-actions[bot]" and c.get("body","").startswith(receiver.REQUEST):
+                try: previous=json.loads(c["body"][len(receiver.REQUEST):])
+                except ValueError: continue
+                require(previous.get("binding")!=binding,"NATIVE_HANDOFF_ALREADY_PUBLISHED")
+        if binding["phase"]=="CLAIM":
+            current=receiver.sql("SELECT private.lf_native_sandbox_offer_v1(:'eid');",
+                binding["execution_id"],binding["cursor_step"])
+            require(current==offer,"NATIVE_OFFER_READBACK_REQUIRED")
+        else:
+            current=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('valid',true)
+              FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id)
+              JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_key='native-contract:'||d.dispatch_id
+              WHERE e.execution_id=:'eid' AND d.dispatch_id=:'did'::bigint AND d.cursor_step=:'cursor'
+                AND d.status='CLAIMED' AND e.lease_owner=d.claimed_by AND e.lease_fence=:'fence'::bigint
+                AND e.lease_expires_at>clock_timestamp() AND e.status='IN_PROGRESS'
+                AND p.pin_sha256=:'pin' AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+                AND p.pin_payload->>'dispatch_claim_sha256'=:'claim_sha'
+                AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'),'{}'::jsonb);""",
+                binding["execution_id"],binding["cursor_step"],did=str(binding["dispatch_id"]),
+                fence=str(binding["lease_fence"]),pin=binding["contract_pin_sha256"],
+                claim_sha=binding["dispatch_claim_sha256"],run_id=receiver.run)
+            require(current.get("valid") is True,"NATIVE_CONTRACT_CLAIM_READBACK_REQUIRED")
+            if "repair_refusal_id" in binding or "repair_pin_sha256" in binding:
+                verify_repair_request(receiver,binding,cp["task"])
+    def emit():
+        return receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments","--method","POST","-f","body="+body)
+    posted=gate.publication(binding,body,policy["wait_limit"],validate_after_rate_wait,emit) if gate is not None else emit()
     require(posted.get("body")==body and posted.get("user",{}).get("login")=="github-actions[bot]","NATIVE_PUBLICATION_UNVERIFIED")
     print("NATIVE_OPERATIONAL_PUBLISHED="+compact({"binding":binding,"request_comment_id":posted["id"]}),flush=True)
     helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
@@ -1909,7 +2216,8 @@ def prepare_steps(receiver,root,steps):
             and len({s["step_id"] for s in steps})==len(steps),"NATIVE_OPERATION_CONFIG_INVALID")
     for step in steps:
         require(re.fullmatch(r"[a-z][a-z0-9_]{1,80}",step["step_id"]) and 1<=len(step["criteria"])<=4
-                and all(isinstance(x,str) and 1<=len(x)<=100 for x in step["criteria"]),"NATIVE_STEP_CONFIG_INVALID")
+                and all(isinstance(x,str) and 1<=len(x)<=100 for x in step["criteria"])
+                and isinstance(step.get("purpose"),str) and bool(step["purpose"].strip()),"NATIVE_STEP_CONFIG_INVALID")
         kind=step.get("kind","EVALUATE")
         require(kind in {"EVALUATE","BUILD_CANDIDATE"},"NATIVE_STEP_KIND_INVALID")
         step["kind"]=kind
@@ -1997,13 +2305,15 @@ def admitted_program_binding(program):
         "effect_authority":False}
 
 
-def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,mandate=None,*,program=None):
+def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,mandate=None,*,program=None,dynamic_envelope=None):
     policy_source=modular_policy_source(receiver,eid,scope)
     template=continuation_template(policy_source["policy_payload"])
     observed={"runtime_real_autorizado":True,"costo_cero_acreditado":True,"evidencia_sustituta":False,"bypass_generador":False}
     manifest={"native_sandbox":True,"cost_mode":"ZERO_COST_ONLY","executor_mode":"GPT_NATIVE",
       "execution_mode":"GPT_NATIVE","model_id":"native","candidate_head_sha":receiver.head,"event_sha":receiver.event_sha,
       "run_id":receiver.run,"observed_facts":observed,"native_parent_binding":binding}
+    if dynamic_envelope is not None:
+        manifest["native_dynamic_parent"]=dynamic_envelope
     if mandate is not None:
         manifest["direct_mandate"]=mandate
         if "pr_number" in mandate:
@@ -2054,6 +2364,8 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
         'native_continuation_template',:'template'::jsonb,'native_parent_binding',:'binding'::jsonb,
         'harness_modular_configuration',:'policy_source'::jsonb,
         'harness_reuse_scope_sha256',private.lf_sha256_jsonb_v1(to_jsonb(q)-'updated_at'))
+        || CASE WHEN (:'manifest'::jsonb) ? 'native_dynamic_parent'
+          THEN jsonb_build_object('native_dynamic_parent',(:'manifest'::jsonb)->'native_dynamic_parent') ELSE '{}'::jsonb END
         || CASE WHEN (:'manifest'::jsonb) ? 'native_program_binding'
           THEN jsonb_build_object('native_program_binding',(:'manifest'::jsonb)->'native_program_binding')
           ELSE '{}'::jsonb END
@@ -2107,7 +2419,7 @@ def program_admission_readback(receiver,eid,expected,revision):
     return rb
 
 
-def resolve_consumed_successor(receiver, eid, settled, steps):
+def resolve_consumed_successor(receiver, eid, settled, steps, *, on_dynamic_child=None):
     """A consumed receipt is not a continuation receipt. Reconcile the
     canonical cursor and recover a missing queue offer within this same run."""
     require(settled.get("state")=="CONSUMED" and settled.get("execution_id")==eid
@@ -2147,6 +2459,9 @@ def resolve_consumed_successor(receiver, eid, settled, steps):
         require_current(receiver,"NATIVE_SUCCESSOR_HEAD_CHANGED")
         receiver.sql("SELECT public.lf_harness_dispatch_enqueue_v1(50);",eid,expected)
         e,o=verify(read())
+    if o.get("state")=="BLOCKED" and o.get("code")=="NATIVE_DYNAMIC_CHILD_REQUIRED" and on_dynamic_child is not None:
+        on_dynamic_child(settled,expected)
+        e,o=verify(read())
     if o.get("state")=="BLOCKED":
         raise RuntimeError("NATIVE_SUCCESSOR_CANONICAL_BLOCK:"+compact(o))
     require(o.get("state")=="OPEN" and o.get("offer",{}).get("execution_id")==eid
@@ -2166,7 +2481,7 @@ def direct_mandate_identity(receiver,config,*,tracking_issue=None):
               "parent_steps":config.get("parent_steps")}
     # Optional staged-program binding is part of the owner mandate only when
     # declared, so legacy mandate digests are unchanged.
-    for key in ("program","predecessors"):
+    for key in ("program","predecessors","dynamic_child","dynamic_dependencies","nested_choices","flow_control"):
         if key in config:
             material[key]=config[key]
     require(config["scope"]=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
@@ -2504,7 +2819,7 @@ def verified_pase_bootstrap_failure(receiver,run,job):
           "admission_started":False,"attempts_charged":False}),flush=True)
     return True
 
-def historical_transport_lines(load_source):
+def historical_transport_lines(load_source, *, include_material=False):
     """Rebuild only the historical receiver script. Do not execute its code."""
     import ast
     import tempfile
@@ -2548,9 +2863,155 @@ def historical_transport_lines(load_source):
             for child in ast.iter_child_nodes(node):
                 visit(child,scope)
         visit(tree,())
-        return locations
+        return (locations,materialized) if include_material else locations
     except (OSError,subprocess.SubprocessError,SyntaxError,UnicodeError):
         return {}
+
+
+def native_atomic_admission_abort(source, log, load_source, run_id):
+    """Prove rollback of the first, isolated admission transaction.
+
+    No archive exemption from a missing receipt, arbitrary SQL error, or timeout.
+    Review the historical transaction and transport separately from changing
+    runner code. A changed transaction/psql executor needs fresh qualification.
+    The operation ID comes from authenticated Actions metadata, never the log.
+    """
+    import ast
+    try:
+        if type(run_id) is not int or run_id<=0 or any(marker in log for marker in (
+                "NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=",
+                "NATIVE_PG17_CONSUMED=", "NATIVE_CLAIM_TRANSPORT=",
+                "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=", "LF_RECOVERY_INCIDENT=",
+                "NATIVE_PG17_PARENT_TERMINAL=", "NATIVE_OPERATIONAL_PUBLISHED=",
+                "LF_NATIVE_PROGRAM_STAGE_ADMITTED=", "LF_NATIVE_DISPATCH_REQUEST_V1")):
+            return False
+        normalized=re.sub(r"(?m)^\S+Z[ \t]+","",log)
+        header="Traceback (most recent call last):"
+        if normalized.count(header)!=1 or normalized.count("PG17_NATIVE_SQL_ERROR:")!=1:
+            return False
+        before,stack=normalized.split(header,1)
+        # PostgreSQL integrity errors represent a server-rejected statement, not
+        # connection loss, ambiguous COMMIT, client failure or a generic exception.
+        reason=re.search(r"(?m)^PG17_NATIVE_SQL_ERROR: ERROR:\s+((?:null value in column .* violates not-null constraint|new row for relation .* violates check constraint .*|insert or update on table .* violates foreign key constraint .*|duplicate key value violates unique constraint .*))[ \t]*$",before)
+        if reason is None:
+            return False
+        detail=re.search(r"(?m)^DETAIL:\s+(.*)$",before[reason.end():])
+        if detail is None:
+            return False
+        endpoint=re.search(r"(?m)^RuntimeError: NATIVE_PG17_SQL_FAILED[ \t]*\n##\[error\]Process completed with exit code 1\.[ \t]*$",stack)
+        if endpoint is None or re.search(r"(?m)^(?:RuntimeError:|Traceback|##\[error\])",stack[endpoint.end():]):
+            return False
+        tree=ast.parse(source)
+        funcs={n.name:n for n in tree.body if isinstance(n,ast.FunctionDef)}
+        lines=source.splitlines()
+        # These interface fingerprints bind the reviewed entry/control-flow
+        # revision, not an incident. Hash exact source text, independent of the
+        # Python AST serialization version. Unreviewed paths fail closed.
+        # Match an entire reviewed entry/transaction revision; never mix old and
+        # new fingerprints. The dynamic parent reads its envelope before the
+        # same first atomic transaction, and does not admit a child first.
+        entry_revisions={
+            # Durable flow candidate: only pre-admission reconciliation guard;
+            # the existing first atomic transaction and transport are unchanged.
+            ("f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95",
+             "c136d0ff6ac9ce2e1fbe6843628952b899bb65721d79b1e6aeae735248d3fc2d",
+             "436fac982a788df598395c26f9a6794ee544aac23b8372c428dab420d347e83e"):
+                "b89a4111216ee7d8cb61810295c65e5be806ce1a264fdaeda8576a4b8f5703be",
+            # Reviewed bounded flow preflight in _run; same atomic first
+            # admission, same SQL transaction and same historical transport.
+            ("f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95",
+             "5a1f09393b57618e0b466be58c412b4f54ac08114e36562e1fd8e390acc1128f",
+             "436fac982a788df598395c26f9a6794ee544aac23b8372c428dab420d347e83e"):
+                "b89a4111216ee7d8cb61810295c65e5be806ce1a264fdaeda8576a4b8f5703be",
+            ('f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95', '054b9d11274b32c6bb573cb117265c52aa6d3f567be19e810ba69927fb204097', '436fac982a788df598395c26f9a6794ee544aac23b8372c428dab420d347e83e'):
+                "b89a4111216ee7d8cb61810295c65e5be806ce1a264fdaeda8576a4b8f5703be",
+            ('f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95', '74a67a26fec0d549a274c8ca5e82dd7e5e8eacff267171dd29fd1acf1c1b69c4', '436fac982a788df598395c26f9a6794ee544aac23b8372c428dab420d347e83e'):
+                "b89a4111216ee7d8cb61810295c65e5be806ce1a264fdaeda8576a4b8f5703be",
+            ("f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95",
+             "e17bb8fb7edb7f391b9cc9521c29ba8f03ed8e6abfcd8b4bea0d6f77cdea6732",
+             "15de61871c62791cc067a2596380480207796fdfd39e00311d87272a1e626322"):
+                "76713e5b99e11691c3f5ef85f1c52bff68c968326183d7eaf0001042f883313f",
+            ("f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95",
+             "f24323b65093f93bb5883d4a97b95f6717f73e3846a27e0f1a2c4bdbd58dbfd0",
+             "436fac982a788df598395c26f9a6794ee544aac23b8372c428dab420d347e83e"):
+                "b89a4111216ee7d8cb61810295c65e5be806ce1a264fdaeda8576a4b8f5703be"}
+        entry=tuple(hashlib.sha256(ast.get_source_segment(source,funcs[k]).encode()).hexdigest()
+                    for k in ("run","_run","admit_operation"))
+        if entry not in entry_revisions:
+            return False
+        call=next(n.value for n in funcs["admit_operation"].body if isinstance(n,ast.Assign)
+            and any(isinstance(t,ast.Name) and t.id=="init" for t in n.targets))
+        # Pin the reviewed single BEGIN/COMMIT statement. This is an interface
+        # revision fingerprint, not an operation/run name or failed column.
+        if not (isinstance(call,ast.Call) and ast.unparse(call.func)=="receiver.sql"
+                and isinstance(call.args[0],ast.Constant) and isinstance(call.args[0].value,str)
+                and hashlib.sha256(call.args[0].value.encode()).hexdigest()
+                    ==entry_revisions[entry]):
+            return False
+        material=historical_transport_lines(load_source,include_material=True)
+        if not material:
+            return False
+        locations,transport=material
+        receiver=next(n for n in ast.parse(transport).body if isinstance(n,ast.ClassDef)
+                      and n.name=="GitHubIssueDispatchReceiver")
+        sql=next(n for n in receiver.body if isinstance(n,ast.FunctionDef) and n.name=="sql")
+        # Reviewed run-local psql, ON_ERROR_STOP=1, no retry and no commit on error.
+        if hashlib.sha256(ast.get_source_segment(transport,sql).encode()).hexdigest()!=(
+                "eef303e7eb7b10efc2f033504dcc2b8f96205836ac918cd2fff04257825ff313"):
+            return False
+        rows=[r.strip() for r in stack[:endpoint.start()].splitlines()
+              if r.strip() and not re.fullmatch(r"[~^]+",r.strip())]
+        frames=[i for i,r in enumerate(rows) if r.startswith('File "')]
+        if len(frames)!=6 or frames[0]!=0:
+            return False
+        frames.append(len(rows))
+        traces=[]
+        for a,b in zip(frames,frames[1:]):
+            m=re.fullmatch(r'File "([^"]+)", line ([1-9]\d*), in (\S+)',rows[a])
+            if not m:
+                return False
+            traces.append((m.group(1),int(m.group(2)),m.group(3),rows[a+1:b]))
+        script="scripts/lf_profile_native_resume.py"
+        runner="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
+        for i,fn,scope,stmt in ((0,"<module>",(),"sys.exit(main())"),
+                (1,"main",("main",),'return adapter["run"](receiver,native_dispatch=receiver)'),
+                (5,"sql",("GitHubIssueDispatchReceiver","sql"),'raise RuntimeError("NATIVE_PG17_SQL_FAILED")')):
+            path,line,name,excerpt=traces[i]
+            if not (path.endswith("/"+script) and name==fn and excerpt==[stmt]
+                    and locations.get(line)==(scope,stmt)):
+                return False
+        for i,fn in ((2,"run"),(3,"_run"),(4,"admit_operation")):
+            path,line,name,excerpt=traces[i]
+            if not (path.endswith("/"+runner) and name==fn
+                    and funcs[fn].lineno<line<=funcs[fn].end_lineno):
+                return False
+        line=traces[2][1]
+        if traces[2][3]!=["return _run(receiver,native_dispatch)"] or lines[line-1].strip()!=traces[2][3][0]:
+            return False
+        line=traces[3][1]
+        # First transaction of a direct operation or first parent transaction;
+        # never exempt an abort of a child after a parent has been admitted.
+        first="init=admit_operation(receiver,eid,op,steps,continuation_template,{},config[\"scope\"],mandate,program=program)"
+        parent='parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,config["scope"],mandate,program=program)'
+        dynamic_parent='parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,{},config["scope"],mandate,dynamic_envelope=envelope)'
+        expected=lines[line-1].strip()
+        if expected not in (first,parent,dynamic_parent) or traces[3][3]!=[expected]:
+            return False
+        # Bind the operation identity to DETAIL (not merely anywhere in logs).
+        op="OP_NATIVE_"+str(run_id)+("_PARENT" if expected in (parent,dynamic_parent) else "")
+        if not re.search(r"(?<![A-Za-z0-9_])"+re.escape(op)+r"(?![A-Za-z0-9_])",detail.group(1)):
+            return False
+        if traces[4][1]!=call.lineno:
+            return False
+        excerpt=traces[4][3]
+        exact=[l.strip() for l in lines[call.lineno-1:call.end_lineno] if l.strip()]
+        # CPython abbreviates the multi-line expression in terminal traceback.
+        if excerpt!=exact and not (len(excerpt)==5 and excerpt[:2]==exact[:2]
+                and excerpt[-2:]==exact[-2:] and excerpt[2]==f"...<{len(exact)-4} lines>..."):
+            return False
+        return True
+    except (StopIteration,KeyError,TypeError,ValueError,AttributeError,IndexError,SyntaxError):
+        return False
 
 
 def native_setup_failure_before_admission(source,log,load_source=None):
@@ -2979,6 +3440,7 @@ def verified_native_bootstrap_failure(receiver,run,job):
                                  capture_output=True,encoding="utf-8",timeout=30,check=False)
         return fetched.stdout if fetched.returncode==0 else None
     if not (native_setup_failure_before_admission(source.stdout,decoded,historical_source)
+            or native_atomic_admission_abort(source.stdout,decoded,historical_source,run["id"])
             or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)
             or native_tracking_bootstrap_failure(decoded,historical_source,run,job,receiver.pr_number)):
         return False
@@ -3239,6 +3701,22 @@ def read_ancestry(receiver,old):
         raise
 
 
+def verify_distinct_mandate_exit(receiver,closed,run,old,root,channel):
+    """Reconcile the original immutable bot delivery and the exact live head."""
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    comment=receiver.gh(f"repos/{receiver.repo}/issues/comments/{closed['exit_comment_id']}")
+    require(comment.get("id")==closed["exit_comment_id"]
+            and comment.get("issue_url")==f"https://api.github.com/repos/{receiver.repo}/issues/{receiver.issue}"
+            and comment.get("user",{}).get("login")=="github-actions[bot]"
+            and comment.get("body")==closed["exit_body"],code)
+    again=receiver.gh(f"{root}/runs/{run['id']}")
+    if again.get("run_attempt")!=1:
+        again=receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
+    require(again.get("head_sha")==old and again.get("run_attempt")==1
+            and again.get("status")=="completed" and recovery_channel(again)==channel,code)
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+
+
 def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correction=None,config_correction=None):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
@@ -3337,6 +3815,19 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
         try:
             prior=helper["read_recovery_archive"](downloaded.stdout,found[0],run,mandate)
         except (ValueError,KeyError,TypeError,OSError) as exc:
+            # A successful, closed distinct native mandate can coexist on this
+            # PR. Verify its immutable archive and exact bot delivery before
+            # excluding it. Never omit failed or ambiguous foreign history.
+            if channel=="native" and selected[0].get("conclusion")=="success":
+                try:
+                    closed=helper["read_closed_foreign_mandate_archive"](
+                        downloaded.stdout,found[0],run,selected[0],mandate)
+                    verify_distinct_mandate_exit(receiver,closed,run,old,root,channel)
+                    print("LF_NATIVE_DISTINCT_MANDATE_CLOSED="+compact(
+                        {k:v for k,v in closed.items() if k!="exit_body"}),flush=True)
+                    continue
+                except (ValueError,KeyError,TypeError,OSError,RuntimeError) as foreign_exc:
+                    raise RuntimeError(code) from foreign_exc
             source=tracking_correction
             declared=None
             if (config_correction is not None and str(run["id"])==config_correction["source_run_id"]
@@ -3574,13 +4065,15 @@ def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
             if rb and all(re.fullmatch(r"[0-9a-f]{64}",rb.get(k) or "")
                           for k in ("artifact_sha256","error_sha256")):
                 last[key]={**rb,"outcome":rb["attempt_outcome"],"identity_verifiable":True}
-    if prior_child is not None:
-        child_proof=prior_child.get("recovery_continuity",{})
+    children=prior_child if isinstance(prior_child,list) else ([prior_child] if prior_child is not None else [])
+    for child in children:
+        child_proof=child.get("recovery_continuity",{})
+        child_role=child.get("dependency_role","child")
         for k in list(last):
-            if k.startswith("child:"):
+            if k.startswith(child_role+":"):
                 last.pop(k)
         last.update({k:v for k,v in child_proof.get("last_failures",{}).items()
-                     if k.startswith("child:")})
+                     if k.startswith(child_role+":")})
     external_key="external:"+role
     # Only query the additional pin family when it exists in the same ledger.
     # The result readback determines whether a failed artifact is still pending.
@@ -3597,10 +4090,13 @@ def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
             last.pop(external_key,None)
         else:
             last[external_key]=external["incident"]
-    if prior_child is not None:
-        child_last=prior_child.get("recovery_continuity",{}).get("last_failures",{})
-        if "external:child" in child_last:
-            last["external:child"]=child_last["external:child"]
+    for child in children:
+        child_last=child.get("recovery_continuity",{}).get("last_failures",{})
+        child_external="external:"+child.get("dependency_role","child")
+        for k in list(last):
+            if k==child_external or k.startswith(child_external+":"):
+                last.pop(k)
+        last.update({k:v for k,v in child_last.items() if k==child_external or k.startswith(child_external+":")})
     parent=init.get("local_parent_execution_id",eid)
     parent_rb=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
         'execution_id',p.execution_id,'request_sha256',p.request_sha256,
@@ -3638,14 +4134,31 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     A new workflow must supply its own verified durable carrier; this query
     never adopts a foreign execution or historical approval.
     """
-    prior_history=prior_child["history"] if prior_child is not None else []
+    children=prior_child if isinstance(prior_child,list) else ([prior_child] if prior_child is not None else [])
+    prior_history=[h for child in children for h in child["history"]]
     if not callable(getattr(receiver,"sql",None)):
         used=sum(len(h.get("repairs",[])) for h in prior_history+history)
         return {"attempts_used":used,"inherited_attempts_used":0,"prior_recovery":None} if details else used
-    child=prior_child.get("execution_id") if prior_child is not None else ""
-    require(isinstance(child,str) and (prior_child is None or bool(child)),
+    child=prior_child.get("execution_id") if isinstance(prior_child,dict) else ""
+    require(isinstance(child,str) and (not isinstance(prior_child,dict) or bool(child)),
             "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
-    rb=receiver.sql("""WITH scope AS (
+    rb=receiver.sql("""WITH RECURSIVE ancestors AS (
+      SELECT :'eid'::text AS execution_id
+      UNION SELECT private.lf_native_sandbox_parent_link_v1(a.execution_id)->>'parent_execution_id'
+      FROM ancestors a WHERE private.lf_native_sandbox_parent_link_v1(a.execution_id)->>'child_execution_id'=a.execution_id
+    ), root_scope AS (
+      SELECT p.execution_id FROM public.lf_operation_execution p JOIN ancestors a USING(execution_id)
+      WHERE p.manifest#>>'{native_dynamic_parent,schema_version}'='LF_NATIVE_DYNAMIC_ENVELOPE_V2'
+        AND p.manifest->'native_parent_binding'='{}'::jsonb
+        AND p.manifest->>'native_sandbox'='true' AND p.manifest->>'cost_mode'='ZERO_COST_ONLY'
+        AND p.manifest->>'candidate_head_sha'=:'head' AND p.manifest->>'run_id'=:'run_id'
+        AND private.lf_native_sandbox_dynamic_envelope_v1(p.execution_id) IS NOT NULL
+    ), multi_scope AS (
+      SELECT execution_id FROM root_scope
+      UNION SELECT c.execution_id FROM public.lf_operation_execution c JOIN multi_scope r
+        ON c.created_by_execution_id=r.execution_id AND c.execution_id<>r.execution_id
+      WHERE private.lf_native_sandbox_parent_link_v1(c.execution_id)->>'parent_execution_id'=r.execution_id
+    ), legacy_scope AS (
       SELECT e.execution_id FROM public.lf_operation_execution e
       WHERE e.execution_id=:'eid' AND e.manifest->>'native_sandbox'='true'
         AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
@@ -3659,6 +4172,15 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
         AND c.manifest->>'native_sandbox'='true' AND c.manifest->>'cost_mode'='ZERO_COST_ONLY'
         AND c.manifest->>'candidate_head_sha'=:'head' AND c.manifest->>'run_id'=:'run_id'
         AND private.lf_native_sandbox_parent_link_v1(c.execution_id)->>'parent_execution_id'=:'eid'
+      UNION ALL
+      SELECT p.execution_id FROM public.lf_operation_execution p
+      WHERE :'child'='' AND p.execution_id=private.lf_native_sandbox_parent_link_v1(:'eid')->>'parent_execution_id'
+      AND private.lf_native_sandbox_parent_link_v1(:'eid')->>'child_execution_id'=:'eid'
+      AND private.lf_native_sandbox_parent_link_v1(:'eid') ? 'dynamic_choice'
+      AND p.status='IN_PROGRESS'
+    ), scope AS (
+      SELECT execution_id FROM multi_scope
+      UNION ALL SELECT execution_id FROM legacy_scope WHERE NOT EXISTS(SELECT 1 FROM root_scope)
     ), prior AS (
       SELECT p.pin_payload AS payload,
         p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
@@ -3737,6 +4259,12 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
       JOIN private.lf_execution_pins_v1 r ON r.execution_id=e.execution_id AND r.pin_kind='OPERATION_REVISION'
       WHERE p.pin_kind='ARTIFACT' AND p.pin_key LIKE 'native-external-repair:%'
     ) SELECT jsonb_build_object('scope_count',(SELECT count(*) FROM scope),
+      'multi_root',(SELECT execution_id FROM root_scope),
+      'scope_execution_ids',(SELECT jsonb_agg(execution_id ORDER BY execution_id) FROM scope),
+      'multi_expected',(SELECT count(*)+1 FROM public.lf_operation_execution c JOIN multi_scope r
+        ON c.created_by_execution_id=r.execution_id AND c.execution_id<>r.execution_id),
+      'dynamic_child_scope',coalesce(private.lf_native_sandbox_parent_link_v1(:'eid')->>'child_execution_id'=:'eid'
+         AND private.lf_native_sandbox_parent_link_v1(:'eid') ? 'dynamic_choice',false),
       'total',count(*),'verified',count(*) FILTER (WHERE verified IS TRUE),
       'attempts_used',count(*) FILTER (WHERE verified IS TRUE AND NOT rejudge),
       'rejudges',count(*) FILTER (WHERE verified IS TRUE AND rejudge),
@@ -3746,7 +4274,12 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
       eid,"",child=child,run_id=receiver.run)
     helper=Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
     report=runpy.run_path(str(helper))["ValidationReport"](name="native-recovery-attempts")
-    report.check("local",isinstance(rb,dict) and rb.get("scope_count")== (2 if prior_child is not None else 1)
+    multi=isinstance(rb,dict) and bool(rb.get("multi_root"))
+    ids=rb.get("scope_execution_ids") or [] if isinstance(rb,dict) else []
+    scope_ok=(rb.get("scope_count")==rb.get("multi_expected")==len(ids)==len(set(ids))
+              and eid in ids and rb["multi_root"] in ids and all(c["execution_id"] in ids for c in children)
+              if multi else isinstance(rb,dict) and rb.get("scope_count")==(2 if prior_child is not None or rb.get("dynamic_child_scope") is True else 1))
+    report.check("local",isinstance(rb,dict) and scope_ok
             and type(rb.get("total")) is int and rb.get("verified")==rb["total"]
             and type(rb.get("attempts_used")) is int and type(rb.get("rejudges")) is int
             and rb["attempts_used"]>=0 and rb["rejudges"]>=0
@@ -3768,6 +4301,10 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
                  {"action":"Recover the original verified attempt count without resetting it."})
     report.raise_if_failed()
     rb["inherited_attempts_used"]=inherited
+    # Internal relation discovery must not alter the legacy receipt schema.
+    rb.pop("dynamic_child_scope",None)
+    rb.pop("multi_expected",None)
+    if not rb.pop("multi_root",None): rb.pop("scope_execution_ids",None)
     return rb if details else rb["attempts_used"]+inherited
 
 
@@ -3781,8 +4318,20 @@ def require_recovery_budget(consumer,policy,used):
 
 
 def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None,
-                      before_dispatch=None,specialized_prior=None):
+                      before_dispatch=None,specialized_prior=None,dynamic_child=None,dynamic_collection=False,recovery_lock=None):
     history=[]
+    if dynamic_collection: prior_child=[]
+    def consume_dynamic(settled,expected):
+        nonlocal prior_child
+        require(dynamic_child is not None and (dynamic_collection or prior_child is None),"NATIVE_DYNAMIC_CHILD_DUPLICATE")
+        if dynamic_collection:
+            children=dynamic_child(settled,expected,history,prior_child)
+            require(not {x["execution_id"] for x in prior_child}&{x["execution_id"] for x in children},
+                    "NATIVE_DYNAMIC_CHILD_DUPLICATE")
+            prior_child.extend(children)
+        else:
+            prior_child=dynamic_child(settled,expected,history)
+
     offer=init["offer"]
     inherited=init.get("prior_recovery")
     if inherited:
@@ -3901,18 +4450,21 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                         "NATIVE_BUILD_REPAIR_REQUIRES_GOVERNED_HANDOFF")
                 # The same admitted mandate shares one budget across its steps
                 # and its verified child, not a new budget per refusal/dispatch.
-                budget=recovery_attempts_readback(receiver,eid,history,prior_child,details=True)
-                previous=budget.get("prior_recovery")
-                require(previous==inherited,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
-                used=budget["attempts_used"]+budget["inherited_attempts_used"]
-                if previous and not previous.get("program_transfer"):
-                    prior_failure=previous["proof"]["last_failures"].get(
-                        init.get("mandate_role","child")+":"+cursor)
-                    if prior_failure and not history[-1].get("repairs"):
-                        history[-1]["prior_revision_attempt"]=prior_failure
-                require_recovery_budget(consumer,init["modular_configuration"]["snapshot"]["policy_payload"],used)
-                answer=resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,ans,history[-1])
-            offer=resolve_consumed_successor(receiver,eid,settled,steps)
+                from contextlib import nullcontext
+                with recovery_lock if recovery_lock is not None else nullcontext():
+                    budget=recovery_attempts_readback(receiver,eid,history,prior_child,details=True)
+                    previous=budget.get("prior_recovery")
+                    require(previous==inherited,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+                    used=budget["attempts_used"]+budget["inherited_attempts_used"]
+                    if previous and not previous.get("program_transfer"):
+                        prior_failure=previous["proof"]["last_failures"].get(
+                            init.get("mandate_role","child")+":"+cursor)
+                        if prior_failure and not history[-1].get("repairs"):
+                            history[-1]["prior_revision_attempt"]=prior_failure
+                    require_recovery_budget(consumer,init["modular_configuration"]["snapshot"]["policy_payload"],used)
+                    answer=resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,ans,history[-1])
+            offer=(resolve_consumed_successor(receiver,eid,settled,steps,on_dynamic_child=consume_dynamic)
+                   if dynamic_child is not None else resolve_consumed_successor(receiver,eid,settled,steps))
         final=receiver.sql("""SELECT jsonb_build_object('execution',public.lf_harness_execution_state_v1(:'eid'),
          'dispatches',(SELECT jsonb_agg(to_jsonb(d) ORDER BY dispatch_id) FROM private.lf_harness_dispatch_v1 d WHERE execution_id=:'eid'),
          'attempts',(SELECT jsonb_agg(jsonb_build_object('attempt_id',attempt_id,'step_id',step_id,'outcome',outcome,'identity_verifiable',identity_verifiable) ORDER BY attempt_id) FROM private.lf_operation_step_attempts_v1 WHERE execution_id=:'eid'),
@@ -3929,6 +4481,9 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
          "admission":init["admission"],"modular_configuration":snapshot,"head_sha":receiver.head,"run_id":receiver.run,
          "independent_judge_attested":False,"official_edge_oidc_attested":False,"effect_authority":False,
          "production_write":False,"paid_model_api_calls":0,"schema_projection":True}
+        if dynamic_child is not None:
+            require(prior_child is not None,"NATIVE_DYNAMIC_CHILD_NOT_CONSUMED")
+            receipt["child_receipts" if dynamic_collection else "child_receipt"]=prior_child
         if d06_ci is not None:
             receipt["d06_ci"]=d06_ci
         continuity=recovery_continuity_checkpoint(receiver,eid,history,prior_child,init)
@@ -3941,6 +4496,9 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         if str(exc)=="SUPERSEDED_BY_MERGE":
             raise
         checkpoint=failure_checkpoint(receiver,eid,history,offer,str(exc))
+        gate=native_flow_gate(receiver)
+        if gate is not None:
+            checkpoint["flow_control_readback"]=gate.snapshot()
         wait_evidence=getattr(exc,"wait_evidence",None)
         if isinstance(wait_evidence,dict):
             checkpoint["wait_readback"]=wait_evidence
@@ -3962,11 +4520,14 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                     {"state":"JUDGMENT_CONSISTENT","verdict":"FAIL",
                      "recovery_evidence":dict(evidence)},h["native_response_ref"])
         if prior_child is not None:
-            checkpoint["child_receipt"]=prior_child
+            checkpoint["child_receipts" if dynamic_collection else "child_receipt"]=prior_child
+        if hasattr(exc,"dependency_checkpoints"):
+            checkpoint["dependency_checkpoints"]=exc.dependency_checkpoints
         # A failing continuity readback must not erase the actual observed
         # checkpoint. This provisional archive never claims verified recovery.
         receipt_path.write_text(compact(checkpoint)+"\n")
-        continuity=recovery_continuity_checkpoint(receiver,eid,history,prior_child,init)
+        continuity=recovery_continuity_checkpoint(receiver,eid,history,
+            (prior_child or [])+checkpoint.get("dependency_checkpoints",[]) if dynamic_collection else prior_child,init)
         if continuity is not None:
             checkpoint["recovery_continuity"]=continuity
         receipt_path.write_text(compact(checkpoint)+"\n")
@@ -3994,7 +4555,7 @@ def ensure_active_parent(receiver,parent,binding,first_step,admission):
             "PARENT_EXECUTION_ENSURE_ACTIVE_READBACK_REQUIRED")
 
 
-def parent_activation_readback(bound,binding,child):
+def parent_activation_readback(bound,binding,child,*,waiting=False):
     # Authority comes from the same PG17 transaction, never from a percentage
     # or an assertion in a response. This checks the carrier's exact readback.
     gate=child["exit_gate"]
@@ -4011,10 +4572,272 @@ def parent_activation_readback(bound,binding,child):
             and proof.get("child_receipt_sha256s")==[h["receipt"]["receipt_sha256"] for h in child["history"]]
             and isinstance(bound.get("proof_sha256"),str)
             and re.fullmatch(r"[0-9a-f]{64}",bound["proof_sha256"])
-            and offer.get("state")=="OPEN"
-            and offer.get("offer",{}).get("execution_id")==binding["parent_execution_id"],
+            and ((waiting and offer.get("state")=="BLOCKED" and offer.get("dependency_wait") is True
+                  and offer.get("code")=="NATIVE_PARENT_CHILD_TERMINAL_REQUIRED")
+                 or (not waiting and offer.get("state")=="OPEN"
+                     and offer.get("offer",{}).get("execution_id")==binding["parent_execution_id"])),
             "NATIVE_PARENT_CONTINUATION_READBACK_REQUIRED")
     return offer
+
+def dynamic_dependency_envelope(receiver,eid,specs,steps,parent_steps,*,nested_choices=None,plans=None,ancestors=(),flow_policy=None):
+    max_children=flow_policy["max_children"] if flow_policy else 6
+    max_steps=flow_policy["max_steps"] if flow_policy else 8
+    require(flow_policy is None or len(ancestors)<flow_policy["max_depth"],"NATIVE_FLOW_DEPTH_EXCEEDED")
+    require(isinstance(specs,list) and 1<=len(specs)<=max_children and isinstance(parent_steps,list)
+            and len(parent_steps)>=2,"NATIVE_DYNAMIC_CONFIG_INVALID")
+    nested_choices={} if nested_choices is None else nested_choices
+    plans={} if plans is None else plans
+    step_map={step["step_id"]:step for step in steps}
+    require(isinstance(nested_choices,dict) and set(nested_choices)<=set(step_map),
+            "NATIVE_DYNAMIC_CONFIG_INVALID")
+    choices={key:[step] for key,step in step_map.items()}
+    for key,plan in nested_choices.items():
+        require(isinstance(plan,dict) and set(plan)=={"steps","dependencies"}
+                and isinstance(plan["steps"],list) and len(plan["steps"])>=2
+                and all(isinstance(v,str) and v in step_map for v in plan["steps"])
+                and len(set(plan["steps"]))==len(plan["steps"]),"NATIVE_DYNAMIC_CONFIG_INVALID")
+        choices[key]=[step_map[v] for v in plan["steps"]]
+    hashes=receiver.sql("SELECT jsonb_object_agg(key,private.lf_canonical_sha256_v1(value)) FROM jsonb_each(:'choices'::jsonb);",
+                        eid,"",choices=compact(choices))
+    dependencies=[]; seen=set(); budget=len(parent_steps)
+    for spec in specs:
+        require(isinstance(spec,dict) and set(spec) in ({"discovery_step","criterion","choices"},{"discovery_step","criterion","choices","optional"})
+                and ("optional" not in spec or type(spec["optional"]) is bool)
+                and isinstance(spec["choices"],list) and len(spec["choices"])>0
+                and all(isinstance(v,str) and v in choices for v in spec["choices"])
+                and len(set(spec["choices"]))==len(spec["choices"]),"NATIVE_DYNAMIC_CONFIG_INVALID")
+        positions=[i for i,x in enumerate(parent_steps) if x["step_id"]==spec["discovery_step"]
+                   and spec["criterion"] in x["criteria"]]
+        key=(spec["discovery_step"],spec["criterion"])
+        require(len(positions)==1 and positions[0]<len(parent_steps)-1 and key not in seen,
+                "NATIVE_DYNAMIC_CHECKPOINT_INVALID")
+        seen.add(key)
+        dep={"discovery_step":key[0],"criterion":key[1],
+            "resume_step":parent_steps[positions[0]+1]["step_id"],
+            "choices":{choice:hashes[choice] for choice in spec["choices"]}}
+        if spec.get("optional") is True: dep["optional"]=True
+        candidate_cost=[]; envelopes={}
+        for choice in spec["choices"]:
+            require(choice not in ancestors,"NATIVE_DYNAMIC_CYCLE")
+            if choice in nested_choices:
+                subenv,_=dynamic_dependency_envelope(receiver,eid,nested_choices[choice]["dependencies"],steps,choices[choice],
+                                                   nested_choices=nested_choices,plans=plans,ancestors=ancestors+(choice,),flow_policy=flow_policy)
+                digest=receiver.sql("SELECT to_jsonb(private.lf_canonical_sha256_v1(:'value'::jsonb));",eid,"",value=compact(subenv))
+                require(isinstance(digest,str) and re.fullmatch(r"[0-9a-f]{64}",digest),"NATIVE_DYNAMIC_CONFIG_INVALID")
+                envelopes[choice]=digest
+                plans[choice]=(subenv,plans.get(choice,(None,0))[1])
+                candidate_cost.append(plans[choice][1])
+            else:
+                candidate_cost.append(len(choices[choice]))
+        if envelopes: dep["choice_envelopes"]=envelopes
+        dependencies.append(dep)
+        budget+=max(candidate_cost)
+    require(budget<=max_steps,"NATIVE_MANDATE_STEP_BUDGET_EXCEEDED")
+    if flow_policy is not None:
+        require(budget<=flow_policy["max_open_dispatches"],"NATIVE_FLOW_QUEUE_ENVELOPE_EXCEEDED")
+    env={"schema_version":"LF_NATIVE_DYNAMIC_ENVELOPE_V2","dependencies":dependencies,"effect_authority":False}
+    if flow_policy is not None and not ancestors:
+        env["flow_control"]=dict(flow_policy)
+    if ancestors: plans[ancestors[-1]]=(env,budget)
+    return env,choices
+
+
+def recover_dependency_checkpoint(receiver,parent,cursor):
+    """Read-only recovery from the existing PG17 ledger, not a prior worker receipt.
+    Does not admit, claim, settle, or grant authority. A missing child is not PASS.
+    """
+    snapshot=receiver.sql("""SELECT jsonb_build_object(
+      'execution_id',e.execution_id,'cursor',private.lf_execution_cursor_v1(e.execution_id)->>'next_step',
+      'status',e.status,'revision_sha256',(private.lf_execution_pin_current_v1(e.execution_id,'OPERATION_REVISION')).pin_sha256,
+      'revision_current',private.lf_native_sandbox_dynamic_envelope_v1(e.execution_id) IS NOT NULL,
+      'dependencies',coalesce((SELECT jsonb_agg(jsonb_build_object(
+        'binding',x.proposal,'discovery_verified',p.seq IS NOT NULL AND p.pin_payload=x.proposal
+             AND p.pin_sha256=private.lf_canonical_sha256_v1(x.proposal),
+        'child_status',c.status,'lineage_verified',CASE WHEN c.execution_id IS NULL THEN NULL
+             ELSE private.lf_native_sandbox_parent_link_v1(c.execution_id)=x.proposal END,
+        'terminal_proof',t.pin_payload,'terminal_verified',CASE WHEN t.seq IS NULL THEN NULL
+             ELSE t.pin_payload=private.lf_native_sandbox_child_terminal_for_v2(e.execution_id,c.execution_id)
+             AND t.pin_sha256=private.lf_canonical_sha256_v1(t.pin_payload) END
+      ) ORDER BY x.dependency_key)
+      FROM private.lf_native_sandbox_dynamic_specs_v2(e.execution_id) x
+      LEFT JOIN LATERAL (SELECT (private.lf_execution_pin_current_v1(e.execution_id,'ARTIFACT','native-child-discovery:'||x.dependency_key)).*) p ON true
+      LEFT JOIN public.lf_operation_execution c ON c.execution_id=x.proposal->>'child_execution_id'
+      LEFT JOIN LATERAL (SELECT (private.lf_execution_pin_current_v1(e.execution_id,'ARTIFACT','native-child-terminal:'||c.execution_id)).*) t ON c.execution_id IS NOT NULL
+      WHERE x.spec->>'resume_step'=:'cursor'),'[]'::jsonb))
+      FROM public.lf_operation_execution e WHERE e.execution_id=:'eid';""",parent,cursor)
+    require(isinstance(snapshot,dict) and snapshot.get("execution_id")==parent
+            and snapshot.get("cursor")==cursor and snapshot.get("status")=="IN_PROGRESS"
+            and snapshot.get("revision_current") is True and isinstance(snapshot.get("revision_sha256"),str)
+            and re.fullmatch(r"[0-9a-f]{64}",snapshot["revision_sha256"])
+            and isinstance(snapshot.get("dependencies"),list) and bool(snapshot["dependencies"]),
+            "NATIVE_DEPENDENCY_CHECKPOINT_PARENT_INVALID")
+    errors=[]; actions=[]
+    for d in snapshot["dependencies"]:
+        b=d.get("binding") or {}
+        k=b.get("dependency_key")
+        if d.get("discovery_verified") is not True or b.get("parent_execution_id")!=parent or b.get("resume_step")!=cursor or not k:
+            errors.append({"dependency_key":k,"code":"DISCOVERY_PIN_INVALID","action":"Recover exact discovery pin"})
+            continue
+        status=d.get("child_status")
+        if b.get("disposition")=="SKIPPED":
+            action="SKIPPED" if status is None and not b.get("child_execution_id") and d.get("terminal_proof") is None else None
+        elif not b.get("child_execution_id"):
+            action=None
+        elif status is None and d.get("terminal_proof") is None:
+            action="ADMIT_EXACT_CHILD"
+        elif d.get("lineage_verified") is not True:
+            action=None
+        elif status=="COMPLETED":
+            action="CONSUME_TERMINAL" if d.get("terminal_verified") is True else (
+                "BIND_TERMINAL" if d.get("terminal_proof") is None else None)
+        elif d.get("terminal_proof") is None:
+            action="RECOVER_EXISTING_CHILD"
+        else:
+            action=None
+        if action is None:
+            errors.append({"dependency_key":k,"code":"CHILD_CHECKPOINT_INVALID","action":"Recover original child lineage and terminal proof"})
+        else:
+            actions.append({"binding":b,"action":action,"terminal_proof":d.get("terminal_proof")})
+    keys=[a["binding"]["dependency_key"] for a in actions]
+    if len(keys)!=len(set(keys)):
+        errors.append({"code":"DUPLICATE_DEPENDENCY","action":"Recover unique dependency keys"})
+    require(not errors,"NATIVE_DEPENDENCY_CHECKPOINT_INVALID:"+compact(errors))
+    return {"execution_id":parent,"cursor":cursor,"revision_sha256":snapshot["revision_sha256"],
+            "dependencies":actions,"effect_authority":False}
+
+
+def consume_dependency_groups(receiver,native_dispatch,consumer,owner,parent,op,parent_steps,parent_init,
+                              envelope,choices,continuation_template,scope,mandate,prior,receipt_path,claim_hook,*,plans=None,shared_lock=None):
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from threading import RLock
+    lock=shared_lock if shared_lock is not None else RLock(); group_proofs=[]
+    plans=plans or {}
+    flow=native_flow_gate(receiver)
+    if flow is not None and shared_lock is None:
+        flow.attach(receiver,parent,mandate,prior)
+    before=receiver.sql("""SELECT jsonb_build_object('children',count(*),
+       'early',private.lf_native_sandbox_bind_group_v2(:'eid'))
+       FROM public.lf_operation_execution WHERE created_by_execution_id=:'eid' AND execution_id<>:'eid';""",parent,"")
+    require(before["children"]==0 and before["early"]["state"]=="BLOCKED","NATIVE_DYNAMIC_EARLY_CHILD_NOT_REFUSED")
+    def discover(settled,expected,history,previous_children):
+        specs=[d for d in envelope["dependencies"] if d["resume_step"]==expected]
+        selected=receiver.sql("SELECT private.lf_native_sandbox_bind_group_v2(:'eid');",parent,expected)
+        dispositions=selected.get("bindings",[])
+        bindings=[b for b in dispositions if b.get("disposition")!="SKIPPED"]
+        skipped=[b for b in dispositions if b.get("disposition")=="SKIPPED"]
+        require(selected["state"]=="BOUND" and selected["effect_authority"] is False
+                and len(dispositions)==len(specs)
+                and len(bindings)==len({b["child_execution_id"] for b in bindings})
+                and len(skipped)<=sum(d.get("optional") is True for d in specs)
+                and all(b["discovery_sha256"]==settled["receipt_sha256"] and b["resume_step"]==expected
+                        and b["parent_execution_id"]==parent for b in dispositions)
+                and all(b["dynamic_choice"] in choices for b in bindings)
+                and all(b.get("effect_authority") is False and "child_execution_id" not in b for b in skipped),
+                "NATIVE_DYNAMIC_DISCOVERY_REQUIRED")
+        replay=receiver.sql("SELECT private.lf_native_sandbox_bind_group_v2(:'eid');",parent,expected)
+        require(replay=={**selected,"state":"REPLAY_BOUND"},"NATIVE_DYNAMIC_DISCOVERY_REPLAY_MISMATCH")
+        recovered=recover_dependency_checkpoint(receiver,parent,expected)
+        require([a["binding"] for a in recovered["dependencies"]]==dispositions
+                and all(a["action"] in {"ADMIT_EXACT_CHILD","SKIPPED"} for a in recovered["dependencies"]),
+                "NATIVE_DEPENDENCY_EXISTING_CHILD_REQUIRES_CONTINUATION")
+        pending=[]; group={"discovery":selected,"discovery_replay":replay,"children":[],"optional_dispositions":skipped,
+                           "durable_discovery_checkpoint":recovered}
+        for binding in bindings:
+            child_id=binding["child_execution_id"]
+            role=(parent_init.get("mandate_role","parent")+":" if parent_init.get("mandate_role","parent")!="parent" else "child:")+binding["dependency_key"]
+            child_steps=choices[binding["dynamic_choice"]]
+            subenv=plans.get(binding["dynamic_choice"],(None,0))[0]
+            if subenv is not None:
+                observed=receiver.sql("SELECT to_jsonb(private.lf_canonical_sha256_v1(:'value'::jsonb));",parent,expected,value=compact(subenv))
+                require(observed==binding.get("child_envelope_sha256"),"NATIVE_DYNAMIC_CHILD_ENVELOPE_MISMATCH")
+            else:
+                require("child_envelope_sha256" not in binding,"NATIVE_DYNAMIC_CHILD_ENVELOPE_MISMATCH")
+            init=admit_operation(receiver,child_id,op+"_CHILD_"+hashlib.sha256(child_id.encode()).hexdigest()[:16],child_steps,
+                                 continuation_template,binding,scope,mandate,dynamic_envelope=subenv)
+            init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role=role,local_parent_execution_id=parent)
+            require(init["offer"]["state"]=="OPEN","NATIVE_DYNAMIC_CHILD_OPEN_REQUIRED")
+            early=receiver.sql("SELECT public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child');",parent,expected,child=child_id)
+            require(early["state"]=="BLOCKED","NATIVE_DYNAMIC_EARLY_RETURN_NOT_REFUSED")
+            pending.append((binding,role,child_steps,init,receipt_path.with_name("child-"+hashlib.sha256(child_id.encode()).hexdigest()+".json")))
+        wait=receiver.sql("SELECT private.lf_native_sandbox_offer_v1(:'eid');",parent,expected)
+        require(wait.get("dependency_wait") is True if pending else wait.get("state")=="OPEN","NATIVE_DYNAMIC_PARENT_NOT_WAITING")
+        group["initial_wait"]=wait
+        if not pending:
+            group_proofs.append(group)
+            return []
+        wrong=receiver.sql("SELECT public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'eid');",parent,expected)
+        require(wrong["state"]=="BLOCKED","NATIVE_FOREIGN_CHILD_NOT_REFUSED")
+        group["foreign_refusal"]=wrong
+        # Same receiver and per-execution lease/fence. Independent siblings can
+        # be claimed simultaneously; only shared D07 budget issuance serializes.
+        results=[]; errors=[]; checkpoints=[]
+        def work(item):
+            binding,role,child_steps,init,path=item
+            subenv=plans.get(binding["dynamic_choice"],(None,0))[0]
+            if subenv is None:
+                child=consume_operation(receiver,native_dispatch,consumer,owner,binding["child_execution_id"],
+                                        child_steps,init,path,recovery_lock=lock)
+            else:
+                child=consume_dependency_groups(receiver,native_dispatch,consumer,owner,binding["child_execution_id"],
+                    op+"_N_"+hashlib.sha256(binding["child_execution_id"].encode()).hexdigest()[:8],
+                    child_steps,init,subenv,choices,continuation_template,scope,mandate,prior,path,None,
+                    plans=plans,shared_lock=lock)
+            child["dependency_role"]=role
+            return child
+        gate=native_flow_gate(receiver)
+        batch_size=gate.policy["batch_size"] if gate is not None else len(pending)
+        if gate is not None:
+            group["open_dispatch_readback"]=gate.observed_queue(receiver,parent,mandate)
+        with ThreadPoolExecutor(max_workers=min(len(pending),batch_size,6)) as pool:
+          for offset in range(0,len(pending),batch_size):
+            futures={pool.submit(work,item):item for item in pending[offset:offset+batch_size]}
+            for future in as_completed(futures):
+                binding,role,child_steps,init,path=futures[future]
+                try:
+                    child=future.result()
+                    bound=receiver.sql("SELECT public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child');",parent,expected,child=child["execution_id"])
+                    parent_activation_readback(bound,binding,child,waiting=len(results)+1<len(pending))
+                    repeated=receiver.sql("SELECT public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child');",parent,expected,child=child["execution_id"])
+                    require(repeated=={**bound,"state":"REPLAY_BOUND"},"NATIVE_DYNAMIC_RETURN_REPLAY_MISMATCH")
+                    group["children"].append({"terminal_binding":bound,"terminal_replay":repeated})
+                    results.append(child)
+                except Exception as exc:
+                    errors.append(str(exc))
+                    if path.is_file():
+                        checkpoint=json.loads(path.read_text()); checkpoint["dependency_role"]=role
+                        checkpoints.append(checkpoint)
+        group["durable_return_checkpoint"]=recover_dependency_checkpoint(receiver,parent,expected)
+        if not errors:
+            require(all(a["action"] in {"CONSUME_TERMINAL","SKIPPED"}
+                        for a in group["durable_return_checkpoint"]["dependencies"]),
+                    "NATIVE_DEPENDENCY_DURABLE_RETURN_REQUIRED")
+            require({a["terminal_proof"]["child_execution_id"] for a in group["durable_return_checkpoint"]["dependencies"]
+                     if a["action"]=="CONSUME_TERMINAL"}=={c["execution_id"] for c in results},
+                    "NATIVE_DEPENDENCY_DURABLE_RETURN_MISMATCH")
+        group_proofs.append(group)
+        if errors:
+            previous_children.extend(results)
+            exc=RuntimeError("NATIVE_DEPENDENCY_CONTINUATION_REQUIRED:"+compact(errors))
+            exc.dependency_checkpoints=checkpoints
+            exc.wait_evidence={"next_action":"RECOVER_AUTHORIZED_CONTINUATION","group":group}
+            raise exc
+        return results
+    result=consume_operation(receiver,native_dispatch,consumer,owner,parent,parent_steps,parent_init,receipt_path,
+                             before_dispatch=claim_hook,dynamic_child=discover,dynamic_collection=True,recovery_lock=lock)
+    children=result["child_receipts"]
+    require(len(children)+sum(len(g["optional_dispositions"]) for g in group_proofs)==len(envelope["dependencies"]),
+            "NATIVE_DYNAMIC_CHILD_NOT_CONSUMED")
+    result["dynamic_group_readback"]={"no_child_before_discovery":before,"groups":group_proofs}
+    gate=native_flow_gate(receiver)
+    if gate is not None:
+        gate.observed_queue(receiver,parent,mandate)
+        result["flow_control_readback"]=gate.snapshot()
+    result["exit_gate"].update(scope="PINNED_SANDBOX_MANDATE_ONLY",parent_completion_attested=True,
+        terminal_response_allowed=False,mandate_contracts_consumed=result["exit_gate"]["contracts_consumed"]
+        +sum(c["exit_gate"].get("mandate_contracts_consumed",c["exit_gate"]["contracts_consumed"]) for c in children),next_action="RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT")
+    receipt_path.write_text(compact(result)+"\n")
+    return result
+
 
 def _run(receiver,native_dispatch):
     require(os.environ.get("SUPABASE_ENV")=="sandbox" and os.environ.get("LF_COST_MODE")=="ZERO_COST_ONLY"
@@ -4025,6 +4848,7 @@ def _run(receiver,native_dispatch):
     matches=re.findall(r"(?ms)^<!-- LF_NATIVE_OPERATION_CONFIG\n(.*?)\n-->\s*$",raw)
     require(len(matches)==1,"NATIVE_OPERATION_CONFIG_REQUIRED")
     config=json.loads(matches[0]); steps=config["steps"]
+    require("flow_control" not in config or "dynamic_dependencies" in config,"NATIVE_FLOW_SCOPE_REQUIRED")
     require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
     require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")
     verify_native_tracking_issue(receiver)
@@ -4107,6 +4931,96 @@ def _run(receiver,native_dispatch):
         prior=None
     owner="native:"+str(receiver.gh(f"repos/{receiver.repo}")["owner"]["id"])+":"+receiver.run
     receipt_path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
+    if "dynamic_dependencies" in config:
+        require("dynamic_child" not in config and program is None and parent_steps is not None
+                and all(x["kind"]=="EVALUATE" and "specialized_review" not in x for x in steps+parent_steps),
+                "NATIVE_DYNAMIC_CONFIG_INVALID")
+        plans={}
+        flow=NativeFlowGate(config["flow_control"]) if "flow_control" in config else None
+        envelope,choices=dynamic_dependency_envelope(receiver,eid,config["dynamic_dependencies"],steps,parent_steps,
+                                                     nested_choices=config.get("nested_choices"),plans=plans,
+                                                     flow_policy=flow.policy if flow else None)
+        if flow is not None:
+            require(mandate is not None,"NATIVE_FLOW_MANDATE_REQUIRED")
+            require(prior is None,"NATIVE_FLOW_PRIOR_CARRIER_RECONCILIATION_REQUIRED")
+            receiver.native_flow_gate=flow
+        parent=eid+"-PARENT"
+        parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,{},config["scope"],mandate,dynamic_envelope=envelope)
+        parent_init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="parent",local_parent_execution_id=parent)
+        require(parent_init["offer"]["state"]=="OPEN","NATIVE_DYNAMIC_PARENT_OPEN_REQUIRED")
+        result=consume_dependency_groups(receiver,native_dispatch,consumer,owner,parent,op,parent_steps,parent_init,
+                    envelope,choices,continuation_template,config["scope"],mandate,prior,receipt_path,claim_hook,plans=plans)
+        publish_exit_continuation(receiver,result,receipt_path,local_mandate,program_box[0])
+        return 0
+
+    if "dynamic_child" in config:
+        # Declare capability alternatives, never a child instance at parent admission.
+        spec=config["dynamic_child"]
+        require(isinstance(spec,dict) and set(spec)=={"discovery_step","criterion"}
+                and len(parent_steps or [])>=2 and program is None
+                and all(x["kind"]=="EVALUATE" for x in steps+parent_steps)
+                and not any("specialized_review" in s for s in steps+parent_steps),
+                "NATIVE_DYNAMIC_CONFIG_INVALID")
+        positions=[i for i,x in enumerate(parent_steps) if x["step_id"]==spec["discovery_step"]
+                   and spec["criterion"] in x["criteria"]]
+        require(len(positions)==1 and positions[0]<len(parent_steps)-1,"NATIVE_DYNAMIC_CHECKPOINT_INVALID")
+        resume=parent_steps[positions[0]+1]["step_id"]
+        choices={s["step_id"]:[s] for s in steps}
+        hashes=receiver.sql("SELECT jsonb_object_agg(key,private.lf_canonical_sha256_v1(value)) FROM jsonb_each(:'choices'::jsonb);",
+                            eid,"",choices=compact(choices))
+        envelope={"schema_version":"LF_NATIVE_DYNAMIC_ENVELOPE_V1","discovery_step":spec["discovery_step"],
+                  "criterion":spec["criterion"],"resume_step":resume,"choices":hashes,"effect_authority":False}
+        parent=eid+"-PARENT"
+        parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,{},config["scope"],mandate,dynamic_envelope=envelope)
+        parent_init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="parent",local_parent_execution_id=parent)
+        require(parent_init["offer"]["state"]=="OPEN","NATIVE_DYNAMIC_PARENT_OPEN_REQUIRED")
+        before=receiver.sql("""SELECT jsonb_build_object('children',count(*),
+            'early',private.lf_native_sandbox_bind_discovery_v1(:'eid'))
+            FROM public.lf_operation_execution WHERE created_by_execution_id=:'eid' AND execution_id<>:'eid';""",parent,"")
+        require(before["children"]==0 and before["early"]["state"]=="BLOCKED","NATIVE_DYNAMIC_EARLY_CHILD_NOT_REFUSED")
+        proof={}
+        def discover_child(settled,expected,history):
+            require(expected==resume and settled["step_id"]==spec["discovery_step"],"NATIVE_DYNAMIC_WRONG_CURSOR")
+            selected=receiver.sql("SELECT private.lf_native_sandbox_bind_discovery_v1(:'eid');",parent,expected)
+            require(selected["state"]=="BOUND" and selected["effect_authority"] is False,"NATIVE_DYNAMIC_DISCOVERY_REQUIRED")
+            binding=selected["binding"]; child_id=binding["child_execution_id"]
+            require(binding["discovery_sha256"]==settled["receipt_sha256"] and binding["resume_step"]==expected
+                    and binding["parent_execution_id"]==parent and binding["dynamic_choice"] in choices,
+                    "NATIVE_DYNAMIC_DISCOVERY_MISMATCH")
+            repeated=receiver.sql("SELECT private.lf_native_sandbox_bind_discovery_v1(:'eid');",parent,expected)
+            require(repeated=={**selected,"state":"REPLAY_BOUND"},"NATIVE_DYNAMIC_DISCOVERY_REPLAY_MISMATCH")
+            blocked=receiver.sql("SELECT private.lf_native_sandbox_offer_v1(:'eid');",parent,expected)
+            require(blocked["state"]=="BLOCKED","NATIVE_DYNAMIC_PARENT_NOT_BLOCKED")
+            child_steps=choices[binding["dynamic_choice"]]
+            child_init=admit_operation(receiver,child_id,op+"_CHILD",child_steps,continuation_template,binding,config["scope"],mandate)
+            child_init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=parent)
+            require(child_init["offer"]["state"]=="OPEN","NATIVE_DYNAMIC_CHILD_OPEN_REQUIRED")
+            early=receiver.sql("SELECT public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child');",parent,expected,child=child_id)
+            require(early["state"]=="BLOCKED","NATIVE_DYNAMIC_EARLY_RETURN_NOT_REFUSED")
+            child=consume_operation(receiver,native_dispatch,consumer,owner,child_id,child_steps,child_init,receipt_path)
+            wrong=receiver.sql("SELECT public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'eid');",parent,expected)
+            require(wrong["state"]=="BLOCKED","NATIVE_FOREIGN_CHILD_NOT_REFUSED")
+            bound=receiver.sql("SELECT public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child');",parent,expected,child=child_id)
+            actual_offer=parent_activation_readback(bound,binding,child)
+            require(actual_offer["offer"]["cursor_step"]==expected,"NATIVE_DYNAMIC_RESUME_CURSOR_MISMATCH")
+            replay=receiver.sql("SELECT public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child');",parent,expected,child=child_id)
+            require(replay=={**bound,"state":"REPLAY_BOUND"},"NATIVE_DYNAMIC_RETURN_REPLAY_MISMATCH")
+            proof.update({"no_child_before_discovery":before,"discovery":selected,"discovery_replay":repeated,
+                          "parent_blocked":blocked,"early_terminal_refusal":early,"foreign_child_refusal":wrong,
+                          "terminal_binding":bound,"terminal_replay":replay})
+            return child
+        result=consume_operation(receiver,native_dispatch,consumer,owner,parent,parent_steps,parent_init,receipt_path,
+                                 before_dispatch=claim_hook,dynamic_child=discover_child)
+        child=result["child_receipt"]
+        result["parent_binding_readback"]=proof["terminal_binding"]
+        result["dynamic_child_readback"]=proof
+        result["exit_gate"].update({"scope":"PINNED_SANDBOX_MANDATE_ONLY","parent_completion_attested":True,
+            "terminal_response_allowed":False,"mandate_contracts_consumed":child["exit_gate"]["contracts_consumed"]+result["exit_gate"]["contracts_consumed"],
+            "next_action":"RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT"})
+        receipt_path.write_text(compact(result)+"\n")
+        publish_exit_continuation(receiver,result,receipt_path,local_mandate,program_box[0])
+        return 0
+
     if parent_steps is None:
         init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate,program=program)
         init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)

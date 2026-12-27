@@ -26,11 +26,15 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def main():
-    work = Path(sys.argv[1]).resolve()
+def main(work_override=None, complete=False, baseline=None):
+    work = Path(work_override or sys.argv[1]).resolve()
     render = '--render' in sys.argv[2:]
     work.mkdir(parents=True, exist_ok=False)
     probe = json.loads(PROBE.read_text(encoding='utf-8'))
+    if complete:
+        sys.path.insert(0,str(ROOT/'supabase/tests'))
+        from saly_typography_completion_candidate import repair_p5
+        probe=repair_p5(probe)
     assert sha(LOGO) == probe['logo_asset']['sha256'], 'LOGO_HASH'
     (work / 'assets').mkdir()
     (work / 'inventory.json').write_text(json.dumps({'primary_png': {'file': 'logo.png'}, 'photography': {'successor': {'file': 'photo.png'}}}))
@@ -93,7 +97,7 @@ def main():
         logo = work / LOGO.name  # the renderer refuses resources inside a git checkout
         logo.write_bytes(LOGO.read_bytes())
         bindings = {'logo': res(logo, 'APPROVED_EXISTING'),
-                    'fonts': {w: res(FONTS / ('Inter-%s.otf' % n), 'LOCAL_CANDIDATE_FONT') for w, n in WEIGHTS.items()},
+                    'fonts': {w: res(FONTS / ('Inter-%s.otf' % n), 'LOCAL_CANDIDATE_FONT') for w, n in WEIGHTS.items() if not complete or w!='500'},
                     'generated': {g: res(scene, 'CANDIDATE_REFERENCE_NOT_SCENE') for g in gen}}
         (work / 'resource_bindings.json').write_text(json.dumps(bindings), encoding='utf-8')
         receipt = run(v3 + ['--render-blueprint', '--resource-bindings', str(work / 'resource_bindings.json')])
@@ -102,6 +106,20 @@ def main():
             assert im.size == (1080, 1350)
         assert receipt['png_sha256'] == sha(png) and receipt['effect_authority'] is False
         assert not any(l['clipped'] for l in receipt['layers'])
+        # Run the common font producer specimen using existing provision and exact P5 receipt.
+        sys.path.insert(0,str(ROOT/'supabase/tests'))
+        from saly_font_resource_candidate import verify
+        font_receipt=verify(bindings,receipt)
+        (work/'render'/'font_resource_candidate_receipt.json').write_text(json.dumps(font_receipt,ensure_ascii=False))
+        print('SALY_COMMON_FONT_RESOURCE_CANDIDATE_PASS '+json.dumps(font_receipt,ensure_ascii=False),flush=True)
+        if complete:
+            from saly_typography_completion_candidate import verify_completed
+            consumption=verify_completed(bound_art,bindings,receipt,font_receipt,baseline)
+        else:
+            from saly_font_consumer_binding_candidate import verify_consumers
+            consumption=verify_consumers(bound_art,bindings,receipt,font_receipt)
+        (work/'render'/'font_consumer_binding_receipt.json').write_text(json.dumps(consumption,ensure_ascii=False))
+        print(('SALY_TYPOGRAPHY_COMPLETION_CANDIDATE_PASS ' if complete else 'SALY_FONT_CONSUMER_BINDING_CANDIDATE_PASS ')+json.dumps(consumption,ensure_ascii=False),flush=True)
         trace.update(png_sha256=receipt['png_sha256'], scene='PLACEHOLDER_NOT_GENERATED',
                      clipped=[l['id'] for l in receipt['layers'] if l['clipped']])
     print('SALY_SKILLS_V3_CLI_TRACE ' + json.dumps(trace, ensure_ascii=False), flush=True)
@@ -109,4 +127,14 @@ def main():
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    code=main()
+    if code==0 and '--render' in sys.argv[2:]:
+        import shutil
+        root=Path(sys.argv[1]).resolve()
+        base_receipt=json.loads((root/'render'/'receipt.json').read_text())
+        candidate=root.parent/(root.name+'-typography-completion')
+        code=main(candidate,complete=True,baseline=base_receipt)
+        if code==0:
+            for name in ['composition.png','receipt.json','font_consumer_binding_receipt.json']:
+                shutil.copyfile(candidate/'render'/name,root/'render'/('typography_completion_'+name))
+    raise SystemExit(code)
