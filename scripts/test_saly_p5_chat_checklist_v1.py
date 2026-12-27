@@ -26,6 +26,12 @@ class ChecklistTest(unittest.TestCase):
                        borde="left", caja=[64, 110 + 130*i, 560, 80], espacio=4, tratamiento="OUTLINE")
             for i, role in enumerate(("headline", "cta", "helper"))})
         self.plan.update(situation_id="SIT-GAS", campaign="POSICIONAMIENTO")
+        config = json.loads(next(l.split(": ",1)[1] for l in self.guides[0].splitlines()
+                                 if l.startswith("Marco de diseño: ")))
+        self.dimensions = config["dimensiones"]
+        self.plan["marco"] = {k:dict(valor="Fixture "+k,fuente="pedido",estado="supuesto")
+                              for k in config["campos"]}
+        self.plan["marco"]["seguridad"] = dict(fuente="pedido",justificacion="Fixture sin máscara",exclusiones=[])
         self.study()
         self.src, _, _, self.vis = self.scope["fuentes"](self.guides, "brief", self.plan)
         self.criteria = [dict(id=k, origen=[k], etapa=9, vista="foto", modo="juicio", requisito=v, aplicabilidad="test",
@@ -69,7 +75,7 @@ class ChecklistTest(unittest.TestCase):
         third["logo"] = [780, 70, w, boxes["logo"][3]]
         choices = dict(zip("ABC", [boxes,other,third]))
         p["distribuciones"] = {"elegida":"A", "opciones":[{"name": n, "boxes": b} for n,b in choices.items()],
-            "decisiones":{n:{"razon":"Fixture de comparación", "medida":"largest_empty_pct", "valor":self.scope["medidas_distribucion"](b)["largest_empty_pct"]} for n,b in choices.items()}}
+            "decisiones":{n:{"razon":"Fixture de comparación", "medida":"largest_empty_pct", "valor":self.scope["medidas_distribucion"](b)["largest_empty_pct"], "dimensiones":{k:"Fixture "+k for k in self.dimensions}} for n,b in choices.items()}}
 
     def freeze(self):
         return self.scope["congelar"](self.guides, "brief", self.criteria, self.plan, self.files)
@@ -188,6 +194,46 @@ class ChecklistTest(unittest.TestCase):
         self.plan["logo"] = [700,700,145]
         with self.assertRaisesRegex(ValueError, "Distribución no coincide"):
             study(self.plan)
+
+    def test_marco_and_safe_zones(self):
+        from copy import deepcopy
+        plan = self.plan
+        base = deepcopy(plan["marco"])
+        for field in base:
+            plan["marco"] = deepcopy(base)
+            del plan["marco"][field]
+            with self.assertRaisesRegex(ValueError, "Marco incompleto"):
+                self.freeze()
+        plan["marco"] = deepcopy(base)
+        plan["marco"]["publico"]["fuente"] = "inventado"
+        with self.assertRaisesRegex(ValueError, "Campo sin fuente"):
+            self.freeze()
+        plan["marco"] = deepcopy(base)
+        for dimension in self.dimensions:
+            self.study()
+            del plan["distribuciones"]["decisiones"]["B"]["dimensiones"][dimension]
+            with self.assertRaisesRegex(ValueError, "Comparación dimensional incompleta"):
+                self.freeze()
+        self.study()
+        # No fixed position: only intersections with source-declared rectangles.
+        measure = self.scope["seguridad_distribucion"]
+        self.assertEqual(measure({"logo":[50,50,40,40]}, [[800,800,50,50]]), {"logo":0})
+        self.assertEqual(measure({"logo":[800,800,40,40]}, [[800,800,50,50]]), {"logo":1600})
+        plan["marco"]["seguridad"]["exclusiones"] = [[800,1100,150,95]]
+        self.bind_contrasts()
+        with self.assertRaisesRegex(ValueError, "Zona excluida invadida"):
+            self.freeze()
+        plan["marco"]["seguridad"]["exclusiones"] = [[1000,1000,5,5]]
+        self.bind_contrasts()
+        with patch.dict(self.scope, font=lambda *a: (ImageFont.load_default(), "fixture")):
+            version = self.freeze()
+            receipt = self.scope["componer"](version,1,self.photo,self.file,self.files,self.scope["cerrar"])
+        self.assertTrue(all(v == 0 for v in receipt["render"]["seguridad"].values()))
+        original = self.contrasts
+        plan["marco"]["objetivo"]["valor"] = "Recuerdo o conversión distinta"
+        self.bind_contrasts()
+        self.assertTrue(all(original[key]["esperado"] != rule["esperado"] for key,rule in self.contrasts.items()))
+        self.assertEqual(set(original),set(self.contrasts))
 
     def test_delivery(self):
         # Synthetic face only for the portable CI fixture. Production rejects these bytes above.
