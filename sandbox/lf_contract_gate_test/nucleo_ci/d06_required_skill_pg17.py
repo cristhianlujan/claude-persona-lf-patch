@@ -66,7 +66,8 @@ def qualify(root, query, migration):
         query(patch.read_text())
     before = query("SELECT count(*) FROM private.lf_execution_transition_receipts_v1;")
     request = json.loads((here / "nucleo_ci/r_p2b/ci_rejected.json").read_text())
-    r = json.loads(query("BEGIN;\nSET LOCAL lf.p4_request=:'request';\n" + (here / "nucleo_ci/d06_required_skill_pg17.sql").read_text()
+    r = json.loads(query("BEGIN;\nSET LOCAL lf.p4_request=:'request';\n" + (here / "nucleo_ci/d06_required_skill_pg17.sql").read_text().replace(
+        "-- SEMANTIC_REJECTION_CANDIDATE", (here / "nucleo_ci/semantic_rejection_continuity_candidate.sql").read_text())
                          + "\nROLLBACK;", request=json.dumps(request)).splitlines()[-1])
     code = "TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING"
     verdict = lambda key: ((r[key] or {}).get("validation_report") or {}).get("verdict")
@@ -97,8 +98,9 @@ def qualify(root, query, migration):
         ("bridge_repair", len(r["bridge_late"]["receipts"]) == 1 and r["bridge_repaired"].get("status") == "NATIVE_PRODUCER_VALIDATED"
          and verdict("bridge_live") == "PASS" and r["bridge_order"].get("state") == "STEP_REVALIDATED"
          and r["bridge_closed"]["receipts"] == [], "Deliver the skill receipt to the retry and continue in the same execution."),
+        ("private_semantic_failure", r["private_semantic_failure"] == {"blocked": True, "claimed": True, "preserved_upstream": True, "duplicate_no_attempt": True}, "Record and claim the same failed semantic step without replacing prior evidence."),
         ("rollback", before == query("SELECT count(*) FROM private.lf_execution_transition_receipts_v1;"), "Roll back every fixture receipt."),
     ):
         report.check(name, ok, "D06_REQUIRED_SKILL_CASE", {"action": action, "observed": json.dumps(r)[:4000] if not ok else ""})
     report.raise_if_failed()
-    print("D06_REQUIRED_SKILL_PG17_PASS 11/11 fixture_only=true", flush=True)
+    print("D06_REQUIRED_SKILL_PG17_PASS 12/12 fixture_only=true", flush=True)

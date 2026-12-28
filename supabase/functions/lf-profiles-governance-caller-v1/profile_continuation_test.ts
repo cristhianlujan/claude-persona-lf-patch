@@ -2589,3 +2589,50 @@ Deno.test("public native JIT EKB uses exact pinned context and requested codes o
   }
   eq(queries.length,1);
 });
+
+Deno.test("private V3 FAIL uses the existing bridge, with only hashes and failed check IDs",async()=>{
+  const keys="context_resolution_valid evidence_supported decision_resolves_objective authority_resolution_valid constraints_preserved claims_authorized materiality_handled_correctly tradeoff_defensible acceptance_detects_wrong_implementation handoff_implementation_ready router_direct_consistency counterfactual_trajectory".split(" ");
+  const owner={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:repo,
+    workflow_ref:repo+"/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",
+    run_id:"123456",workflow_sha:sha,event_name:"issues"};
+  const manifest={executor_mode:"GPT_NATIVE",executor_provider:"OPENAI_CHATGPT_NATIVE",read_only:true,no_write:true,no_promotion:true,governed_repair_write:false,
+    caller_repository:repo,caller_workflow_ref:owner.workflow_ref,router_profile_handoff:{profile_code:"PROFILE-A",channel:"PRODUCTO",
+      router_authorization_receipt:{profile_code:"PROFILE-A",profile_execution_allowed:true,effect_authority:false}}};
+  for(const kind of ["valid","no_failure","drift","wrong_reference","wrong_owner"]){
+    const checks=Object.fromEntries(keys.map(key=>[key,{result:key==="evidence_supported"&&kind!=="no_failure"?false:true,
+      reason:"PRIVATE_FIXTURE_REASON",source_refs:["private://fixture"]}]));
+    const raw={verdict:"FAIL_FIXTURE",review_mode:"CURRENT_CONTEXT_REVIEW",reviewer_is_producer:true,
+      producer_independence_proven:false,model_call_count:0,candidate_sha256:"a".repeat(64),
+      scope_packet_sha256:"b".repeat(64),source_refs:["private://fixture"],
+      resolved_context_refs:["private://context"],decision_checks:checks};
+    const material=JSON.stringify(raw);
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(material))),b=>b.toString(16).padStart(2,"0")).join("");
+    const ref={repository:"test/private",repository_id:77,commit:sha,sha256:hash,kind:"semantic_judge_review"};
+    const path="native-evidence/"+id+"/profile-semantic-judge.json";
+    const evidence="github-private://test/private@"+sha+"/"+path+"#sha256="+hash;
+    const base=network({manifest});
+    let calls=0;
+    const fetcher=async(u:string|URL|Request,init?:RequestInit)=>{
+      const url=String(u);
+      if(url.includes("/installation/repositories"))return Response.json({total_count:1,repositories:[{full_name:ref.repository,id:77,private:true,owner:{id:10},archived:false,fork:false}]});
+      if(url==="https://api.github.com/repos/test/lf")return Response.json({owner:{id:kind==="wrong_owner"?11:10}});
+      if(url.includes("/contents/"+path))return Response.json({type:"file",path,encoding:"base64",size:material.length,content:btoa(material)});
+      if(url.endsWith("/lf_profile_native_bridge_record_semantic_v1")){
+        calls++;const payload=JSON.parse(String(init?.body));eq(payload.p_execution_id,id);
+        eq(payload.p_evidence_ref,evidence);eq(payload.p_semantic_judge_result.failed_checks,["evidence_supported"]);
+        eq(JSON.stringify(payload).includes("PRIVATE_FIXTURE_REASON"),false);
+        eq(payload.p_semantic_judge_result.status,"FAIL");
+        return Response.json({status:"BLOCKED",blocking_code:"PROFILE_NATIVE_SEMANTIC_FAILURE_RECORDED",step_recorded:true});
+      }
+      return base.fetchFn(u,init);
+    };
+    const response=await handleProfileContinuation(PROFILE_CONTINUE_ACTION,{action:PROFILE_CONTINUE_ACTION,execution_id:id,
+      source_revision:sha,source_digest:digest,private_material_ref:ref,
+      semantic_evidence_ref:kind==="wrong_reference"?"incorrect":evidence,
+      semantic_judge_result:{status:"FAIL",verdict:raw.verdict,candidate_sha256:kind==="drift"?"f".repeat(64):raw.candidate_sha256,
+        scope_packet_sha256:raw.scope_packet_sha256}}, {...config,githubInstallationToken:"fixture"},fetcher,sha,owner);
+    eq(response.status,409);
+    eq(calls,kind==="valid"?1:0);
+    const body=await response.json();eq(body.step_recorded===true,kind==="valid");
+  }
+});
