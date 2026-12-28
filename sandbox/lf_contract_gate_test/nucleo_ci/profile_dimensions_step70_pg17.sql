@@ -140,7 +140,7 @@ BEGIN
  r:=pg_temp.paso70('PERFIL-NUEVO',raw);
  ASSERT r#>'{details,hard_fails}'=missing,r::text;
  -- No admitted dimensions means no new requirement.
- UPDATE public.lf_eventos SET payload=jsonb_set(payload,'{context_receipt,business_context,dimensions}','[]'::jsonb) WHERE created_by_execution_id='run';
+ UPDATE public.lf_eventos ev SET payload=jsonb_set(ev.payload,'{context_receipt,business_context,dimensions}','[]'::jsonb) WHERE created_by_execution_id='run';
  r:=public.lf_profile_execution_trust_validation_v2('run','execute_profile',payload);
  ASSERT r->>'valid'='true',r::text;
  RAISE NOTICE 'EARLY_DIMENSIONS_SANDBOX_PASS: baseline defect; seven candidate cases; unchanged pinned output; step70 defense; no-context regression';
