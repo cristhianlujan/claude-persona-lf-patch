@@ -2001,6 +2001,27 @@ def complete_native_profile_semantic_and_report(execution_id, source, semantic_r
         except (ValueError, TypeError) as exc:
             print(json.dumps({"phase": "SEMANTIC_REVIEW", "code": str(exc)}))
             return 1
+        if private_ref is not None:
+            if private_ref["kind"] != "semantic_judge_review":
+                raise ValueError("PRIVATE_NATIVE_SEMANTIC_REFERENCE_REQUIRED")
+            # Keep the full review in its immutable private source. The same
+            # Edge continuation re-reads it and binds the rejection to 40/50/60.
+            code, reply = call_json(EDGE_URL, {
+                "action": "profile_native_continue_v1",
+                "execution_id": execution_id,
+                "source_revision": source_revision,
+                "source_digest": digest,
+                "semantic_judge_result": {
+                    "status": "FAIL", "verdict": feedback["verdict"],
+                    "candidate_sha256": feedback["candidate_sha256"],
+                    "scope_packet_sha256": feedback["scope_packet_sha256"],
+                },
+                "semantic_evidence_ref": private_native_evidence_ref(execution_id, private_ref),
+                "private_material_ref": private_ref,
+            }, headers)
+            print(json.dumps({"phase": "SEMANTIC_REPAIR_REQUIRED", "status": code,
+                              "code": reply.get("code"), "execution_id": execution_id}))
+            return 1  # A durable BLOCK is never completion.
         print(json.dumps({
             "phase": feedback["phase"], "outcome": feedback["outcome"],
             "verdict": feedback["verdict"],

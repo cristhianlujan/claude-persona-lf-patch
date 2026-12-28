@@ -2709,6 +2709,60 @@ export async function handleProfileContinuation(
 
   if (Object.prototype.hasOwnProperty.call(body, "semantic_judge_result")) {
     const semantic = body.semantic_judge_result;
+    // A private V3 rejection is an actual failed step, not a PASS or a new
+    // business execution. Read the immutable evidence with the existing OIDC
+    // carrier; never persist its private reasons or source quotations here.
+    if (semantic && typeof semantic === "object" && !Array.isArray(semantic) &&
+        (semantic as Payload).status === "FAIL" && body.private_material_ref) {
+      const compact = semantic as Payload;
+      const read = await privateNativeMaterial(e,body,config,fetchFn,callerIdentity,temporaryReadToken);
+      if (read.error || !read.result || read.ref?.kind !== "semantic_judge_review")
+        return read.error ?? blocked("PRIVATE_NATIVE_SEMANTIC_REFERENCE_INVALID");
+      const original = read.result.material;
+      const verdict = original.verdict;
+      const validHash = (v:unknown) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
+      const checks = original.decision_checks as Payload | undefined;
+      if (Object.keys(compact).sort().join("|") !== "candidate_sha256|scope_packet_sha256|status|verdict" ||
+          typeof verdict !== "string" || !/^(FAIL|BLOCKED)_[A-Z0-9_]{1,100}$/.test(verdict) ||
+          verdict !== compact.verdict || body.semantic_evidence_ref !== read.result.evidence_ref ||
+          original.review_mode !== "CURRENT_CONTEXT_REVIEW" || original.reviewer_is_producer !== true ||
+          original.producer_independence_proven !== false || original.model_call_count !== 0 ||
+          !validHash(original.candidate_sha256) || !validHash(original.scope_packet_sha256) ||
+          original.candidate_sha256 !== compact.candidate_sha256 ||
+          original.scope_packet_sha256 !== compact.scope_packet_sha256 ||
+          !Array.isArray(original.source_refs) || !original.source_refs.length ||
+          !Array.isArray(original.resolved_context_refs) || !original.resolved_context_refs.length ||
+          !checks || typeof checks !== "object" || Array.isArray(checks) ||
+          Object.keys(checks).sort().join("|") !== [...semanticKeys].sort().join("|"))
+        return blocked("PRIVATE_NATIVE_SEMANTIC_FAILURE_INVALID");
+      const failedChecks: string[] = [];
+      for (const key of semanticKeys) {
+        const check = checks[key] as Payload | undefined;
+        if (!check || typeof check !== "object" || typeof check.reason !== "string" ||
+            !check.reason.trim() || !Array.isArray(check.source_refs) || !check.source_refs.length)
+          return blocked("PRIVATE_NATIVE_SEMANTIC_FAILURE_INVALID");
+        if ([false,"false","blocked"].includes(check.result as string|boolean)) failedChecks.push(key);
+        else if (check.result === "not_applicable") {
+          if (key !== "router_direct_consistency" || original.router_direct_consistency !== "NOT_TESTED" ||
+              check.applicability !== "ROUTER_ONLY")
+            return blocked("PRIVATE_NATIVE_SEMANTIC_FAILURE_INVALID");
+        } else if (check.result !== true && check.result !== "true")
+          return blocked("PRIVATE_NATIVE_SEMANTIC_FAILURE_INVALID");
+      }
+      if (!failedChecks.length)
+        return blocked("PRIVATE_NATIVE_SEMANTIC_FAILURE_INVALID");
+      // The canonical SQL bridge performs the binding and first-attempt check
+      // under the execution's existing row lock, then calls the existing recorder.
+      const rejected = await rpc(config,fetchFn,"lf_profile_native_bridge_record_semantic_v1",{
+        p_execution_id:e.execution_id,
+        p_semantic_judge_result:{...compact,review_mode:"CURRENT_CONTEXT_REVIEW",failed_checks:failedChecks},
+        p_evidence_ref:read.result.evidence_ref,p_actor_execution_id:e.execution_id,
+      });
+      if (rejected.error) return rejected.error;
+      return respond({outcome:"BLOCKED",phase:"SEMANTIC_REPAIR_REQUIRED",
+        code:rejected.result?.blocking_code ?? "PROFILE_NATIVE_SEMANTIC_FAILURE_UNRECORDED",
+        execution_id:e.execution_id,step_recorded:rejected.result?.step_recorded === true},409);
+    }
     const semanticRef = body.semantic_evidence_ref;
     const privateSemantic = Object.prototype.hasOwnProperty.call(body,"private_material_ref");
     if (
