@@ -4,6 +4,8 @@ python3 -I -B evals/test_entrega.py [copia local del repositorio de Paulo]
 Con la copia, prueba además su validador sobre sus fichas de Login y Home.
 """
 import copy
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -172,6 +174,31 @@ class Controles(unittest.TestCase):
         self.f["effective_rules.json"]["rules"][0]["config"]["max_failed_attempts"] = 4
         self.assertEqual(self.codigos(), ["VALOR_CONTRADICTORIO"])
 
+    def test_config_textual_y_booleana_coincide_o_se_contradice(self):
+        direct = self.f["direct_rules.json"]["valor_config"][0]["valor_config"]
+        effective = self.f["effective_rules.json"]["rules"][0]["config"]
+        direct.update(mode="LOCAL", enabled=False)
+        effective.update(mode="LOCAL", enabled=False)
+        self.assertEqual(self.codigos(), [])
+        effective.update(mode="REMOTE", enabled=True)
+        defectos = controles.revisar(self.f, self.t, self.n)
+        self.assertEqual(self.codigos(), ["VALOR_CONTRADICTORIO"])
+        self.assertEqual({d["donde"] for d in defectos}, {"reglas/R-BLOQUEO/mode", "reglas/R-BLOQUEO/enabled"})
+        effective.update(mode="LOCAL", enabled=0)
+        self.assertIn("VALOR_CONTRADICTORIO", self.codigos())  # False no es 0
+
+    def test_config_distinta_solo_con_puente_valido(self):
+        self.f["direct_rules.json"]["valor_config"][0]["valor_config"]["mode"] = "LOCAL"
+        self.f["effective_rules.json"]["rules"][0]["config"]["mode"] = "REMOTE"
+        t = self.t["reglas"][0]
+        t.update(falta="Configuración provisional", puente={"cita": "R-BLOQUEO", "trasladar": "Unificar modo"})
+        self.assertEqual(self.codigos(), [])
+        self.f["effective_rules.json"]["rules"][1]["config"]["method"] = "GET"
+        self.assertEqual([d["donde"] for d in controles.revisar(self.f, self.t, self.n)], ["reglas/R-API/method"])
+        self.f["effective_rules.json"]["rules"][1]["config"].clear()
+        del t["puente"]["trasladar"]
+        self.assertEqual(self.codigos(), ["REGLA_A_MEDIAS", "VALOR_CONTRADICTORIO"])
+
     def test_devuelve_todos_los_defectos_juntos(self):
         self.t["reglas"][0]["version"] = 1
         self.t["fuera"] = []
@@ -283,6 +310,40 @@ class Entrega(unittest.TestCase):
         e = self.armar()
         self.assertEqual(e["estado"], "CON_CORRECCIONES")
         self.assertFalse(e["validador_externo"]["ejecutado"])
+
+    def test_aplazamiento_valido_o_incoherente_desde_el_puente(self):
+        host = mock.MagicMock()
+        f, diferidos = host.ficha_readiness, host.deferred_items
+        f.from_fixture.return_value = ({}, {}, set())
+        f._screen.return_value = "PRUEBA"
+        codigo = "FICHA_INCOMPLETA:PRUEBA:OPCIONAL:interaccion"
+        f.gaps.return_value = [{"code": codigo, "severity": "AVISA"}]
+        f.fixture_deferred.return_value = {codigo}
+        diferidos.SCANNED, diferidos.FILE = (), "decision_asof.json"
+        informe = {"problems": []}
+        diferidos.apply.return_value = ({}, informe)
+        modulos = {"analysis": mock.MagicMock(), "analysis.host": host}
+        faltas = [{"code": "DECISION:DEPENDENCIA", "question": "Quitar la referencia rota"},
+                  {"code": "DECISION:MARCA", "question": "Corregir el aplazamiento inválido"}]
+        for problemas in ([], faltas):
+            with self.subTest(problemas=problemas), tempfile.TemporaryDirectory() as d:
+                diferidos.decisions.return_value = problemas
+                salida = io.StringIO()
+                with mock.patch.dict(sys.modules, modulos), mock.patch.object(sys, "argv", ["puente", d, d]), \
+                        mock.patch.object(sys, "path", sys.path[:]), contextlib.redirect_stdout(salida):
+                    exec(validador_externo.PUENTE, {})
+                diferidos.decisions.assert_called_with(informe)
+                filas = json.loads(salida.getvalue())
+                e = self.armar(filas=filas)
+                if not problemas:
+                    self.assertEqual(filas, [{"codigo": codigo, "severidad": "APLAZADA"}])
+                    self.assertEqual(e["estado"], "FICHA_LISTA")
+                else:
+                    self.assertEqual(e["estado"], "CON_CORRECCIONES")
+                    self.assertEqual(len(e["validador_externo"]["bloquean"]), 2)
+                    self.assertFalse(e["validador_externo"]["aplazadas"])
+                    for falta in problemas:
+                        self.assertTrue(any(falta["question"] in c for c in e["correcciones"]))
 
     def test_una_correccion_no_es_una_pregunta(self):
         p = {"pregunta": "¿A qué correo escribe el usuario?", "recomendacion": "Uno propio", "buscado_en": ["decisiones"]}
