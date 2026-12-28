@@ -1,6 +1,6 @@
 # Correr un perfil · ficha corta
 
-Versión 1 · 23/12/2026 · Para quien ejecuta un perfil de LF o SALY desde un chat nativo (GPT o Claude). Reúne el camino normal en una página. No cambia reglas, permisos ni pasos: si algo difiere, manda la guía enlazada.
+Versión 1.1 · 27/12/2026 · Para quien ejecuta un perfil de LF o SALY desde un chat nativo (GPT o Claude). Reúne el camino normal en una página. No cambia reglas, permisos ni pasos: si algo difiere, manda la guía enlazada.
 
 **Lee solo esto, el `SKILL.md` del perfil y las fuentes del pedido.** Abre una guía de la [tabla final](#guía-de-cada-pieza) cuando el paso la necesite.
 
@@ -8,7 +8,7 @@ Versión 1 · 23/12/2026 · Para quien ejecuta un perfil de LF o SALY desde un c
 
 1. Usa un hilo corto, dedicado a esta corrida o a pocas del mismo tema. Cada llamada al modelo vuelve a leer todo el historial del hilo.
 2. Termina la corrida de una vez. Si se corta más de una hora, retómala en un hilo nuevo con el mismo `execution_id`. No abras otra ejecución.
-3. Agrupa las consultas en una sola llamada y pide solo los campos que vas a usar.
+3. Agrupa las consultas en una sola llamada y pide solo los campos que vas a usar. Reutiliza los pines y recibos exactos; no repitas controles acreditados sin delta, fallo o regresión exigida.
 
 ## Camino normal: 3 Issues y 3 lecturas
 
@@ -58,7 +58,7 @@ El cuerpo del Issue es un solo objeto JSON, sin bloque de código ni texto alred
 - Cada comprobación de `decision_checks` tiene `result`, `reason` y `source_refs`. Son 12: `context_resolution_valid`, `evidence_supported`, `decision_resolves_objective`, `authority_resolution_valid`, `constraints_preserved`, `claims_authorized`, `materiality_handled_correctly`, `tradeoff_defensible`, `acceptance_detects_wrong_implementation`, `handoff_implementation_ready`, `counterfactual_trajectory` y `router_direct_consistency`.
 - Si solo hubo ejecución por Router, `router_direct_consistency` lleva `"result":"not_applicable"` y `"applicability":"ROUTER_ONLY"`.
 
-**Enviar y esperar.**
+**Enviar y esperar.** Agentes nativos: usa el conector GitHub autenticado, no esta CLI. Vincula el Issue al `run_id` exacto de inicio; consulta estado, no logs en curso.
 
 ```sh
 R=repos/cristhianlujan/claude-persona-lf-patch; T="<título único>"
@@ -84,13 +84,19 @@ from public.lf_operation_execution e join public.lf_operation_execution_steps s 
 where e.execution_id='<id>' group by e.status;
 ```
 
-Para obtener el `execution_id` nuevo después del inicio, busca por el pedido literal y comprueba que `created_at` sea posterior a tu Issue:
+Obtén el `execution_id` por el `run_id` OIDC verificado del Issue de inicio, no por texto ni fecha (pedidos iguales pueden ser corridas distintas):
 
 ```sql
-select execution_id, status, created_at from public.lf_operation_execution
-where operation_code='EJECUCION_PERFIL_LF' and manifest#>>'{router_profile_handoff,literal_request}'='<pedido literal>'
-order by created_at desc limit 1;
+select execution_id, status, created_at,
+  manifest#>>'{router_profile_handoff,profile_code}' as profile_code,
+  manifest#>>'{router_profile_handoff,literal_request}' = '<pedido literal>' as request_matches
+from public.lf_operation_execution
+where operation_code='EJECUCION_PERFIL_LF'
+  and manifest->>'caller_repository'='cristhianlujan/claude-persona-lf-patch'
+  and manifest->>'profile_native_workflow_run_id'='<run_id exacto de inicio>';
 ```
+
+Exige una sola fila, perfil seleccionado y `request_matches=true`. Si no hay fila, verifica ese workflow y recupera según §6.9.2; si hay discrepancia o ambigüedad, reconcilia antes de avanzar. No abras otro BEGIN; continúa el mismo ID.
 
 ## Errores ya vistos
 
@@ -99,7 +105,7 @@ order by created_at desc limit 1;
 | Se calculó la huella del resultado en local y no coincidió con la registrada | Usa siempre `candidate_sha256` de la lectura |
 | El validador local de Procesos dio `EVIDENCE_SOURCE_UNRESOLVED` | Pasaste solo el resultado. Envía por entrada estándar `{"candidate":…,"evidence_manifest":{"resolved_source_refs":{},"raw_output_sha256":"<huella local>"}}`. `resolved_source_refs` es un objeto, no una lista. Datos y Seguridad piden además `content` y `sha256` de cada fuente. El paso 60 valida igual en el servidor |
 | Se buscaron ejemplos en Issues antiguos, uno por uno | Usa los tres Issues enlazados arriba |
-| Con varios Issues a la vez, uno en espera quedó cancelado sin aviso | Envía de uno en uno y confirma con la lectura que cada uno avanzó |
+| Con varios Issues a la vez, uno en espera quedó cancelado sin aviso | Usa [runbook §6.9.2](../../../ops/runbook-profiles-lf.md#692-pedidos-en-espera-cancelados-y-su-recuperación): verifica el Issue y recupera el mismo si fue cancelado sin ejecución ni recibo. |
 | El paso 50 se bloqueó con `TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING` | Falta una skill obligatoria. Repara en la misma ejecución con la [guía §1.9.5](carril_harness.md): reclamar la orden, correr la skill y reenviar el resultado |
 | El paso 80 se bloqueó con `DEPENDENCIES_CHILD_OPERATION_OPEN` | El perfil abrió una operación que sigue en curso. Termínala o reemplázala y continúa la misma ejecución con la [guía §1.9.6](carril_harness.md) |
 | `42501` al llamar la admisión desde la conexión de lectura | Es lo esperado. Usa el Issue de inicio |
@@ -123,4 +129,4 @@ Para construir o cambiar el Harness, la entrada es el [Plan maestro](../PLAN_MAE
 
 ## Origen y límites
 
-Los errores y ejemplos salen de `EXEC-PROFILE-GATE2-AD4209117B791574D198DD4C`, que terminó 11 de 11. Esa corrida usó 15 llamadas al modelo y procesó 4,67 millones de tokens, de los que unos 56 mil eran nuevos. El ahorro de esta ficha todavía no está medido: se comprobará comparando la siguiente corrida real.
+Los errores y ejemplos salen de `EXEC-PROFILE-GATE2-AD4209117B791574D198DD4C`, que terminó 11 de 11. Esa corrida usó 15 llamadas al modelo y procesó 4,67 millones de tokens, de los que unos 56 mil eran nuevos. Readback 27/12/2026 (desde 24/12 UTC): 140 ejecuciones y 140 claves únicas repositorio/workflow; 51 ejecuciones en 22 grupos de texto repetido. Sin tokens ni lecturas de contexto reportados en telemetría: el ahorro todavía no está medido.
