@@ -1,11 +1,10 @@
--- Harness · fichas EKB de los frenos sin receta y códigos reconocibles (diagnóstico 28/12/2026).
+-- Harness · fichas EKB de cuatro frenos sin receta (diagnóstico 28/12/2026).
 -- Solo conocimiento: sin DDL, sin reglas nuevas y sin tocar ejecuciones. Escribe por lf_write_pipeline_ekb_v1.
 BEGIN;
 SET LOCAL search_path TO public,pg_catalog;
 DO $learning$
 DECLARE
  tr text; item jsonb; receipt jsonb; code0 text; expected text; n int;
- mark constant text := '[VIA_PRIVADA_20261228]';
  records jsonb := $lessons$[
  {
   "codigo": "PROFILE-SCREEN-NOT-RESOLVED-001",
@@ -94,14 +93,6 @@ DECLARE
   "lote_origen": "HARNESS-EKB-RECURRENCIA-20261228",
   "source_context": "Harness · diagnóstico de errores repetidos · 28/12/2026",
   "source_ref": "supabase://private/lf_harness_execution_escalation_v1#DISPATCH_UNCLAIMED/2026-12-28"
- },
- {
-  "codigo": "D07-REQUIRED-SKILL-MISSING-001",
-  "evidencia": "Recurrencia verificada: EXEC-PROFILE-GATE2-187A5E35625CBEBFF7DC8321, freno el 24/12/2026 18:25 Lima y STEP_REVALIDATED con esta receta a las 18:30."
- },
- {
-  "codigo": "D07-REQUIRED-SKILL-MISSING-001",
-  "evidencia": "Recurrencia verificada: EXEC-PROFILE-GATE2-ABDEECACE5C6E99E6FED28D8, freno el 27/12/2026 17:06 Lima. La receta se entregó y no se aplicó: la ejecución declara que la ruta de skill exige el contenido en un Issue público y que la vía privada solo admite respuesta y dictamen."
  }
 ]$lessons$::jsonb;
 BEGIN
@@ -128,16 +119,9 @@ BEGIN
      THEN RAISE EXCEPTION 'GOVERNANCE_APPROVAL_PROFILE_EKB_WRITER_REJECTED:%',code0 USING HINT='Reconciliar con el recibo del escritor antes de reintentar.'; END IF;
    END IF;
  END LOOP;
- -- La ficha existía, pero su patrón era su propio nombre y nunca coincidía con el código que emite el freno.
- UPDATE public.lf_error_knowledge SET patron='BLOCK_SALY_MODULE_SCOPE',updated_at=clock_timestamp()
-  WHERE codigo='PROFILE-SUBJECT-MUST-EXIST-BLOCKS-DEFINITION' AND patron='PROFILE-SUBJECT-MUST-EXIST-BLOCKS-DEFINITION';
- -- La receta no decía qué hacer cuando la ejecución usa la vía privada.
- UPDATE public.lf_error_knowledge SET updated_at=clock_timestamp(),prevencion=prevencion||' '||mark||
-  ' Si la ejecución usa la vía privada, esa vía no invoca skills: no publicar el contenido para cumplir ni dar por hecha la skill con una corrida local. Si la skill no aplica al pedido, corregir la selección en su origen; si aplica, dejar la ejecución detenida con este motivo hasta que la vía privada admita la invocación.'
-  WHERE codigo='D07-REQUIRED-SKILL-MISSING-001' AND strpos(prevencion,mark)=0;
  -- Cada código de freno debe llegar a una sola ficha activa con receta completa.
  SELECT count(*) INTO n FROM unnest(ARRAY['SCREEN_NOT_RESOLVED','PROFILE_EXECUTION_SERVER_VALIDATION_FAILED','PRIVATE_NATIVE_CONTINUATION_OR_BLOCKED',
-   'DISPATCH_UNCLAIMED','BLOCK_SALY_MODULE_SCOPE','TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING']) c
+   'DISPATCH_UNCLAIMED']) c
   WHERE private.lf_d07_ekb_recipe_v1(jsonb_build_array(c),NULL,repeat('0',64))#>>'{repair,instruction}' IS NULL;
  IF n<>0 THEN RAISE EXCEPTION 'API_DATA_CONTRACT_EKB_RECIPE_READBACK_FAILED:%',n USING HINT='Un código no llega a una ficha única, activa y completa.'; END IF;
 END $learning$;
