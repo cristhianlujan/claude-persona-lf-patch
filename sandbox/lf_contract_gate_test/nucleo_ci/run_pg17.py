@@ -84,7 +84,7 @@ def changed_core(base, head):
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
                     or pipeline_ekb_packet(ROOT / path)
                     or path.endswith(("_lf_harness_p5_creator_agent_v1.sql", "_lf_harness_p5_creator_read_evidence_v1.sql", "_lf_harness_p5_creator_admission_v1.sql", "_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
-                                      "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_context_lf_home_document_source_v1.sql", *ISOLATED_CASES))
+                                      "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_dimensions_step50_gate_v1.sql", "_lf_profile_context_lf_home_document_source_v1.sql", *ISOLATED_CASES))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
@@ -614,7 +614,9 @@ def profile_dimensions_step70_sql():
     ordinary, reconciliation = cases.split("-- RECONCILIATION")
     cutover, = MIG.glob("*_lf_profile_dimensions_pinned_cutover_v1.sql")
     reconciled = re.sub(r"(?m)^(BEGIN|COMMIT);$", "", cutover.read_text(encoding="utf-8"))
-    return deliverable_not_due_sql().rsplit("ROLLBACK;", 1)[0] + setup + candidate + ordinary + reconciled + reconciliation
+    early, = MIG.glob("*_lf_profile_dimensions_step50_gate_v1.sql")
+    early_sql = re.sub(r"(?m)^(BEGIN|COMMIT);$", "", early.read_text(encoding="utf-8"))
+    return deliverable_not_due_sql().rsplit("ROLLBACK;", 1)[0] + setup + candidate + ordinary + reconciled + reconciliation.replace("-- EARLY_MIGRATION", early_sql)
 
 
 def replay_paths(relevant):
@@ -1443,7 +1445,7 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
             qualified_not_due, = MIG.glob("*_lf_profile_deliverable_not_due_v1.sql")
             psql(name, deliverable_not_due_sql())
             print("PROFILE_DELIVERABLE_NOT_DUE_PG17 PASS rollback=true", flush=True)
-        if any(path.endswith(("_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "profile_dimensions_step70_pg17.sql")) for path in relevant):
+        if any(path.endswith(("_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_dimensions_step50_gate_v1.sql", "profile_dimensions_step70_pg17.sql")) for path in relevant):
             psql(name, profile_dimensions_step70_sql())
             print("PROFILE_DIMENSIONS_STEP70_PG17 PASS rollback=true", flush=True)
         fixture = HERE / "base_pg17.sql"
@@ -2596,7 +2598,7 @@ INSERT INTO transversal.decision_log VALUES
             if path.name.endswith("_lf_harness_p5_creator_agent_v1.sql") or path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration, creator_admission, creator_read, required_skill, child_operation):
                 # Executed below after #6058 on the full native clone.
                 continue
-            if path.name.endswith(("_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql")):
+            if path.name.endswith(("_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_dimensions_step50_gate_v1.sql")):
                 # Se prueban con sus funciones publicadas: paso 45 y paso 70, arriba.
                 continue
             if path in (qualified_profile_delta, qualified_not_due):
