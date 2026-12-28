@@ -2919,6 +2919,8 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
         "6482181160a06ac11a207411a2b2cb7931f1baf202c0a2c232535ead57032ab0": (2329, 2374),
         # Public JIT EKB prepare adds only lines after the patched traceback frames.
         "6479e762dbbde25efccad74480d2b0687b5dc1be020987be1d7d7065d791c5e0": (2329, 2374),
+        # Private semantic rejection caller; existing candidate patch applied and frames verified.
+        "186d58bed6238788f67caea4ed82f64433945db62b131d06ead1d755a6196fb9": (2350, 2395),
     }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
     if frames is None:
         return False
