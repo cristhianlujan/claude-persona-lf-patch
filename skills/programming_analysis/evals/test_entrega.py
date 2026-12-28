@@ -402,5 +402,61 @@ class Validador(unittest.TestCase):
         self.assertIn("BLOQUEA", [f["severidad"] for f in filas])
 
 
+class VinculacionFuncional(unittest.TestCase):
+    def setUp(self):
+        self.n, self.t = copy.deepcopy(NUCLEO), copy.deepcopy(TRAZAS)
+        for i, r in enumerate(self.n["vigentes"]):
+            r["hash"] = "ab"[i]*64
+        self.t["reglas"][0]["hash"] = "a"*64
+        test = [{"n":1,"sha256":"d"*64}]
+        rules = [{"regla":c,"version":v,"hash":h*64,"alcance":a,"pruebas":test}
+                 for c,v,h,a in [("P-01",2,"a","EFECTIVA"),("P-02",1,"b","EFECTIVA"),("P-03",1,"c","REFERENCIA")]]
+        edge = {"id":"a1","from":"inicio","to":"fin","route":"normal","condition":"entrada válida"}
+        src = {"negocio":"PRUEBA","modulo":"ACCESO","source_ref":"ref:fuente","source_sha256":"e"*64,"reglas":rules,"aristas":[edge]}
+        self.n["vinculacion_funcional"] = copy.deepcopy(src)
+        tr = copy.deepcopy(src)
+        tr["reglas"] = [{**r,"disposicion":d,"motivo":"caso de prueba","aristas":["a1"] if d!="FUERA" else []}
+                         for r,d in zip(rules,["APLICA","FUERA","DEPENDENCIA"])]
+        tr["aristas"][0].update(reglas=["P-01","P-03"],escenarios=["E1"])
+        tr["escenarios"]=[{"codigo":"E1","arista":"a1","entrada":"válida","esperado":"fin","estado":"PLANIFICADA"}]
+        self.t["vinculacion_funcional"]=tr
+
+    def codes(self):
+        return {x["codigo"] for x in controles.revisar(FICHA,self.t,self.n)}
+    def test_valid(self):
+        self.assertEqual(self.codes(),set())
+    def test_snapshot_missing(self):
+        del self.n["vinculacion_funcional"]
+        self.assertIn("VINCULACION_ENTRADA_INCOMPLETA",self.codes())
+    def test_incorrect_pin(self):
+        self.t["vinculacion_funcional"]["reglas"][0]["hash"]="f"*64
+        self.assertIn("VINCULACION_PIN_DISTINTO",self.codes())
+    def test_effective_omitted(self):
+        self.n["vinculacion_funcional"]["reglas"].pop(0)
+        self.assertIn("VINCULACION_REGLA_EFECTIVA_OMITIDA",self.codes())
+    def test_neighbor_promotion(self):
+        self.t["vinculacion_funcional"]["reglas"][2]["disposicion"]="APLICA"
+        self.assertIn("VINCULACION_PROMOCION_IMPLICITA",self.codes())
+    def test_test_wrong(self):
+        self.t["vinculacion_funcional"]["reglas"][0]["pruebas"]=[]
+        self.assertIn("VINCULACION_PRUEBA_NO_CORRESPONDE",self.codes())
+    def test_wrong_edge_and_asymmetry(self):
+        self.t["vinculacion_funcional"]["aristas"][0].update(route="otra",reglas=[])
+        self.assertLessEqual({"VINCULACION_ARISTA_DISTINTA","VINCULACION_ASIMETRICA"},self.codes())
+    def test_missing_expected(self):
+        self.t["vinculacion_funcional"]["escenarios"][0]["esperado"]=""
+        self.assertIn("VINCULACION_ESCENARIO_INVALIDO",self.codes())
+    def test_false_execution(self):
+        self.t["vinculacion_funcional"]["escenarios"][0]["estado"]="PASS"
+        self.assertIn("VINCULACION_ESCENARIO_INVALIDO",self.codes())
+    def test_malformed_edges(self):
+        self.t["vinculacion_funcional"]["reglas"][0]["aristas"]=42
+        self.assertLessEqual({"VINCULACION_REGLA_SIN_ARISTA","VINCULACION_ASIMETRICA"},self.codes())
+    def test_receipt_hash_changes(self):
+        h=entregar.huella(FICHA,self.t,self.n)
+        self.n["vinculacion_funcional"]["source_sha256"]="f"*64
+        self.assertNotEqual(h,entregar.huella(FICHA,self.t,self.n))
+
+
 if __name__ == "__main__":
     unittest.main()

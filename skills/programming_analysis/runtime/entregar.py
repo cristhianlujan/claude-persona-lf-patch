@@ -63,6 +63,8 @@ def huella(ficha, trazas, nucleo):
     """Identifica lo que el juez leyó. No incluye la hora de lectura: releer sin cambios no obliga a responder otra vez."""
     reglas = sorted((v["regla"], v["version"], v["hash"], v.get("conflicto") or "") for v in nucleo["vigentes"])
     datos = [ficha, trazas, reglas, nucleo["ficha_modulo"]]
+    if "vinculacion_funcional" in nucleo:
+        datos.append(nucleo["vinculacion_funcional"])
     return hashlib.sha256(json.dumps(datos, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
