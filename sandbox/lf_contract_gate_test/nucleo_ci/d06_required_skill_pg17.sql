@@ -346,12 +346,12 @@ END
 $function$
 ;
 -- SEMANTIC_REJECTION_CANDIDATE
-CREATE OR REPLACE FUNCTION public.lf_record_profile_execution_step_v1(p_id text,p_step text,p_ref text,p_payload jsonb,p_actor text) RETURNS jsonb LANGUAGE sql AS $
+CREATE OR REPLACE FUNCTION public.lf_record_profile_execution_step_v1(p_id text,p_step text,p_ref text,p_payload jsonb,p_actor text) RETURNS jsonb LANGUAGE sql AS $$
  SELECT public.lf_record_operation_step_core_v1(p_id,p_step,p_ref,p_payload,p_actor,'EJECUCION_PERFIL_LF','PERFIL','ACTIVE_ENFORCEMENT',
  'ACTIVE_ENFORCEMENT','ACTIVE_ENFORCEMENT',CASE WHEN p_step='semantic_judge' AND p_payload#>>'{semantic_judge_result,status}'='FAIL'
  THEN '{"valid":false,"code":"PROFILE_EXECUTION_SERVER_VALIDATION_FAILED","details":{"hard_fails":["semantic_judge_not_pass"]},"server_assertions":[],"server_hard_fails":["server_validation_failed"]}'::jsonb
  ELSE '{"valid":true,"server_assertions":[],"server_hard_fails":[]}'::jsonb END,false,'RS_PG17')
-$;
+$$;
 INSERT INTO public.lf_operation_steps(operation_code,step_order,step_id,evidence_required,source_path,execution_order)
  VALUES('EJECUCION_PERFIL_LF',70,'semantic_judge','PG17 only','fixture',70);
 INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,contract_code,purpose,blocking_code,mini_judge_code,output_payload,status)
