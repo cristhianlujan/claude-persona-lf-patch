@@ -299,3 +299,19 @@ Aprendizajes incluidos en la misma migración con PRE_EKB_GATE y escritor gobern
 - Error D07-EKB-PLAN-OMISSION-001. El resultado del juicio quedaba fuera del plan. Transportar la receta y ligar su huella al delta antes de reservar. Validar con el replay de #6128.
 - Práctica D07-EKB-RECEIPT-DELTA-001. Separar consulta, selección y aplicación revalidada. Leer código, huella y delta del pin de resultado y contrastarlos con la orden y la revalidación.
 - Error FAIL_CHANGESET_FIXED_FAMILY_OVERRIDE en #6375, job 157167384417. Declarar el helper de transversal_assets como TRANSVERSAL_ASSETS, igual que en #6058. Verificar la clasificación antes del push.
+
+## 11. Registro automático de frenos en la EKB (candidato, pendiente de Train)
+
+`private.lf_ekb_register_brake_v1(p_execution_id, p_step_id, p_code)` corre dentro de `lf_d07_recorded_step_append_v1` cuando la orden nace en `OFFERED` o `BLOCKED`. No frena, no autoriza reparaciones y usa el escritor `lf_write_pipeline_ekb_v1`. La respuesta queda en `order.ekb_registration`.
+
+| `status` | Qué pasó | Qué hacer |
+|---|---|---|
+| `RECURRENCE_COUNTED` | Había una ficha y sumó una repetición | Nada; si trae `next_action`, completar la ficha candidata |
+| `CANDIDATE_CREATED` | No había ficha: nace `AUTO-<código>` en `CANDIDATO` | Al reparar, completar causa, prevención y validación, y activarla |
+| `ALREADY_COUNTED` | Misma ejecución, paso y código | Nada |
+| `CLOSED_ERROR_RECURRED` | Volvió un error `AUTO-` ya cerrado | Revisar la corrección anterior |
+| `AMBIGUOUS` | Más de una ficha para el código; no escribe | Dejar una sola vigente |
+| `SKIPPED` | El freno no trae un código estable | Nada |
+| `FAILED` | Falló la escritura; el freno se guardó igual | Leer `sqlstate` y `message` |
+
+Una candidata no entrega receta: `lf_d07_ekb_recipe_v1` solo usa fichas activas. Límite: una ejecución abandonada sin freno no pasa por aquí.
