@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-harness-brake-ekb-registration",
+  "paths": {
+    "supabase/migrations/20261228220000_lf_harness_brake_ekb_registration_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/ekb_brake_registration_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/ekb_brake_registration_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "docs/harness/consumo/d07_reparacion.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-brake-ekb-registration.json": "CHANGESET_MANIFEST"
+  }
+}
