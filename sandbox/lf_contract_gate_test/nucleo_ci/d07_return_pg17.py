@@ -26,6 +26,21 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
             args.extend(["-v",key+"="+str(value)])
         return subprocess.run(args,input=q,text=True,stdout=subprocess.PIPE,check=True,timeout=60).stdout
     query(ddl(native))
+    # Exact schema parity with published 20261224120147_lf_execution_pin_payload_limit_v1.
+    # The historical 24 KB snapshot rejected legitimate D07 refusal artifacts.
+    query("""BEGIN;
+    CREATE TEMP TABLE lf_pin_payload_parity (LIKE private.lf_execution_pins_v1 INCLUDING CONSTRAINTS INCLUDING IDENTITY INCLUDING DEFAULTS);
+    INSERT INTO lf_pin_payload_parity(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+     VALUES('fixture','ARTIFACT','native-repair:1:1',repeat('a',64),jsonb_build_object('data',repeat('x',25000)),'E4');
+    DO $limit$ BEGIN
+     BEGIN
+      INSERT INTO lf_pin_payload_parity(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+       VALUES('fixture','ARTIFACT','oversize',repeat('a',64),jsonb_build_object('data',repeat('x',262144)),'E4');
+      RAISE EXCEPTION 'PIN_PAYLOAD_LIMIT_NOT_ENFORCED';
+     EXCEPTION WHEN check_violation THEN NULL; END;
+    END $limit$;
+    ROLLBACK;""")
+    print("D07_PIN_PAYLOAD_PARITY_PG17_PASS 25000_accepted 262144_plus_rejected rollback=true",flush=True)
     query("ALTER TABLE private.lf_execution_transition_receipts_v1 DROP CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey, ADD CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey FOREIGN KEY (execution_id) REFERENCES public.lf_operation_execution(execution_id);")
     replay_inputs=run_bridge(native,root,cmd,query)
     qualify_learning(root,cmd,query)

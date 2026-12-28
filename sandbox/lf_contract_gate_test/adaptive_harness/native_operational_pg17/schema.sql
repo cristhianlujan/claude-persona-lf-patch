@@ -467,7 +467,7 @@ ALTER TABLE "plataforma"."nucleo_reglas" ADD CONSTRAINT "nucleo_reglas_regla_leg
 ALTER TABLE "plataforma"."nucleo_reglas" ADD CONSTRAINT "plataforma_no_regla_legada" CHECK (regla_legacy_id IS NULL);
 ALTER TABLE "private"."lf_execution_pins_v1" ADD CONSTRAINT "lf_execution_pins_v1_pin_key_check" CHECK (length(pin_key) <= 200);
 ALTER TABLE "private"."lf_execution_pins_v1" ADD CONSTRAINT "lf_execution_pins_v1_pin_kind_check" CHECK (pin_kind = ANY (ARRAY['OPERATION_REVISION'::text, 'STEP_CONTRACT_SET'::text, 'EFFECT_SCOPE'::text, 'RULE_PACKAGE'::text, 'CANDIDATE'::text, 'ARTIFACT'::text, 'VALIDATION_RECEIPT'::text, 'EVALUATION_RECEIPT'::text, 'PUBLICATION'::text, 'ACTIVATION'::text, 'RETIREMENT'::text, 'OWNER_LANE'::text]));
-ALTER TABLE "private"."lf_execution_pins_v1" ADD CONSTRAINT "lf_execution_pins_v1_pin_payload_check" CHECK (jsonb_typeof(pin_payload) = 'object'::text AND octet_length(pin_payload::text) <= 24000);
+ALTER TABLE "private"."lf_execution_pins_v1" ADD CONSTRAINT "lf_execution_pins_v1_pin_payload_check" CHECK (jsonb_typeof(pin_payload) = 'object'::text AND octet_length(pin_payload::text) <= 262144);
 ALTER TABLE "private"."lf_execution_pins_v1" ADD CONSTRAINT "lf_execution_pins_v1_pin_sha256_check" CHECK (pin_sha256 ~ '^[0-9a-f]{64}$'::text);
 ALTER TABLE "private"."lf_execution_pins_v1" ADD CONSTRAINT "lf_execution_pins_v1_pkey" PRIMARY KEY (seq);
 ALTER TABLE "private"."lf_harness_dispatch_v1" ADD CONSTRAINT "lf_harness_dispatch_v1_pkey" PRIMARY KEY (dispatch_id);

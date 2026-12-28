@@ -379,5 +379,27 @@ class RunnerBinding(unittest.TestCase):
         self.assertEqual(out["predecessors"][0]["exit_comment_id"], 50)
 
 
+class TrainQueueReadback(unittest.TestCase):
+    def test_exact_owner_target_and_no_effect_authority(self):
+        repo="fixture/repo"
+        sha="a"*40
+        pr={"number":11,"author_association":"OWNER","body":"<!-- LF_TRAIN_QUEUE_PREFLIGHT -->",
+            "head":{"repo":{"full_name":repo},"sha":sha},"base":{"repo":{"full_name":repo}}}
+        ev={"repository":{"full_name":repo},"pull_request":pr}
+        calls=[]
+        def preflight(*args):
+            calls.append(args)
+            return {"decision":"WAIT_TRAIN","merge_allowed":False,"runs":[{"run_id":123}]}
+        f=pc["governed_train_queue_readback"]
+        self.assertIsNone(f({"pull_request":{}},sha,preflight))
+        self.assertEqual(f(ev,"b"*40,preflight)["decision"],"BLOCK_TARGET_NOT_CURRENT")
+        self.assertEqual(calls,[])
+        r=f(ev,sha,preflight)
+        self.assertEqual(calls,[(repo,11,sha)])
+        self.assertEqual(r["decision"],"WAIT_TRAIN")
+        self.assertFalse(r["merge_allowed"])
+        self.assertFalse(r["effect_authority"])
+
+
 if __name__ == "__main__":
     unittest.main()
