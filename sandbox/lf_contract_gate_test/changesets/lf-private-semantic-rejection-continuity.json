@@ -1,0 +1,13 @@
+{
+  "solution_ref": "lf-private-semantic-rejection-continuity",
+  "paths": {
+    "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "SUPABASE_FUNCTION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d06_required_skill_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d06_required_skill_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/semantic_rejection_continuity_candidate.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/semantic_rejection_continuity_qualification.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-private-semantic-rejection-continuity.json": "CHANGESET_MANIFEST"
+  }
+}
