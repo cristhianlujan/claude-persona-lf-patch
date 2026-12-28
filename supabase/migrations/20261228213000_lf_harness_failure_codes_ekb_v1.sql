@@ -122,7 +122,9 @@ BEGIN
  -- Cada código de freno debe llegar a una sola ficha activa con receta completa.
  SELECT count(*) INTO n FROM unnest(ARRAY['SCREEN_NOT_RESOLVED','PROFILE_EXECUTION_SERVER_VALIDATION_FAILED','PRIVATE_NATIVE_CONTINUATION_OR_BLOCKED',
    'DISPATCH_UNCLAIMED']) c
-  WHERE private.lf_d07_ekb_recipe_v1(jsonb_build_array(c),NULL,repeat('0',64))#>>'{repair,instruction}' IS NULL;
+  WHERE (SELECT count(*) FROM public.lf_error_knowledge k WHERE upper(k.estado) IN ('ACTIVE','ACTIVO','OPEN','ABIERTO')
+    AND nullif(btrim(k.source_ref),'') IS NOT NULL AND nullif(btrim(k.prevencion),'') IS NOT NULL AND nullif(btrim(k.validacion),'') IS NOT NULL
+    AND (k.patron=c OR k.codigo=c OR replace(k.codigo,'-','_')=c))<>1;
  IF n<>0 THEN RAISE EXCEPTION 'API_DATA_CONTRACT_EKB_RECIPE_READBACK_FAILED:%',n USING HINT='Un código no llega a una ficha única, activa y completa.'; END IF;
 END $learning$;
 COMMIT;
