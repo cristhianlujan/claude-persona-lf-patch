@@ -1,3 +1,23 @@
+-- PORT: tablas reales reducidas a las columnas que leen y escriben las funciones publicadas.
+DO $$ BEGIN CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+CREATE SCHEMA private; CREATE SCHEMA transversal; CREATE SCHEMA plataforma;
+CREATE TABLE transversal.error_knowledge(id uuid default gen_random_uuid() primary key,codigo text unique,categoria text not null,titulo text not null,descripcion text,causa_raiz text,patron text,prevencion text,validacion text,severidad text,frecuencia integer not null default 1,primera_vez timestamptz not null default now(),ultima_vez timestamptz not null default now(),lote_origen text,pr text,estado text not null default 'activo',evidencia text,created_at timestamptz not null default now(),updated_at timestamptz not null default now(),lifecycle_phase text not null default 'construction',consumer_role text[] not null default array['Architect'],root_cause_family text,detectability text,source_context text,source_ref text);
+CREATE VIEW public.lf_error_knowledge AS SELECT * FROM transversal.error_knowledge;
+CREATE TABLE public.lf_eventos(id bigserial primary key,evento_tipo text,entidad_tipo text,entidad_codigo text,descripcion text,severidad text,payload jsonb,origen text,created_by_execution_id text,created_at timestamptz default now());
+CREATE TABLE public.lf_operation_contracts(operation_code text,contract_code text,status text,required_before_write jsonb);
+INSERT INTO public.lf_operation_contracts VALUES('ESCRITURA_BASE_CONOCIMIENTO_LF','CONTRACT-PRE-EKB-GATE-LF-v0.1','ACTIVE_ENFORCEMENT','{"pre_ekb_gate_required":true}');
+CREATE TABLE private.lf_event_type_contracts_v2(event_type text,active boolean,contract_mode text,allowed_evidence_schemas text[]);
+INSERT INTO private.lf_event_type_contracts_v2 VALUES('REMEDIACION_GOBERNANZA',true,'OPERATIONAL',array['operational-event/v2']);
+CREATE TABLE public.lf_operation_execution(execution_id text primary key,operation_code text,status text,manifest jsonb,target_type text,target_code text,target_repo text,target_path text);
+CREATE TABLE public.lf_operation_execution_steps(execution_id text,step_id text,evidence_payload jsonb);
+CREATE TABLE private.lf_execution_transition_receipts_v1(seq bigserial,execution_id text,step_id text,stage text,event text,decision text,codes jsonb,stage_context_state text,stage_context_sha256 text,structural_receipt_sha256 text,normative_status text,normative_reason text,normative_calculation_digest text,occurrence jsonb,receipt_sha256 text,recorded_at timestamptz default now(),decision_material jsonb);
+CREATE FUNCTION private.lf_sha256_jsonb_v1(jsonb) RETURNS text LANGUAGE sql IMMUTABLE AS $$SELECT encode(sha256(convert_to($1::text,'UTF8')),'hex')$$;
+CREATE FUNCTION public.lf_router_downstream_authority_validate_v1(text) RETURNS jsonb LANGUAGE sql AS $$SELECT '{"code":"ROUTER_DOWNSTREAM_AUTHORITY_VALID"}'::jsonb$$;
+INSERT INTO transversal.error_knowledge(codigo,categoria,titulo,patron,prevencion,validacion,source_ref,evidencia) VALUES
+('D07-REQUIRED-SKILL-MISSING-001','x','x','TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING','Invocar la skill.','v','r','orig'),
+('PROFILE-SUBJECT-MUST-EXIST-BLOCKS-DEFINITION','x','x','PROFILE-SUBJECT-MUST-EXIST-BLOCKS-DEFINITION','Admitir por definir.','v','r','orig'),
+('DUP-A','x','x','DUP_CODE','p','v','r','orig'),('DUP-B','x','x','DUP_CODE','p','v','r','orig');
+-- CASES
 -- Casos del registro automático de frenos en la EKB. Requiere las funciones vigentes y la migración aplicada en PG aislado.
 -- Fixture: ficha TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING activa y dos fichas con patrón DUP_CODE.
 DO $t$
