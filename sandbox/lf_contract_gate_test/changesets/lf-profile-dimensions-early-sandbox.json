@@ -2,6 +2,7 @@
   "solution_ref": "lf-profile-dimensions-early-sandbox",
   "paths": {
     "sandbox/lf_contract_gate_test/nucleo_ci/profile_dimensions_step70_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/early_dimensions_qualification.md": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/lf-profile-dimensions-early-sandbox.json": "CHANGESET_MANIFEST"
   }
 }
