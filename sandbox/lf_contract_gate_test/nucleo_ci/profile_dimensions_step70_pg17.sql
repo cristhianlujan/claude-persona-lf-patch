@@ -84,4 +84,66 @@ BEGIN
  UPDATE public.lf_operation_execution_steps SET updated_at=NULL WHERE execution_id='run' AND step_id='context_admission';
  r:=pg_temp.paso70('PERFIL-NUEVO',raw); ASSERT r#>'{details,hard_fails}'=missing,r::text;
 END $cutover$;
+
+-- Sandbox-only early check: use the exact existing Núcleo rule and resolver,
+-- retaining the step 70 defense. No migration or productive write.
+DO $early_candidate$
+DECLARE fn text; anchor text:=$old$  elsif p_step_id='semantic_judge' then$old$;
+replacement text:=$new$  elsif p_step_id='execute_profile' then
+    if not coalesce((select jsonb_path_exists(p_evidence_payload->'profile_output',
+                                 (c.config_value::jsonb->>'when')::jsonpath,'{}',true)
+          from plataforma.config_global c
+         where c.scope='NUCLEO' and c.config_key='DELIVERABLE_NOT_DUE'
+           and c.value_type='JSON' and c.value_status='REAL' and c.valid_from<=now()
+         order by c.valid_from desc limit 1),false) then
+      hard:=hard||private.lf_profile_dimensions_unanswered_v1(p_execution_id,p_evidence_payload->'profile_output');
+    end if;
+
+  elsif p_step_id='semantic_judge' then$new$;
+-- Reconstruct the real predecessor contract for the existing trust validator.
+payload jsonb:='{"context_transport":{"profile_source_mode":"JIT_BY_REF","jit_resolver_ref":"supabase://public.v_lf_fuente_operativa/EVIDENCE_RESOLVER_REGISTRY","jit_only":true,"policy_payloads":false,"full_ekb_entries":false,"full_readmes":false,"full_prefetch_count":0,"hydrated_refs":[]},"profile_output":{"informe":[{"id":"a"}]}}';
+raw jsonb; r jsonb; old_output jsonb; c record;
+ok jsonb:='{"dimension":"ALCANCE","answer":"DEFINIDA","detail":"Solo ingreso","source_refs":["regla"],"defined_by":[],"blocks":[]}';
+missing jsonb:='["DELIVERABLE_REQUIRED:dimension_answers.ALCANCE","DELIVERABLE_REQUIRED:dimension_answers.DATOS"]';
+BEGIN
+ UPDATE public.lf_operation_execution SET created_at=now(),target_code='PERFIL-NUEVO' WHERE execution_id='run';
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_id,status,evidence_payload)
+ VALUES('run','research_baseline_freeze','STEP_PASS_WITH_EVIDENCE','{"research_baseline_binding":{"applicability":"NOT_REQUIRED"}}');
+ INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_id,status,clean_result_value)
+ VALUES('EJECUCION_PERFIL_LF','context_admission','ACTIVE_ENFORCEMENT','STEP_PASS_WITH_EVIDENCE'),
+       ('EJECUCION_PERFIL_LF','research_baseline_freeze','ACTIVE_ENFORCEMENT','STEP_PASS_WITH_EVIDENCE');
+ raw:=payload->'profile_output';
+ -- Mutation control: published code accepts the same omitted fields at 50,
+ -- but rejects the already-pinned candidate at 70.
+ r:=public.lf_profile_execution_trust_validation_v2('run','execute_profile',payload);
+ ASSERT r->>'valid'='true',r::text;
+ r:=pg_temp.paso70('PERFIL-NUEVO',raw);
+ ASSERT r#>'{details,hard_fails}'=missing,r::text;
+ SELECT evidence_payload INTO old_output FROM public.lf_operation_execution_steps WHERE execution_id='run' AND step_id='execute_profile';
+ SELECT pg_get_functiondef('public.lf_profile_execution_trust_validation_v2(text,text,jsonb)'::regprocedure) INTO fn;
+ ASSERT length(fn)-length(replace(fn,anchor,''))=length(anchor),'CANDIDATE_SOURCE_ANCHOR_NOT_UNIQUE';
+ EXECUTE replace(fn,anchor,replacement);
+ FOR c IN SELECT * FROM (VALUES
+   (1,raw,missing),
+   (2,raw||jsonb_build_object('dimension_answers',jsonb_build_array(ok)),'["DELIVERABLE_REQUIRED:dimension_answers.DATOS"]'::jsonb),
+   (3,raw||jsonb_build_object('dimension_answers',jsonb_build_array(ok,'{"dimension":"DATOS","answer":"NO_APLICA","detail":"No guarda"}'::jsonb)),'[]'::jsonb),
+   (4,raw||jsonb_build_object('dimension_answers',jsonb_build_array(ok,'{"dimension":"DATOS","answer":"FALTA","detail":"Falta plazo","defined_by":["DATA_ANALYSIS"],"blocks":["S3"]}'::jsonb)),'[]'::jsonb),
+   (5,raw||'{"dimension_answers":"texto"}'::jsonb,missing),
+   (6,'{"status":"NEEDS_INPUT","missing_inputs":["plazo"],"blocking_reason":"Sin plazo no hay cálculo."}'::jsonb,'[]'::jsonb),
+   (7,raw||'{"self_verdict":"NEEDS_ADJUSTMENT"}'::jsonb,missing)
+ ) v(n,doc,expected) LOOP
+   r:=public.lf_profile_execution_trust_validation_v2('run','execute_profile',jsonb_set(payload,'{profile_output}',c.doc));
+   IF c.expected='[]'::jsonb THEN ASSERT r->>'valid'='true',c.n||r::text;
+   ELSE ASSERT r->>'valid'='false' AND r#>'{details,hard_fails}'=c.expected AND length(r#>>'{details,action}')>0,c.n||r::text; END IF;
+ END LOOP;
+ ASSERT old_output=(SELECT evidence_payload FROM public.lf_operation_execution_steps WHERE execution_id='run' AND step_id='execute_profile'),'NO_HISTORICAL_REWRITE';
+ r:=pg_temp.paso70('PERFIL-NUEVO',raw);
+ ASSERT r#>'{details,hard_fails}'=missing,r::text;
+ -- No admitted dimensions means no new requirement.
+ UPDATE public.lf_eventos SET payload=jsonb_set(payload,'{context_receipt,business_context,dimensions}','[]'::jsonb) WHERE created_by_execution_id='run';
+ r:=public.lf_profile_execution_trust_validation_v2('run','execute_profile',payload);
+ ASSERT r->>'valid'='true',r::text;
+ RAISE NOTICE 'EARLY_DIMENSIONS_SANDBOX_PASS: baseline defect; seven candidate cases; unchanged pinned output; step70 defense; no-context regression';
+END $early_candidate$;
+
 ROLLBACK;
