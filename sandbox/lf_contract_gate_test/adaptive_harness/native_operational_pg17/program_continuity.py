@@ -441,6 +441,28 @@ def admit_program_stage(receiver, config, mandate=None):
     return claim_program_stage(receiver, verify_program_stage(receiver, config, mandate))
 
 
+def governed_train_queue_readback(event, expected_head, preflight):
+    """Reuse canonical B31 in the authenticated read-only PASE carrier."""
+    pr = event.get("pull_request") or {}
+    if "<!-- LF_TRAIN_QUEUE_PREFLIGHT -->" not in (pr.get("body") or ""):
+        return None
+    repo = (event.get("repository") or {}).get("full_name")
+    if (not isinstance(repo, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo)
+            or type(pr.get("number")) is not int or pr["number"] <= 0
+            or not isinstance(expected_head, str) or not re.fullmatch(r"[0-9a-f]{40}", expected_head)
+            or pr.get("head", {}).get("sha") != expected_head
+            or pr.get("head", {}).get("repo", {}).get("full_name") != repo
+            or pr.get("base", {}).get("repo", {}).get("full_name") != repo
+            or pr.get("author_association") != "OWNER"):
+        return {"decision": "BLOCK_TARGET_NOT_CURRENT", "merge_allowed": False, "runs": []}
+    try:
+        report = preflight(repo, pr["number"], expected_head)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError) as exc:
+        report = {"decision":"BLOCK_READBACK_UNAVAILABLE","merge_allowed":False,"reason":type(exc).__name__,"runs":[]}
+    return {**report, "repository": repo, "pr": pr["number"], "head_sha": expected_head,
+            "effect_authority": False}
+
+
 def pase_evaluate_admission_readback():
     """Ordinary PASE consumes the native carrier's reservation in read-only mode.
 
@@ -461,6 +483,10 @@ def pase_evaluate_admission_readback():
             and "<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->" not in body,
             "NATIVE_OPERATION_CONFIG_REQUIRED")
     config = json.loads(matches[0])
+    if "<!-- LF_TRAIN_QUEUE_PREFLIGHT -->" in body:
+        canonical = runpy.run_path(str(Path.cwd() / "sandbox/lf_contract_gate_test/train_receipt_verifier/queue_preflight.py"))
+        report = governed_train_queue_readback(event, os.environ.get("HEAD_SHA"), canonical["preflight"])
+        print("LF_TRAIN_QUEUE_B31_READBACK=" + compact(report), flush=True)
     spec = program_spec(config)
     if spec is None or not spec["predecessors"]:
         print("SKIP_PASE_EVALUATE_NO_PROGRAM_SUCCESSOR", flush=True)
