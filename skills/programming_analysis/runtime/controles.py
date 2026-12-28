@@ -45,39 +45,41 @@ def leer_ficha(carpeta):
     return datos
 
 
-def _numeros(nodo, ruta):
+def _numeros(nodo, ruta, tipos=(int, float)):
     if isinstance(nodo, dict):
         for clave, valor in nodo.items():
             if clave not in FUERA["claves"]:
-                yield from _numeros(valor, ruta + (clave,))
+                yield from _numeros(valor, ruta + (clave,), tipos)
     elif isinstance(nodo, list):
         for i, valor in enumerate(nodo):
             nombre = i
             if isinstance(valor, dict):
                 nombre = valor.get("code") or valor.get("error_code") or valor.get("field_code") or i
-            yield from _numeros(valor, ruta + (nombre,))
-    elif type(nodo) in (int, float):
+            yield from _numeros(valor, ruta + (nombre,), tipos)
+    elif type(nodo) in tipos:
         yield "/".join(map(str, ruta)), nodo
 
 
-def valores(ficha):
+def valores(ficha, comparar=False):
     """{ruta: [valores]}. Una regla repetida en dos archivos comparte ruta, así se nota si no coinciden."""
     salida = {}
 
     def sumar(pares):
         for ruta, valor in pares:
-            if valor not in salida.setdefault(ruta, []):
-                salida[ruta].append(valor)
+            vistos = salida.setdefault(ruta, [])
+            if not any(v == valor and (type(v) is bool) == (type(valor) is bool) for v in vistos):
+                vistos.append(valor)
 
     contrato = ficha["screen_contract.json"].get("contract", {})
     # rules y policies del contrato son índices; su contenido se lee de su propio archivo.
     for seccion, contenido in contrato.items():
         if seccion not in FUERA["secciones"] and seccion not in ("rules", "policies"):
             sumar(_numeros(contenido, ("pantalla", seccion)))
+    tipos = (int, float, str, bool) if comparar else (int, float)
     for fila in ficha["direct_rules.json"].get("valor_config", []):
-        sumar(_numeros(fila.get("valor_config"), ("reglas", fila.get("code"))))
+        sumar(_numeros(fila.get("valor_config"), ("reglas", fila.get("code")), tipos))
     for fila in ficha["effective_rules.json"].get("rules", []):
-        sumar(_numeros(fila.get("config"), ("reglas", fila.get("code"))))
+        sumar(_numeros(fila.get("config"), ("reglas", fila.get("code")), tipos))
     for i, fila in enumerate(ficha["policies.json"].get("policy_objects", [])):
         sumar(_numeros(fila.get("parameters"), ("politicas", fila.get("policy_id", i))))
     return salida
@@ -183,9 +185,17 @@ def valor_con_respaldo(ficha, trazas, nucleo):
     vigentes = {v["regla"]: v for v in nucleo["vigentes"]}
     citas = {c.get("ruta"): c for c in trazas.get("valores", [])}
     defectos, encontrados = [], valores(ficha)
+    comparados = valores(ficha, comparar=True)
+    puentes = {t.get("codigo_ficha") for t in trazas.get("reglas", []) if t.get("falta") and es_puente(ficha, t)}
+    conflictos = {ruta for ruta, vistos in comparados.items() if len(vistos) > 1}
+    for ruta in sorted(conflictos):
+        partes = ruta.split("/", 2)
+        if partes[0] == "reglas" and partes[1] in puentes:
+            continue
+        vistos = comparados[ruta]
+        defectos.append(defecto(3, "VALOR_CONTRADICTORIO", ruta, f"La ficha dice {' y '.join(map(repr, vistos))} para lo mismo. ¿Cuál vale?"))
     for ruta, vistos in sorted(encontrados.items()):
-        if len(vistos) > 1:
-            defectos.append(defecto(3, "VALOR_CONTRADICTORIO", ruta, f"La ficha dice {' y '.join(map(str, vistos))} para lo mismo. ¿Cuál vale?"))
+        if ruta in conflictos:
             continue
         valor, cita = vistos[0], citas.get(ruta)
         if cita is None:

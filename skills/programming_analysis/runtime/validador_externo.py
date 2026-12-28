@@ -14,14 +14,24 @@ PUENTE = r"""
 import json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-from analysis.host import ficha_readiness as f, ficha_request_readiness as r
+from analysis.host import ficha_readiness as f, ficha_request_readiness as r, deferred_items as diferidos
 d = Path(sys.argv[2])
 contrato, reglas, generales = f.from_fixture(d)
 filas = f.gaps(contrato, reglas, error_rule_codes=generales, service_rules=r.fixture_rules_from_folder(d),
                checklist_spec=f.checklist(), pending=f.fixture_pending(d))
-aplazadas = f.fixture_deferred(d) or set()
-print(json.dumps([{"codigo": x["code"], "severidad": "APLAZADA" if x["code"] in aplazadas else x["severity"]}
-                  for x in filas]))
+datos = {p.name: json.loads(p.read_text("utf-8")) for p in d.glob("*.json")
+         if p.name in (*diferidos.SCANNED, diferidos.FILE)}
+pin = d / "SOURCE_PIN.json"
+identidad = (json.loads(pin.read_text("utf-8")).get("fixture_id") if pin.is_file() else None) or f._screen(contrato)
+_, informe = diferidos.apply(datos, identidad)
+faltas = diferidos.decisions(informe)
+# No se certifican aplazamientos mientras su declaración conjunta sea incoherente.
+aplazadas = set() if faltas else (f.fixture_deferred(d) or set())
+salida = [{"codigo": x["code"], "severidad": "APLAZADA" if x["code"] in aplazadas else x["severity"]}
+          for x in filas]
+# La entrega muestra codigo en cada corrección: conservar la causa y el remedio del informe.
+salida += [{"codigo": x["code"] + " — " + x["question"], "severidad": "BLOQUEA"} for x in faltas]
+print(json.dumps(salida))
 """
 
 
