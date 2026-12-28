@@ -1,3 +1,4 @@
+import {testReferenceMaterialization} from './lf_r09_reference_materialization_pg17.mjs';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
@@ -152,4 +153,5 @@ try {
  await q("UPDATE public.lf_skill_catalog_v1 SET status='DISABLED' WHERE skill_code='MATCH_A'");
  const retired=await metric();assert.equal(retired.visible_count,1);assert.equal(retired.subscription_count,0);assert.equal(retired.historical_subscriptions[0].currently_subscribed,false);assert.equal(retired.historical_subscriptions[0].first_seen_at,first.recorded_at);
  assert.equal((await rows()).length,2);console.log('R09_PG17_PASS retired_history');
+ await testReferenceMaterialization(db,q,v);
 } finally {await db.close();}

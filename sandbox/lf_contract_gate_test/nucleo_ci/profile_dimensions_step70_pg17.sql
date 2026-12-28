@@ -142,116 +142,58 @@ BEGIN
  UPDATE public.lf_operation_execution_steps SET updated_at=NULL WHERE execution_id='run' AND step_id='context_admission';
  r:=pg_temp.paso70('PERFIL-NUEVO',raw); ASSERT r#>'{details,hard_fails}'=missing,r::text;
 END $cutover$;
--- Transversal candidate in the existing rolled-back PG17 profile fixture.
--- Patch the established server validator, never install an alternative judge.
-DO $early_contract$
-DECLARE body0 text; marker0 text:='  elsif p_step_id=''semantic_judge'' then';
-  addition0 text:=$patch$
-  elsif p_step_id IN ('execute_profile','output_validate') then
-    IF p_step_id='execute_profile' THEN
-      graph_doc:=p_evidence_payload->'profile_output';
-    ELSE
-      SELECT * INTO execute_step FROM public.lf_operation_execution_steps
-       WHERE execution_id=p_execution_id AND step_id='execute_profile'
-         AND status='STEP_PASS_WITH_EVIDENCE';
-      graph_doc:=execute_step.evidence_payload->'profile_output';
-      IF execute_step.step_id IS NULL THEN
-        hard:=hard||jsonb_build_array('execute_profile_predecessor_not_clean');
-      END IF;
-    END IF;
-    IF jsonb_typeof(graph_doc) IS DISTINCT FROM 'object' THEN
-      hard:=hard||jsonb_build_array('profile_output_missing');
-    ELSE
-      expected_digest:='sha256:'||encode(extensions.digest(convert_to(graph_doc::text,'UTF8'),'sha256'),'hex');
-      IF p_step_id='execute_profile' THEN
-        IF p_evidence_payload->>'candidate_digest' IS DISTINCT FROM expected_digest
-          OR p_evidence_payload->>'raw_output_sha256' IS DISTINCT FROM substr(expected_digest,8) THEN
-          hard:=hard||jsonb_build_array('execute_profile_candidate_digest_mismatch');
-        END IF;
-      ELSE
-        IF execute_step.evidence_payload->>'candidate_digest' IS DISTINCT FROM expected_digest
-          OR execute_step.evidence_payload->>'raw_output_sha256' IS DISTINCT FROM substr(expected_digest,8)
-          OR p_evidence_payload->>'raw_output_sha256' IS DISTINCT FROM substr(expected_digest,8)
-          OR p_evidence_payload#>>'{deterministic_validation,candidate_digest}' IS DISTINCT FROM expected_digest
-          OR p_evidence_payload#>>'{deterministic_validation,status}' IS DISTINCT FROM 'PASS'
-          OR p_evidence_payload->>'output_contract_result' IS DISTINCT FROM 'PASS' THEN
-          hard:=hard||jsonb_build_array('output_validate_candidate_binding_invalid');
-        END IF;
-      END IF;
-      -- Same contextual predicate and explicit not-due contract as step 70.
-      IF (SELECT jsonb_path_exists(graph_doc,(c.config_value::jsonb->>'when')::jsonpath,'{}',true)
-          FROM plataforma.config_global c WHERE c.scope='NUCLEO' AND c.config_key='DELIVERABLE_NOT_DUE'
-          AND c.value_type='JSON' AND c.value_status='REAL' AND c.valid_from<=now()
-          ORDER BY c.valid_from DESC LIMIT 1) IS NOT TRUE THEN
-        hard:=hard||private.lf_profile_dimensions_unanswered_v1(p_execution_id,graph_doc);
-      END IF;
-    END IF;
-$patch$;
+-- Baseline and actual migration through existing PG17 (rollback).
+DO $early_baseline$
+DECLARE payload jsonb:='{"context_transport":{"profile_source_mode":"JIT_BY_REF","jit_resolver_ref":"supabase://public.v_lf_fuente_operativa/EVIDENCE_RESOLVER_REGISTRY","jit_only":true,"policy_payloads":false,"full_ekb_entries":false,"full_readmes":false,"full_prefetch_count":0,"hydrated_refs":[]},"profile_output":{"informe":[{"id":"a"}]}}';
+raw jsonb; r jsonb;
+ok jsonb:='{"dimension":"ALCANCE","answer":"DEFINIDA","detail":"Solo ingreso","source_refs":["regla"],"defined_by":[],"blocks":[]}';
+missing jsonb:='["DELIVERABLE_REQUIRED:dimension_answers.ALCANCE","DELIVERABLE_REQUIRED:dimension_answers.DATOS"]';
 BEGIN
- SELECT pg_get_functiondef('public.lf_profile_execution_trust_validation_v2(text,text,jsonb)'::regprocedure) INTO body0;
- ASSERT (length(body0)-length(replace(body0,marker0,'')))/length(marker0)=1,'unexpected trust source; recover pin';
- EXECUTE replace(body0,marker0,addition0||marker0);
-END $early_contract$;
--- Step 70 must not consume a valid-looking receipt for a different raw output.
-DO $consumer_contract$
-DECLARE body0 text; marker0 text:=' candidate:=v50.evidence_payload->>''raw_output_sha256'';';
- addition0 text:=$patch$
- IF v60.evidence_payload->>'raw_output_sha256' IS DISTINCT FROM v50.evidence_payload->>'raw_output_sha256'
-    OR v60.evidence_payload#>>'{deterministic_validation,candidate_digest}' IS DISTINCT FROM
-       v50.evidence_payload->>'candidate_digest'
- THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','LF_STEP70_VALIDATOR_CANDIDATE_DRIFT'); END IF;
-$patch$;
-BEGIN
- SELECT pg_get_functiondef('public.lf_profile_step70_clean_eval_context_verify_v1(text,jsonb)'::regprocedure) INTO body0;
- ASSERT (length(body0)-length(replace(body0,marker0,'')))/length(marker0)=1,'unexpected step70 source; recover pin';
- EXECUTE replace(body0,marker0,addition0||marker0);
-END $consumer_contract$;
-DO $early_tests$
-DECLARE r jsonb; raw0 jsonb:='{"informe":[{"id":"a"}]}';
- good0 jsonb:='{"informe":[{"id":"a"}],"dimension_answers":[{"dimension":"ALCANCE","answer":"DEFINIDA","detail":"Solo el ingreso","source_refs":["regla"],"defined_by":[],"blocks":[]},{"dimension":"DATOS","answer":"NO_APLICA","detail":"No guarda","source_refs":[]}]}';
- p jsonb; h text; h2 text; v jsonb;
- missing jsonb:='["DELIVERABLE_REQUIRED:dimension_answers.ALCANCE","DELIVERABLE_REQUIRED:dimension_answers.DATOS"]';
-BEGIN
- -- New, after-cutover context; old cutover and no-delivery tests ran unchanged.
- UPDATE public.lf_operation_execution_steps SET created_at=now(),updated_at=NULL
-  WHERE execution_id='run' AND step_id='context_admission';
+ UPDATE public.lf_operation_execution SET created_at=now(),target_code='PERFIL-NUEVO' WHERE execution_id='run';
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_id,status,evidence_payload)
+ VALUES('run','research_baseline_freeze','STEP_PASS_WITH_EVIDENCE','{"research_baseline_binding":{"applicability":"NOT_REQUIRED"}}');
  INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_id,status,clean_result_value)
  VALUES('EJECUCION_PERFIL_LF','context_admission','ACTIVE_ENFORCEMENT','STEP_PASS_WITH_EVIDENCE'),
        ('EJECUCION_PERFIL_LF','research_baseline_freeze','ACTIVE_ENFORCEMENT','STEP_PASS_WITH_EVIDENCE');
- INSERT INTO public.lf_operation_execution_steps(execution_id,step_id,status,evidence_payload)
- VALUES('run','research_baseline_freeze','STEP_PASS_WITH_EVIDENCE','{"research_baseline_binding":{"applicability":"NOT_REQUIRED"}}');
- h:=encode(sha256(convert_to(raw0::text,'UTF8')),'hex');
- h2:=encode(sha256(convert_to(good0::text,'UTF8')),'hex');
- p:=jsonb_build_object('profile_output',raw0,'candidate_digest','sha256:'||h,'raw_output_sha256',h,
- 'context_transport','{"profile_source_mode":"JIT_BY_REF","jit_resolver_ref":"supabase://public.v_lf_fuente_operativa/EVIDENCE_RESOLVER_REGISTRY","jit_only":true,"policy_payloads":false,"full_ekb_entries":false,"full_readmes":false,"full_prefetch_count":0,"hydrated_refs":[]}'::jsonb);
- r:=public.lf_profile_execution_trust_validation_v2('run','execute_profile',p);
- ASSERT r->>'valid'='false' AND r#>'{details,hard_fails}'=missing,r::text;
- r:=public.lf_profile_execution_trust_validation_v2('run','execute_profile',p||'{"candidate_digest":"invalid"}');
- ASSERT r->>'valid'='false' AND (r#>'{details,hard_fails}') @> (missing||'["execute_profile_candidate_digest_mismatch"]'::jsonb),r::text;
- p:=p||jsonb_build_object('profile_output',good0,'candidate_digest','sha256:'||h2,'raw_output_sha256',h2);
- r:=public.lf_profile_execution_trust_validation_v2('run','execute_profile',p);
+ raw:=payload->'profile_output';
+ -- Mutation control: published code accepts the same omitted fields at 50,
+ -- but rejects the already-pinned candidate at 70.
+ r:=public.lf_profile_execution_trust_validation_v2('run','execute_profile',payload);
  ASSERT r->>'valid'='true',r::text;
- UPDATE public.lf_operation_execution_steps SET evidence_payload=p WHERE execution_id='run' AND step_id='execute_profile';
- v:=jsonb_build_object('raw_output_sha256',h2,'output_contract_result','PASS',
-   'deterministic_validation',jsonb_build_object('status','PASS','candidate_digest','sha256:'||h2));
- r:=public.lf_profile_execution_trust_validation_v2('run','output_validate',v||jsonb_build_object('raw_output_sha256',h));
- ASSERT r->>'valid'='false' AND (r#>'{details,hard_fails}') ? 'output_validate_candidate_binding_invalid',r::text;
- r:=public.lf_profile_execution_trust_validation_v2('run','output_validate',v);
+ r:=pg_temp.paso70('PERFIL-NUEVO',raw);
+ ASSERT r#>'{details,hard_fails}'=missing,r::text;
+END $early_baseline$;
+-- EARLY_MIGRATION
+DO $early_candidate$
+DECLARE payload jsonb:='{"context_transport":{"profile_source_mode":"JIT_BY_REF","jit_resolver_ref":"supabase://public.v_lf_fuente_operativa/EVIDENCE_RESOLVER_REGISTRY","jit_only":true,"policy_payloads":false,"full_ekb_entries":false,"full_readmes":false,"full_prefetch_count":0,"hydrated_refs":[]},"profile_output":{"informe":[{"id":"a"}]}}';
+raw jsonb; r jsonb; old_output jsonb; c record;
+ok jsonb:='{"dimension":"ALCANCE","answer":"DEFINIDA","detail":"Solo ingreso","source_refs":["regla"],"defined_by":[],"blocks":[]}';
+missing jsonb:='["DELIVERABLE_REQUIRED:dimension_answers.ALCANCE","DELIVERABLE_REQUIRED:dimension_answers.DATOS"]';
+BEGIN
+ raw:=payload->'profile_output';
+ SELECT evidence_payload INTO old_output FROM public.lf_operation_execution_steps WHERE execution_id='run' AND step_id='execute_profile';
+
+ FOR c IN SELECT * FROM (VALUES
+   (1,raw,missing),
+   (2,raw||jsonb_build_object('dimension_answers',jsonb_build_array(ok)),'["DELIVERABLE_REQUIRED:dimension_answers.DATOS"]'::jsonb),
+   (3,raw||jsonb_build_object('dimension_answers',jsonb_build_array(ok,'{"dimension":"DATOS","answer":"NO_APLICA","detail":"No guarda"}'::jsonb)),'[]'::jsonb),
+   (4,raw||jsonb_build_object('dimension_answers',jsonb_build_array(ok,'{"dimension":"DATOS","answer":"FALTA","detail":"Falta plazo","defined_by":["DATA_ANALYSIS"],"blocks":["S3"]}'::jsonb)),'[]'::jsonb),
+   (5,raw||'{"dimension_answers":"texto"}'::jsonb,missing),
+   (6,'{"status":"NEEDS_INPUT","missing_inputs":["plazo"],"blocking_reason":"Sin plazo no hay cálculo."}'::jsonb,'[]'::jsonb),
+   (7,raw||'{"self_verdict":"NEEDS_ADJUSTMENT"}'::jsonb,missing)
+ ) v(n,doc,expected) LOOP
+   r:=public.lf_profile_execution_trust_validation_v2('run','execute_profile',jsonb_set(payload,'{profile_output}',c.doc));
+   IF c.expected='[]'::jsonb THEN ASSERT r->>'valid'='true',c.n||r::text;
+   ELSE ASSERT r->>'valid'='false' AND r#>'{details,hard_fails}'=c.expected AND length(r#>>'{details,action}')>0,c.n||r::text; END IF;
+ END LOOP;
+ ASSERT old_output=(SELECT evidence_payload FROM public.lf_operation_execution_steps WHERE execution_id='run' AND step_id='execute_profile'),'NO_HISTORICAL_REWRITE';
+ r:=pg_temp.paso70('PERFIL-NUEVO',raw);
+ ASSERT r#>'{details,hard_fails}'=missing,r::text;
+ -- No admitted dimensions means no new requirement.
+ UPDATE public.lf_eventos ev SET payload=jsonb_set(ev.payload,'{context_receipt,business_context,dimensions}','[]'::jsonb) WHERE created_by_execution_id='run';
+ r:=public.lf_profile_execution_trust_validation_v2('run','execute_profile',payload);
  ASSERT r->>'valid'='true',r::text;
- UPDATE public.lf_operation_execution_steps SET evidence_payload=v||jsonb_build_object('raw_output_sha256',h) WHERE execution_id='run' AND step_id='output_validate';
- r:=pg_temp.paso70('PERFIL-NUEVO',good0);
- ASSERT r->>'blocking_code'='LF_STEP70_VALIDATOR_CANDIDATE_DRIFT',r::text;
- UPDATE public.lf_operation_execution_steps SET evidence_payload=v WHERE execution_id='run' AND step_id='output_validate';
- r:=pg_temp.paso70('PERFIL-NUEVO',good0);
- ASSERT r->>'status'='CLEAN_CONTEXT_EVAL_VERIFIED',r::text;
- -- Historical accepted incomplete material must still fail both 60 and 70.
- PERFORM pg_temp.paso70('PERFIL-NUEVO',raw0);
- v:=jsonb_build_object('raw_output_sha256',h,'output_contract_result','PASS','deterministic_validation',jsonb_build_object('status','PASS','candidate_digest','sha256:'||h));
- r:=public.lf_profile_execution_trust_validation_v2('run','output_validate',v);
- ASSERT r->>'valid'='false' AND r#>'{details,hard_fails}'=missing,r::text;
- UPDATE public.lf_operation_execution_steps SET evidence_payload=v WHERE execution_id='run' AND step_id='output_validate';
- r:=pg_temp.paso70('PERFIL-NUEVO',raw0);
- ASSERT r->>'status'='BLOCKED' AND r#>'{details,hard_fails}'=missing,r::text;
-END $early_tests$;
-SELECT 'PROFILE_50_60_70_CONTEXTUAL_CANDIDATE_PASS 9/9 rollback=true published=false';
+ RAISE NOTICE 'EARLY_DIMENSIONS_MIGRATION_PG17_PASS: baseline defect; seven candidate cases; unchanged pinned output; step70 defense; no-context regression';
+END $early_candidate$;
+
 ROLLBACK;

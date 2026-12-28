@@ -84,7 +84,7 @@ def changed_core(base, head):
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
                     or pipeline_ekb_packet(ROOT / path)
                     or path.endswith(("_lf_harness_p5_creator_agent_v1.sql", "_lf_harness_p5_creator_read_evidence_v1.sql", "_lf_harness_p5_creator_admission_v1.sql", "_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
-                                      "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_context_lf_home_document_source_v1.sql", *ISOLATED_CASES))
+                                      "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_dimensions_step50_gate_v1.sql", "_lf_profile_context_lf_home_document_source_v1.sql", *ISOLATED_CASES))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
@@ -614,7 +614,9 @@ def profile_dimensions_step70_sql():
     ordinary, reconciliation = cases.split("-- RECONCILIATION")
     cutover, = MIG.glob("*_lf_profile_dimensions_pinned_cutover_v1.sql")
     reconciled = re.sub(r"(?m)^(BEGIN|COMMIT);$", "", cutover.read_text(encoding="utf-8"))
-    return deliverable_not_due_sql().rsplit("ROLLBACK;", 1)[0] + setup + candidate + ordinary + reconciled + reconciliation
+    early, = MIG.glob("*_lf_profile_dimensions_step50_gate_v1.sql")
+    early_sql = re.sub(r"(?m)^(BEGIN|COMMIT);$", "", early.read_text(encoding="utf-8"))
+    return deliverable_not_due_sql().rsplit("ROLLBACK;", 1)[0] + setup + candidate + ordinary + reconciled + reconciliation.replace("-- EARLY_MIGRATION", early_sql)
 
 
 def replay_paths(relevant):
@@ -1041,6 +1043,205 @@ def hydrate_p3b_transition_replay_dependencies(container):
     print("D06_P3B_PREDECESSOR_REPLAY exact_source=true fixture_only=true", flush=True)
 
 
+def qualify_preventive_cutover(container, source):
+    """Verify exact migration, fail-closed cutover, ACL and source readback on PG17."""
+    db = "lf_dispatch_cutover_" + uuid.uuid4().hex
+    common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+    report = common["ValidationReport"](("exact_source", "active_guard", "drift_guard", "cutover", "acl"), name="preventive-cutover")
+    migration, = MIG.glob("*_lf_harness_preventive_dispatch_continuity_v1.sql")
+    sql = migration.read_text(encoding="utf-8")
+    candidate = source.split("-- CANDIDATE\n",1)[1].split("\nSELECT private.lf_harness_deadline_judge_v1();",1)[0].strip()
+    material = sql.split("-- QUALIFIED_CANDIDATE_START\n",1)[1].split("\n-- QUALIFIED_CANDIDATE_END",1)[0].strip()
+    report.check("exact_source", material == candidate, "CUTOVER_SOURCE_DIFFERS", {"action":"Apply the exact qualified body."})
+    before = source.split("INSERT INTO private.lf_harness_deadline_policy_v1",1)[0]
+    funcs = ("private.lf_harness_deadline_judge_v1(integer)", "private.lf_p5_dispatch_claim_v1(text,text,text,boolean)", "public.lf_harness_dispatch_status_v1()")
+    sigs = ",".join("'" + s + "'::regprocedure" for s in funcs)
+    projection = "SELECT jsonb_object_agg(oid::regprocedure::text, jsonb_build_object('md5',md5(prosrc),'owner',proowner,'acl',proacl,'security',prosecdef,'config',proconfig)) FROM pg_proc WHERE oid IN (" + sigs + ");"
+    def q(x, check=True):
+        return psql(container,x,database=db,check=check)
+    def snapshot():
+        return json.loads(q(projection).stdout.strip())
+    psql(container,"CREATE DATABASE " + db + ";")
+    try:
+        q(before+"\nCOMMIT;")
+        baseline = snapshot()
+        q("""INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,lease_owner,lease_expires_at) VALUES('cutover-live','EJECUCION_PERFIL_LF','IN_PROGRESS','owner',now()+interval '1h');
+INSERT INTO private.lf_harness_dispatch_v1(execution_id,status) VALUES('cutover-live','QUEUED');
+INSERT INTO private.lf_harness_execution_escalation_v1(execution_id,condition) VALUES('cutover-live','{"transport_recovery":{}}');""")
+        bad = q(sql,check=False)
+        report.check("active_guard", bad.returncode != 0 and all(x in bad.stderr for x in ("LIVE_LEASE","ACTIVE_DISPATCH","EXISTING_RECOVERY_MARKER")) and snapshot()==baseline,
+                     "CUTOVER_ACTIVE_GUARD_FAILED",{"action":"Stop and preserve all definitions when active work exists."})
+        q("DELETE FROM private.lf_harness_execution_escalation_v1 WHERE execution_id='cutover-live'; DELETE FROM private.lf_harness_dispatch_v1 WHERE execution_id='cutover-live'; DELETE FROM public.lf_operation_execution WHERE execution_id='cutover-live';")
+        q("CREATE OR REPLACE FUNCTION public.lf_harness_dispatch_status_v1() RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog' AS $$ SELECT '{}'::jsonb $$;")
+        drift = snapshot()
+        bad = q(sql,check=False)
+        report.check("drift_guard",bad.returncode!=0 and "DISPATCH_STATUS_SOURCE_DRIFT" in bad.stderr and snapshot()==drift,
+                     "CUTOVER_DRIFT_GUARD_FAILED",{"action":"Stop on changed predecessor without applying another function."})
+        q(before[before.rindex("CREATE OR REPLACE FUNCTION public.lf_harness_dispatch_status_v1()"):])
+        report.check("drift_guard",snapshot()==baseline,"CUTOVER_PREDECESSOR_RESTORE_FAILED",{"action":"Restore exact fixture predecessor only."})
+        applied = q(sql,check=False)
+        now = snapshot()
+        expected = [hashlib.md5(body.encode()).hexdigest() for body in re.findall(r"AS \$function\$([\s\S]*?)\$function\$",candidate)]
+        report.check("cutover",applied.returncode==0 and len(expected)==3 and sorted(x["md5"] for x in now.values())==sorted(expected),
+                     "CUTOVER_SOURCE_READBACK_FAILED",{"action":"Install and read back each exact qualified definition."})
+        report.check("acl",set(now)==set(baseline) and all({k:v for k,v in now[s].items() if k!="md5"}=={k:v for k,v in baseline[s].items() if k!="md5"} for s in baseline),
+                     "CUTOVER_ACL_CHANGED",{"action":"Keep owner, grants, security definer and search_path unchanged."})
+        print("PREVENTIVE_CUTOVER_REPORT "+json.dumps(report.result(),sort_keys=True),flush=True)
+        report.raise_if_failed()
+        print("PREVENTIVE_CUTOVER_PG17 PASS 5/5 domains exact migration",flush=True)
+    finally:
+        psql(container,"DROP DATABASE "+db+" WITH (FORCE);")
+
+
+def qualify_preventive_dispatch_races(container, source):
+    """Exercise real concurrent PG17 transactions in a disposable, projected DB."""
+    db = "lf_dispatch_race_" + uuid.uuid4().hex
+    common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+    domains = ("same_claim", "judge_claim", "expiry_claim", "other_lane", "history")
+    report = common["ValidationReport"](domains, name="dispatch-continuity-concurrency")
+    def q(sql, check=True):
+        return psql(container, "SET lock_timeout='1s'; SET statement_timeout='8s';\n" + sql,
+                    database=db, check=check)
+    def result(sql):
+        return q(sql).stdout.strip().splitlines()[-1]
+    def claim(lane, owner):
+        return "SELECT public.lf_harness_dispatch_claim_v1('" + lane + "','" + owner + "');"
+    def parse_claim(out):
+        return next((json.loads(line) for line in out.splitlines() if line.startswith("{")), {})
+    def start_hold(sql):
+        proc = subprocess.Popen(["docker", "exec", "-i", container, "psql", "-X", "-U", "postgres",
+                                 "-d", db, "-v", "ON_ERROR_STOP=1", "-qAt"],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            proc.stdin.write("SET application_name='lf_preventive_hold'; BEGIN; "
+                             "SET LOCAL idle_in_transaction_session_timeout='40s'; " + sql +
+                             "\nSELECT 'HOLD_READY';\n")
+            proc.stdin.flush()
+            for _ in range(50):
+                if proc.poll() is not None:
+                    raise RuntimeError("CONCURRENCY_HOLDER_EXITED " + proc.communicate()[1])
+                if result("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() "
+                          "AND application_name='lf_preventive_hold' AND state='idle in transaction' "
+                          "AND query LIKE '%HOLD_READY%');") == "t":
+                    return proc
+                time.sleep(0.1)
+            raise RuntimeError("CONCURRENCY_HOLDER_NOT_READY")
+        except BaseException:
+            if proc.poll() is None:
+                proc.kill()
+            proc.communicate()
+            raise
+    def finish_hold(proc):
+        out, err = proc.communicate("COMMIT;\n", timeout=15)
+        if proc.returncode:
+            raise RuntimeError("CONCURRENCY_HOLDER_FAILED " + err)
+        return out
+    def require(domain, condition, code, action):
+        report.check(domain, condition, code, {"action": action})
+    psql(container, "CREATE DATABASE " + db + ";")
+    try:
+        before, sep, candidate = source.partition("-- CANDIDATE\n")
+        candidate, sep2, _ = candidate.partition("\nSELECT private.lf_harness_deadline_judge_v1();")
+        if not sep or not sep2:
+            raise RuntimeError("DISPATCH_RACE_FIXTURE_BOUNDARY_MISSING")
+        psql(container, before + sep + candidate + "\nCOMMIT;", database=db)
+        # Only fixture rows: reserve one unmarked row for the judge/claim race;
+        # prevent unrelated live D07 order from becoming a generic test claim.
+        q("UPDATE private.lf_harness_dispatch_v1 SET created_at=now(),lane='FIXTURE_HOLD' WHERE execution_id='drift';"
+          "UPDATE public.lf_operation_execution SET updated_at=now() WHERE execution_id='drift';"
+          "SELECT private.lf_harness_deadline_judge_v1();"
+          "UPDATE private.lf_harness_dispatch_v1 SET status='CLAIMED',claimed_by='owner-liveorder' WHERE execution_id='liveorder';")
+        snapshot_sql = """SELECT jsonb_build_object(
+          'history',(SELECT jsonb_agg(to_jsonb(x) ORDER BY escalation_id) FROM private.lf_harness_execution_escalation_v1 x WHERE execution_id='history'),
+          'old_queue',(SELECT jsonb_agg(to_jsonb(q) ORDER BY dispatch_id) FROM private.lf_harness_dispatch_v1 q WHERE execution_id IN ('history','deprecated')),
+          'receipts',(SELECT jsonb_agg(to_jsonb(r) ORDER BY seq) FROM private.lf_execution_transition_receipts_v1 r),
+          'queue_count',(SELECT count(*) FROM private.lf_harness_dispatch_v1));"""
+        snapshot = result(snapshot_sql)
+        def same_claim(_report):
+            p = start_hold(claim("GPT_NATIVE", "owner-fresh1"))
+            try:
+                second = parse_claim(q(claim("GPT_NATIVE", "owner-fresh1")).stdout)
+                print("PREVENTIVE_RACE_SECOND " + str((second.get("outcome"), second.get("execution_id"))), flush=True)
+                other = parse_claim(q(claim("CLAUDE_NATIVE", "owner-fresh2")).stdout)
+                require("same_claim", second.get("outcome") == "EMPTY", "DOUBLE_CLAIM",
+                        "Keep the execution and dispatch locks until the original claim commits.")
+                require("other_lane", other.get("execution_id") == "fresh2", "UNRELATED_LANE_STALLED",
+                        "Skip locked work and preserve independent lane progress.")
+            finally:
+                first = parse_claim(finish_hold(p))
+            print("PREVENTIVE_RACE_FIRST " + str((first.get("outcome"), first.get("execution_id"))), flush=True)
+            require("same_claim", first.get("execution_id") == "fresh1" and
+                    result("SELECT count(*) FROM private.lf_harness_execution_escalation_v1 "
+                           "WHERE execution_id='fresh1' AND resolved_by='owner-fresh1';") == "1",
+                    "ORIGINAL_CLAIM_NOT_UNIQUE", "Resolve the exact escalation once.")
+        report.run_domain("same_claim", same_claim)
+        # Separate independent-domain check also covers the ordinary unmarked path.
+        report.run_domain("other_lane", lambda _report: require("other_lane",
+            parse_claim(q(claim("CLAUDE_NATIVE", "owner-independent")).stdout).get("execution_id") == "independent",
+            "ORDINARY_QUEUE_STALLED", "Preserve non-escalated dispatch behavior."))
+        def judge_claim(_report):
+            q("UPDATE private.lf_harness_dispatch_v1 SET created_at=now()-interval '130 min',lane='GPT_NATIVE' WHERE execution_id='drift';"
+              "UPDATE public.lf_operation_execution SET updated_at=now()-interval '3h' WHERE execution_id='drift';")
+            p = start_hold("SELECT private.lf_harness_deadline_judge_v1();")
+            try:
+                contender = parse_claim(q(claim("GPT_NATIVE", "owner-drift")).stdout)
+                second = q("SELECT private.lf_harness_deadline_judge_v1();", check=False)
+                require("judge_claim", contender.get("outcome") == "EMPTY" and second.returncode == 0,
+                        "JUDGE_CLAIM_LOCK_COLLISION", "Neither a claim nor a second deadline tick may wait on a locked execution.")
+            finally:
+                finish_hold(p)
+            final = parse_claim(q(claim("GPT_NATIVE", "owner-drift")).stdout)
+            print("PREVENTIVE_RACE_AFTER_JUDGE " + str((final.get("outcome"), final.get("execution_id"))), flush=True)
+            require("judge_claim", final.get("execution_id") == "drift" and
+                    result("SELECT count(*) FROM private.lf_harness_execution_escalation_v1 WHERE execution_id='drift';") == "1",
+                    "DUPLICATE_OR_LOST_ESCALATION", "After the judge commits, the exact owner can claim one original row.")
+        report.run_domain("judge_claim", judge_claim)
+        def expiry_claim(_report):
+            # Force a valid claim to straddle the pre-existing immutable deadline.
+            q("UPDATE private.lf_harness_execution_escalation_v1 SET condition=jsonb_set(condition,"
+              "'{transport_recovery,deadline}',to_jsonb(clock_timestamp()+interval '5 seconds')) WHERE execution_id='expiry';")
+            p = start_hold(claim("GPT_NATIVE", "owner-expiry"))
+            try:
+                for _ in range(80):
+                    if result("SELECT (condition#>>'{transport_recovery,deadline}')::timestamptz<=clock_timestamp() "
+                              "FROM private.lf_harness_execution_escalation_v1 WHERE execution_id='expiry';") == "t":
+                        break
+                    time.sleep(0.1)
+                else:
+                    raise RuntimeError("FIXTURE_DEADLINE_NOT_ELAPSED")
+                # Exact predecessor UPDATE from the already-qualified draft, only its
+                # timestamp variable replaced by the database clock for this probe.
+                old = """UPDATE private.lf_harness_dispatch_v1 q SET status='SUPERSEDED',closed_at=clock_timestamp()
+ FROM private.lf_harness_execution_escalation_v1 x
+ WHERE x.execution_id=q.execution_id AND x.resolved_at IS NULL AND q.status='QUEUED'
+ AND x.condition#>>'{transport_recovery,dispatch_id}'=q.dispatch_id::text
+ AND x.condition#>>'{transport_recovery,mode}'='EXACT_PINNED_OWNER_CONTINUATION'
+ AND (x.condition#>>'{transport_recovery,deadline}')::timestamptz<=clock_timestamp()
+ AND NOT EXISTS(SELECT 1 FROM private.lf_harness_execution_deprecation_v1 dp WHERE dp.execution_id=q.execution_id);"""
+                blocked = q(old, check=False)
+                require("expiry_claim", blocked.returncode != 0 and "lock timeout" in blocked.stderr,
+                        "OLD_EXPIRY_LOCK_NOT_REPRODUCED", "Reproduce the old whole-tick lock wait before accepting the remedy.")
+                new = q("SELECT private.lf_harness_deadline_judge_v1();", check=False)
+                require("expiry_claim", new.returncode == 0, "EXPIRY_TICK_STALLED",
+                        "Acquire only unlocked execution/dispatch rows and move on to other work.")
+            finally:
+                first = parse_claim(finish_hold(p))
+            require("expiry_claim", first.get("execution_id") == "expiry" and
+                    result("SELECT status FROM private.lf_harness_dispatch_v1 WHERE execution_id='expiry';") == "CLAIMED",
+                    "VALID_CLAIM_LOST_AT_DEADLINE", "Preserve a claim acquired before the fixed deadline.")
+            q("SELECT private.lf_harness_deadline_judge_v1();")
+            require("expiry_claim", result("SELECT status FROM private.lf_harness_dispatch_v1 WHERE execution_id='expiry';") == "CLAIMED",
+                    "COMMITTED_CLAIM_SUPERSEDED", "Do not supersede a claim already committed.")
+        report.run_domain("expiry_claim", expiry_claim)
+        report.run_domain("history", lambda _report: require("history", result(snapshot_sql) == snapshot,
+                      "CONCURRENT_HISTORY_CHANGED", "Preserve historical/deprecated rows, receipts and dispatch cardinality."))
+        print("PREVENTIVE_CONCURRENCY_REPORT " + json.dumps(report.result(), sort_keys=True), flush=True)
+        report.raise_if_failed()
+        print("PREVENTIVE_DISPATCH_CONCURRENCY_PG17 PASS 5/5 domains; two sessions; old expiry lock reproduced", flush=True)
+    finally:
+        psql(container, "DROP DATABASE " + db + " WITH (FORCE);")
+
+
 def main(*,admitted_recovery=None, argv=None, live_ci=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
@@ -1071,6 +1272,32 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
+        if any(path.endswith("/dispatch_continuity_preventive_pg17.sql") for path in relevant):
+            import json
+            # Isolated source-only candidate. No production credentials or writes.
+            output = psql(name, (HERE / "dispatch_continuity_preventive_pg17.sql").read_text(encoding="utf-8")).stdout
+            baseline = [line for line in output.splitlines() if line.startswith("BASELINE_BUG=")]
+            candidate = [line for line in output.splitlines() if line.startswith("PREVENTIVE_CHECKS=")]
+            expected = ("retain_original", "transversal_lane", "bounded_marker", "historic_untouched",
+                        "deprecated_untouched", "d07_live_untouched", "d07_blocked_preserved",
+                        "write_not_recovered", "status_action", "history_status_no_replay", "wrong_owner",
+                        "same_d06_cursor", "exact_resolution", "claim_once", "second_lane", "independent_queue",
+                        "cursor_drift", "expired_no_claim", "expiry_no_reset", "no_new_dispatch",
+                        "no_fabricated_receipts", "no_historic_mutation")
+            rows = json.loads(candidate[0].split("=", 1)[1]) if len(candidate) == 1 else {}
+            common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+            report = common["ValidationReport"](("baseline", "coverage", *expected), name="dispatch-continuity-preventive")
+            report.check("baseline", baseline == ["BASELINE_BUG=true"], "ORIGINAL_BUG_NOT_REPRODUCED",
+                         {"action": "Reproduce the original unclaimed escalation and closed dispatch."})
+            report.check("coverage", set(rows) == set(expected), "PREVENTIVE_CASES_INCOMPLETE",
+                         {"action": "Run every named transport and authority regression."})
+            for key in expected:
+                report.check(key, rows.get(key) is True, "PREVENTIVE_" + key.upper(),
+                             {"action": "Restore the original dispatch, authority, deadline or history invariant in this case."})
+            print("PREVENTIVE_CONTINUITY_PG17 " + str(sum(x is True for x in rows.values())) + "/" + str(len(expected)) + " baseline=" + str(baseline), flush=True)
+            report.raise_if_failed()
+            qualify_preventive_dispatch_races(name, (HERE / "dispatch_continuity_preventive_pg17.sql").read_text(encoding="utf-8"))
+            qualify_preventive_cutover(name, (HERE / "dispatch_continuity_preventive_pg17.sql").read_text(encoding="utf-8"))
         if any(path.endswith("/docx_index.sql") for path in relevant):
             # DOCX: isolated views of the projected columns only. No deployed objects.
             query = (HERE / "docx_index.sql").read_text(encoding="utf-8")
@@ -1219,7 +1446,7 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
             qualified_not_due, = MIG.glob("*_lf_profile_deliverable_not_due_v1.sql")
             psql(name, deliverable_not_due_sql())
             print("PROFILE_DELIVERABLE_NOT_DUE_PG17 PASS rollback=true", flush=True)
-        if any(path.endswith(("_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "profile_dimensions_step70_pg17.sql")) for path in relevant):
+        if any(path.endswith(("_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_dimensions_step50_gate_v1.sql", "profile_dimensions_step70_pg17.sql")) for path in relevant):
             psql(name, profile_dimensions_step70_sql())
             print("PROFILE_DIMENSIONS_STEP70_PG17 PASS rollback=true", flush=True)
         fixture = HERE / "base_pg17.sql"
@@ -2372,7 +2599,7 @@ INSERT INTO transversal.decision_log VALUES
             if path.name.endswith("_lf_harness_p5_creator_agent_v1.sql") or path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration, creator_admission, creator_read, required_skill, child_operation):
                 # Executed below after #6058 on the full native clone.
                 continue
-            if path.name.endswith(("_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql")):
+            if path.name.endswith(("_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_dimensions_step50_gate_v1.sql")):
                 # Se prueban con sus funciones publicadas: paso 45 y paso 70, arriba.
                 continue
             if path in (qualified_profile_delta, qualified_not_due):
@@ -3388,13 +3615,15 @@ def run_creator_flexible_r06(changed=None):
 # R08 uses exact Núcleo inheritance functions with isolated capability rows.
 def run_creator_flexible_r09(changed):
     migrations = [p for p in changed if re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r09_v1\.sql", p)]
-    if not migrations:
+    reference_test = {"supabase/tests/lf_r09_reference_materialization_pg17.mjs", "supabase/tests/fixtures/lf_r09_reference_materialization_v1.json", "supabase/tests/lf_creator_flexible_r09_pg17.mjs"}.intersection(changed)
+    reference_migrations = [p for p in changed if re.fullmatch(r"supabase/migrations/\d{14}_lf_r09_reference_consumption_v1\.sql", p)]
+    if not migrations and not reference_test and not reference_migrations:
         return
     sources = list(MIG.glob("*_lf_creator_flexible_r09_v1.sql"))
     common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
     expected = ("first_observation", "reselection_idempotent", "retired_history", "metrics_and_all_failures", "bridge_regression")
-    report = common["ValidationReport"](("source", "carrier", *expected, "bridge_marker"), name="creator-flexible-r09")
-    unique = len(migrations) == 1 and len(sources) == 1 and sources[0] == ROOT / migrations[0]
+    report = common["ValidationReport"](("source", "carrier", *expected, "bridge_marker", "reference_replay", "reference_rollback"), name="creator-flexible-r09")
+    unique = len(sources) == 1 and (not migrations or (len(migrations) == 1 and sources[0] == ROOT / migrations[0]))
     report.check("source", unique, "R09_SOURCE_NOT_UNIQUE", {"action": "Resolve the single exact R09 migration"})
     if unique:
         with tempfile.TemporaryDirectory(prefix="lf-r09-receipts-pg17-") as tmp:
@@ -3409,8 +3638,12 @@ def run_creator_flexible_r09(changed):
                          "R09_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the missing exact case"})
         report.check("bridge_marker", lines.count("R09_BRIDGE_REGRESSION_PASS") == 1,
                      "R09_BRIDGE_REGRESSION_MARKER_MISSING", {"action": "Compare the entire actual bridge output before and after R09"})
+        report.check("reference_replay", sum(line.startswith("R09_MATERIALIZATION_REPLAY_PASS ") for line in lines)==1,
+                     "R09_REFERENCE_REPLAY_MISSING", {"action":"Replay exact candidate migration and both consumer invocations"})
+        report.check("reference_rollback", lines.count("R09_MATERIALIZATION_ROLLBACK_PASS")==1,
+                     "R09_REFERENCE_ROLLBACK_MISSING", {"action":"Verify isolated transaction rollback"})
     else:
-        for domain in ("carrier", *expected, "bridge_marker"):
+        for domain in ("carrier", *expected, "bridge_marker", "reference_replay", "reference_rollback"):
             report.check(domain, False, "R09_SOURCE_UNAVAILABLE", {"action": "Restore the exact migration and rerun"})
     report.raise_if_failed()
     print("R09_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
