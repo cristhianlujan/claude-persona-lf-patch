@@ -180,6 +180,7 @@ class ReceiptReader(unittest.TestCase):
         source = "EXEC-PROFILE-GATE2-" + "B" * 24
         step = f"supabase://public.lf_operation_execution_steps/{source}#50"
         direct = "figma://synthetic-file/version-2/node-1"
+        catalog = "supabase://public/lf_activos/SYNTHETIC-IMAGE"
         old_digest = "a" * 64
         material = {"schema": "LF_REVIEWED_EXECUTION_STEP_V1", "execution_id": source,
                     "operation_code": "EJECUCION_PERFIL_LF", "execution_status": "COMPLETED",
@@ -187,8 +188,9 @@ class ReceiptReader(unittest.TestCase):
                     "candidate_sha256": old_digest}
         none = lambda *_: None  # noqa: E731
         # A caller-supplied reference does not make a new provider available.
-        read = receipt_reader(None, {step: material, direct: {"content": "untrusted"}})
-        sources = resolved_evidence("CONSUMER", [step, direct, step], read_step=read,
+        read = receipt_reader(None, {step: material, direct: {"content": "untrusted"},
+                                     catalog: {"drive_file_id": "untrusted"}})
+        sources = resolved_evidence("CONSUMER", [step, direct, catalog, step], read_step=read,
                                     read_artifact=none, read_blob=none)
         self.assertEqual(set(sources), {step})
         for profile in ("quality_pack", "evidence_lineage_reviewer_lf"):
@@ -204,6 +206,8 @@ class ReceiptReader(unittest.TestCase):
                 self.assertNotIn("source_dimensions", observed["record"])
                 with self.assertRaisesRegex(error, "UNSUPPORTED_REF_SCHEME"):
                     make(sources, fallback).resolve(direct)
+                with self.assertRaisesRegex(error, "UNSUPPORTED_REF_SCHEME"):
+                    make(sources, fallback).resolve(catalog)
                 with self.assertRaisesRegex(error, "SERVER_EVIDENCE_NOT_SUPPLIED"):
                     make({}, fallback).resolve(step)
                 tampered = copy.deepcopy(sources)
@@ -239,7 +243,7 @@ class ReceiptReader(unittest.TestCase):
 
         owners = ("EXEC-PROFILE-GATE2-" + "A" * 24,
                   "EXEC-PROFILE-GATE2-" + "B" * 24)
-        asset = "supabase://public.v_lf_fuente_operativa/SYNTHETIC-IMAGE-ASSET"
+        asset = "supabase://public/lf_activos/SYNTHETIC-IMAGE-ASSET"
         stored = "github://example/example@" + "a" * 40 + "/synthetic.png"
         # An ordinary UTF-8 context projection may cite an asset but cannot
         # by itself prove that asset, its bytes, or its provider revision.
@@ -287,7 +291,7 @@ class ReceiptReader(unittest.TestCase):
             selected = RepositoryBindings._markdown_section_projection(
                 (pack / "SKILL.md").read_text(encoding="utf-8"), projection["include_sections"])
             self.assertLessEqual(len(selected), projection["max_chars"])
-            self.assertIn("prueba de revisión: contrato V6, sin recibo `FALTA`", selected)
+            self.assertIn("prueba visual: V6 catálogo/Drive ID; sin recibo `FALTA`", selected)
             import runpy
             validator = runpy.run_path(str(pack / "validators/runtime_validate.py"))["validate"]
             boundary = runpy.run_path(str(pack / "validators/validate_composer_payload_boundary.py"))
@@ -304,7 +308,10 @@ class ReceiptReader(unittest.TestCase):
             for direct in ("figma://synthetic/version-2/node-1",
                            "https://www.figma.com/design/synthetic?version-id=2",
                            "https://FIGMA.COM/proto/synthetic",
-                           "github-private://owner/private@revision/source"):
+                           "github-private://owner/private@revision/source",
+                           "drive://synthetic-file-id",
+                           "https://drive.google.com/file/d/synthetic-file-id/view",
+                           "https://DRIVE.GOOGLE.COM/open?id=synthetic-file-id"):
                 with self.subTest(direct=direct):
                     invalid = copy.deepcopy(current)
                     invalid["dimension_answers"][0]["source_refs"].append(direct)
@@ -326,6 +333,28 @@ class ReceiptReader(unittest.TestCase):
                     leak["composer_payload"] = boundary["build_composer_payload"](leak["deliverable_created"])
                     codes = {e["code"] for e in validator(leak)["errors"]}
                     self.assertIn("COMPOSER_INTERNAL_VALUE_LEAK", codes)
+
+            # The catalog reference is a producer locator, not an observed
+            # image receipt. FALTA remains valid, and storage IDs never render.
+            pending = copy.deepcopy(fixture)
+            context = pending["governance_envelope"]["context"]
+            context["source_artifact_ref"] = "supabase://public/lf_activos/SYNTHETIC-IMAGE"
+            context["drive_file_id"] = "synthetic-file-id"
+            context["source_image_sha256"] = "a" * 64
+            pending["dimension_answers"] = [{"dimension": "VISUAL", "answer": "FALTA",
+                "detail": "Activo catalogado; falta recibo de revisión y lectura autorizada.",
+                "source_refs": [], "defined_by": ["UI"], "blocks": ["Acreditación visual"]}]
+            self.assertEqual(validator(pending)["status"], "PASS")
+            self.assertEqual(boundary["build_composer_payload"](pending["deliverable_created"]),
+                             fixture["composer_payload"])
+            # A bare identifier is not a URL, so also exercise the existing
+            # metadata-key leak scanner on an otherwise matching projection.
+            leak = copy.deepcopy(pending)
+            leak["deliverable_created"]["component_tree"][0]["content"] = {"drive_file_id": "synthetic-file-id"}
+            leak["composer_payload"] = boundary["build_composer_payload"](leak["deliverable_created"])
+            errors = boundary["validate"](leak)
+            self.assertIn("COMPOSER_INTERNAL_KEY_LEAK", {e["code"] for e in errors})
+            self.assertFalse(any("synthetic-file-id" in str(e) for e in errors))
 
 
 if __name__ == "__main__":
