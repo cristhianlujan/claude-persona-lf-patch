@@ -427,14 +427,14 @@ CREATE TRIGGER rs_return BEFORE UPDATE ON public.lf_operation_execution_steps
  FOR EACH ROW WHEN (NEW.step_id IN ('execute_profile','output_validate'))
  EXECUTE FUNCTION public.lf_prod_enforcement_step_gate_v01();
 CREATE OR REPLACE FUNCTION public.lf_profile_step70_clean_eval_context_verify_v1(p_execution_id text,p_semantic_judge_result jsonb)
-RETURNS jsonb LANGUAGE sql AS $
+RETURNS jsonb LANGUAGE sql AS $$
  SELECT jsonb_build_object('status',CASE WHEN $2->>'verdict'='PASS_REVIEWED_CURRENT_CONTEXT'
  AND EXISTS(SELECT FROM public.lf_operation_execution_steps WHERE execution_id=$1 AND step_id='execute_profile'
   AND status='STEP_PASS_WITH_EVIDENCE' AND evidence_payload->>'raw_output_sha256'=$2->>'candidate_sha256')
  THEN 'CLEAN_CONTEXT_EVAL_VERIFIED' ELSE 'BLOCKED' END)
-$;
+$$;
 CREATE OR REPLACE FUNCTION public.lf_input_family_semantic_transfer_eval_for_run_v1(text,jsonb) RETURNS jsonb LANGUAGE sql
- AS $ SELECT '{"status":"NOT_REQUIRED"}'::jsonb $;
+ AS $$ SELECT '{"status":"NOT_REQUIRED"}'::jsonb $$;
 
 DO $retry$
 DECLARE id0 text; n integer; candidate text; ref text; old_ref text; r jsonb; review jsonb; ord jsonb; seq0 bigint;
