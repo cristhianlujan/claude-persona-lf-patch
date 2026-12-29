@@ -1,4 +1,9 @@
 # Reglas como datos — referencia de API y consumo
+<!-- indice: {"tarea": "Juzgar una regla candidata", "seccion": "15-acción-juzgar", "envio": "Issue con lf-profile-resume-governed"} -->
+<!-- indice: {"tarea": "Publicar una regla", "seccion": "16-acción-promover", "envio": "Issue con lf-profile-resume-governed"} -->
+<!-- indice: {"tarea": "Deprecar una regla", "seccion": "17-acción-deprecar", "envio": "Issue con lf-profile-resume-governed"} -->
+<!-- indice: {"tarea": "Leer qué reglas rigen en un módulo", "seccion": "18-plataformanucleo_reglas_efectivas_v1", "envio": "Consulta SQL de solo lectura", "tipos": ["REGLA"]} -->
+<!-- indice: {"tarea": "Consultar cuánto lleva esperando el CI", "seccion": "activación-y-consulta", "envio": "Consulta SQL de solo lectura", "piezas": ["ci_wait_age_seconds"]} -->
 
 ## R2 A · API de reglas por negocio (candidata, 22/12/2026)
 
