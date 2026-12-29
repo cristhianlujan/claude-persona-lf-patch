@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-creator-direct-e1-contract-v1",
+  "paths": {
+    "supabase/migrations/20261211195300_lf_creator_direct_e1_contract_v1.sql": "MIGRATION",
+    "supabase/tests/lf_skill_update_lifecycle_candidate_pg17.mjs": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-creator-direct-e1-contract-v1.json": "CHANGESET_MANIFEST"
+  }
+}
