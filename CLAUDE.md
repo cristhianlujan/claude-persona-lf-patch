@@ -122,7 +122,7 @@ The Router (ACT-0001, Supabase) is the authority for database writes; this file 
 
 Read-only database inspection through the Supabase RO connector is outside Router routing. Limit it to the authorized inspection scope and do not use it to write.
 
-1. Resolve the route with `public.lf_router_resolve_v1` (read-only users can run it). Database targets resolve to `ACTUALIZACION_DB_LF`; read its policies in `public.v_lf_operation_policy_snapshot`.
+1. Resolve the route with `public.lf_router_resolve_v1` (read-only users can run it). Database targets resolve to `ACTUALIZACION_DB_LF`; read its policies in `public.v_lf_operation_policy_snapshot`. A `BLOCK_*` answer to a natural-language change request is not a missing permission and does not stop a migration PR: continue with step 2 ([ficha](docs/harness/consumo/cambiar_la_base.md#si-el-router-respondió-bloqueado)). Rule proposals do not use this resolver: see [Proponer una regla](docs/harness/consumo/proponer_una_regla.md).
 2. Ask `DB_WRITE_TRANSPORT` for the route:
 
 ```bash

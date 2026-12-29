@@ -4,6 +4,7 @@ Before any write, follow the applicable [CLAUDE.md instructions](CLAUDE.md#rule-
 
 ## Rule index
 
+- **[Índice por tarea](docs/harness/INDEX.md#qué-quieres-hacer): empieza aquí.** Lleva a la sección exacta de cada proceso y de cada código de error.
 - [Continuity and CLAIM rules](#adaptive-harness-continuity-and-claim) for live work, native CLAIM and closure.
 - [Router and profile execution](CLAUDE.md#router-act-0001--operation-specific-entry-precedence-mandatory) for profile entry and continuation.
 - [Correr un perfil, ficha corta](docs/harness/consumo/correr_un_perfil.md): envíos, consultas y guía de cada pieza. Orienta; las reglas de este archivo prevalecen.

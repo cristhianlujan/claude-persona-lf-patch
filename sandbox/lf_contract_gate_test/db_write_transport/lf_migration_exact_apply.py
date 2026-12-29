@@ -192,11 +192,11 @@ def read_ledger(db_url: str, version: str, *, cwd: Path) -> tuple[str | None, st
     if not _ledger_exists(db_url, cwd=cwd):
         return None, None, None
     sql = (
-        "select coalesce(to_jsonb(sm)->>'version',''),"
+        "select coalesce(sm.version::text,''),"
         "coalesce(to_jsonb(sm)->>'name',''),"
         "coalesce(to_jsonb(sm)->>'created_by','') "
         "from supabase_migrations.schema_migrations sm "
-        f"where to_jsonb(sm)->>'version'='{version}' limit 1;"
+        f"where sm.version='{version}' limit 1;"
     )
     raw = _psql(db_url, sql, cwd=cwd)
     if not raw:
@@ -212,7 +212,7 @@ def read_ledger_max(db_url: str, *, cwd: Path) -> str:
         return "00000000000000"
     raw = _psql(
         db_url,
-        "select coalesce(max(to_jsonb(sm)->>'version'),'00000000000000') from supabase_migrations.schema_migrations sm;",
+        "select coalesce(max(sm.version)::text,'00000000000000') from supabase_migrations.schema_migrations sm;",
         cwd=cwd,
     )
     if re.fullmatch(r"\d{14}", raw) is None:

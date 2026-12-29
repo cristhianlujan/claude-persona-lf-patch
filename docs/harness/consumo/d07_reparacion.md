@@ -1,4 +1,5 @@
 # D07c.3 — recepción de reparación normativa (candidato bloqueado)
+<!-- indice: {"tarea": "Retomar un paso frenado", "seccion": "recuperación", "envio": "Issue sobre la misma ejecución, según el freno"} -->
 
 **Versión:** v0.1 candidato · **Fecha:** 2026-12-17 Lima · **Origen:** Issue #6056, base 85cfaed3, #6055 publicado. **Consumidores:** D06 (recibo de transición), D07 (recuperación competente), transportista OIDC/PG17 (solo su propio carril).
 
