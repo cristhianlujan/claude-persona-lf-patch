@@ -532,3 +532,174 @@ BEGIN
  PERFORM pg_temp.ok(proof->>'reason'='FACT_PRODUCER_MATERIAL_MISMATCH','source cannot substitute normative receipt');
  RAISE NOTICE 'LF_SRCR_AUTHORITY_FAMILY_PG17_PASS negatives=14 source_head=% fixture_authority_only=true effect_authority=false',rb->>'source_head_sha';
 END $authority_consume$;
+
+-- Extend the prior producer qualification, not the resolver or visual consumer.
+-- The existing exact view and policy projection are reused. An approved IMAGE_ASSET
+-- catalogue row does not prove Drive bytes, Figma origin, or consumer permission.
+DELETE FROM public.lf_policy_versions;
+SELECT :'lf_authority_policy' \gexec
+INSERT INTO public.lf_activos(codigo_activo,tipo_activo,nombre_canonico,estado_documental,
+ estado_operativo,runtime_estado,metadata,migration_batch_id)
+VALUES('FIXTURE-VISUAL-CATALOG','IMAGE_ASSET','Fixture visual','APROBADO','APROBADO',
+ 'APROBADO_PRODUCCION_CONTROLADA_READ_ONLY','{}',gen_random_uuid());
+
+-- Exact existing SALY identity resolver from the pinned migration, with small
+-- synthetic rows. No new R09 implementation, skill registration or producer authority.
+CREATE SCHEMA IF NOT EXISTS saly;
+CREATE TABLE saly.proyecto(id bigint PRIMARY KEY,codigo text);
+CREATE TABLE saly.identity_elements(id bigint PRIMARY KEY,project_id bigint,code text,family text,status text,is_required bool);
+CREATE TABLE saly.identity_versions(id bigint PRIMARY KEY,element_id bigint,channel_code text,audience_code text,
+ value_json jsonb,approval_status text,valid_from timestamptz,valid_to timestamptz);
+INSERT INTO saly.proyecto VALUES(1,'SALY-001');
+INSERT INTO saly.identity_elements VALUES(1,1,'fixture.color','COLOR','ACTIVE',true),
+ (2,1,'fixture.type','TYPOGRAPHY','ACTIVE',true);
+INSERT INTO saly.identity_versions VALUES
+ (1,1,'GLOBAL','ALL','{"value":"#008200"}','APPROVED','2026-01-01',NULL),
+ (2,1,'WEB','B2B','{"value":"#FFFFFF"}','APPROVED','2026-01-01',NULL),
+ (3,2,'GLOBAL','ALL','{"value":"Inter"}','APPROVED','2026-01-01',NULL);
+\set lf_identity_definition `python3 sandbox/lf_contract_gate_test/profile_execution_runtime/test_declared_multifamily_source.py --identity-definition`
+SELECT :'lf_identity_definition' \gexec
+SELECT pg_temp.ok(encode(sha256(convert_to(pg_get_functiondef('saly.resolve_identity(text,text,text,timestamptz)'::regprocedure),'UTF8')),'hex')
+ = '5251fdd76535a9809060b51d34ef8dfefc541de8555f3f4e12a1c853d960a6a5','exact live identity provider body');
+CREATE TEMP TABLE multifamily_manifest(manifest jsonb);
+\set lf_multifamily_manifest `python3 sandbox/lf_contract_gate_test/profile_execution_runtime/test_declared_multifamily_source.py --manifest-definition`
+SELECT :'lf_multifamily_manifest' \gexec
+SELECT pg_temp.ok((SELECT encode(sha256(convert_to(manifest::text,'UTF8')),'hex') FROM multifamily_manifest)
+ = '499cb12d3380bd7428efc18503179feaca4cd0a7d4da793757aa6e52eaa92566','exact SOURCE_RESOLUTION_POLICY capability pin');
+CREATE TEMP TABLE multifamily_contract(source_contract jsonb);
+INSERT INTO multifamily_contract
+ SELECT jsonb_build_object('source_ref','supabase://saly.resolve_identity','business','SALY','provider','saly.resolve_identity',
+ 'source_policy',jsonb_build_object('capability_code',manifest->>'capability_code','version',manifest->>'version',
+ 'manifest_sha256',encode(sha256(convert_to(manifest::text,'UTF8')),'hex'),
+ 'policy_sha256',manifest#>>'{contract,policy_sha256}','authority',manifest#>>'{contract,authority}'))
+ FROM multifamily_manifest;
+CREATE TEMP TABLE multifamily_fixtures(label text PRIMARY KEY, kind text, output_code text, e text, le text,
+ prepared jsonb,binding jsonb,source jsonb,raw text,digest text,result jsonb);
+
+-- Same PREPARED occurrence, separated Ledger actor and existing binder used for each lane.
+CREATE FUNCTION pg_temp.prepare_multifamily(p_label text,p_kind text,p_output text,p_producer text,p_facts jsonb,
+ p_source jsonb,p_readback jsonb) RETURNS void LANGUAGE plpgsql AS $fixture$
+DECLARE e text:='EXEC-SRCR-MULTIFAMILY-'||gen_random_uuid()::text;
+ le text:='EXEC-LEDGER-'||gen_random_uuid()::text; orch text:='EXEC-ORCH-'||gen_random_uuid()::text;
+ cap text:='FIXTURE_D03_PRODUCER';
+ plan text:=private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid()));
+ auth jsonb:=jsonb_build_object('authority_receipt_ref','github-oidc://fixture/repo/actions/runs/1','request_sha256',private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid())));
+ d jsonb; prep jsonb; out0 jsonb; raw text:=p_readback::text;
+BEGIN
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+ VALUES(e,'OP_GENERICA','PERFIL','FIXTURE-SOURCE-CANONICAL','fixture','profiles/systemic_root_cause_repair_lf','IN_PROGRESS',
+ jsonb_build_object('executor_mode','GPT_NATIVE','capability_code',cap,'orchestrator_execution_id',orch,'plan_digest',plan)),
+ (le,'OP_GENERICA','CAPABILITY',le,'fixture','fixture/ledger','IN_PROGRESS',
+ jsonb_build_object('capability_code','EVIDENCE_LEDGER','orchestrator_execution_id',orch,'plan_digest',plan));
+ INSERT INTO public.lf_capability_binding
+ SELECT le,capability_code,version,manifest_sha256,'BOUND' FROM public.lf_capability_current WHERE capability_code='EVIDENCE_LEDGER';
+ INSERT INTO private.lf_orchestrator_dispatch_receipts_v1 VALUES(orch,le,'EVIDENCE_LEDGER',plan);
+ INSERT INTO public.lf_operation_execution_steps VALUES(e,0,'init_execution','STEP_CLEAN_PASS','fixture://init','{}');
+ PERFORM public.lf_execution_admit_v1(e);
+ out0:=jsonb_build_object('output_code',p_output,'resolver_id','LF_SUPABASE_READBACK_V1',
+ 'fact_resolver_refs',p_facts,'material_source',jsonb_build_object('mode','VERIFIED_LEDGER_READBACK',
+ 'gate_code','PRODUCER_READBACK','receipt_kind','SOURCE_PRODUCER_READBACK','subject_type','HARNESS_OCCURRENCE'));
+ d:=jsonb_build_object('step_id','init_execution','harness_action','ADMIT','event_code','EXECUTION_REGISTERED',
+ 'event_contract_sha256',(SELECT contract_sha256 FROM private.lf_event_type_contracts_v2 WHERE event_type='EXECUTION_REGISTERED'),
+ 'step_contract_sha256',(private.lf_execution_pin_current_v1(e,'STEP_CONTRACT_SET')).pin_payload->'steps'->>'init_execution',
+ 'producer_ref',p_producer,'producer_definition_sha256',
+ encode(sha256(convert_to(pg_get_functiondef(p_producer::regprocedure),'UTF8')),'hex'),
+ 'normative_outputs',jsonb_build_array(out0));
+ UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',jsonb_build_array(d))
+ WHERE contract_code='CONTRACT-OP';
+ prep:=public.lf_execution_transition_decide_v1(e,'init_execution','ADMIT',auth);
+ PERFORM pg_temp.ok(prep#>>'{occurrence_binding,phase}'='PREPARED','multifamily prepared '||p_label||' '||prep::text);
+ PERFORM pg_temp.ok((private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',p_output))->>'reason'
+ ='FACT_MATERIAL_SOURCE_RECEIPT_NOT_UNIQUE','no source receipt, no authority');
+ INSERT INTO multifamily_fixtures(label,kind,output_code,e,le,prepared,binding,source,raw,digest)
+ VALUES(p_label,p_kind,p_output,e,le,prep,public.lf_execution_stage_context_v1(e,'init_execution','ADMIT')#>'{harness,producer_binding}',
+ p_source||jsonb_build_object('execution_id',e,'policy_sha','5fab0c7fec2d7cc88fa13a54db8dfd15c8b7e008b381364f69c707a3675aae46',
+ 'policy_version','v1.4-transversal-supabase-authority-visual-support'),
+ raw,'sha256:'||encode(sha256(convert_to(raw,'UTF8')),'hex'));
+END $fixture$;
+
+CREATE FUNCTION pg_temp.consume_multifamily(p_label text,p_negatives int) RETURNS void LANGUAGE plpgsql AS $fixture$
+DECLARE f record; rb jsonb; a jsonb; m jsonb; nr jsonb; proof jsonb; cap text:='FIXTURE_D03_PRODUCER';
+ kind0 text:='SOURCE_PRODUCER_READBACK'; subject0 text:='HARNESS_OCCURRENCE';
+BEGIN
+ SELECT * INTO STRICT f FROM multifamily_fixtures WHERE label=p_label;
+ PERFORM pg_temp.ok(f.result#>>'{positive,validation,verdict}'='PASS','G05 exact producer PASS '||p_label);
+ PERFORM pg_temp.ok(jsonb_array_length(f.result->'negatives')=p_negatives AND NOT EXISTS(
+ SELECT 1 FROM jsonb_array_elements(f.result->'negatives') x(v)
+ WHERE v#>>'{validation,verdict}' IS DISTINCT FROM 'FAIL' OR v->'producer_readback' IS DISTINCT FROM 'null'::jsonb),
+ 'all multifamily negatives rejected');
+ rb:=f.result#>'{positive,producer_readback}';
+ PERFORM pg_temp.ok(rb->'occurrence'=f.prepared->'occurrence','producer occurrence exact');
+ a:=public.fn_lf_evidence_ledger_anchor_v1(f.e,cap,'PRODUCER_READBACK',kind0,subject0,rb#>>'{occurrence,event_id}',
+ private.lf_sha256_jsonb_v1(rb),rb->>'source_head_sha',rb#>>'{occurrence,authority_receipt_ref}',
+ 'LF_SUPABASE_READBACK_V1','SUPABASE',f.result->>'provider_ref','SUPABASE_SQL_READBACK_PLUS_DB_DIGEST','VERIFIED',
+ '{"provider_readback_verified":true,"digest_recomputed":true,"fixture_authority_only":true}',jsonb_build_object('producer_readback',rb),f.le);
+ PERFORM pg_temp.ok(a->>'decision'='ANCHORED','actual declared source anchored through Ledger');
+ m:=private.lf_harness_prepare_fact_material_candidate_v1(f.e,'init_execution','ADMIT',f.prepared->>'receipt_sha256',f.output_code);
+ PERFORM pg_temp.ok(m->>'state'='MATERIAL_PREPARED' AND m#>'{material,facts,source_family_classified,value}'='true'::jsonb
+ AND ((m#>'{material,facts,source_authority_supabase,value}'='true'::jsonb) IS NOT DISTINCT FROM
+ CASE WHEN f.kind='VISUAL' THEN true ELSE NULL END)
+ AND NOT ((m#>'{material,facts}') ? 'source_visual_support_valid')
+ AND m->>'persisted'='false' AND m->>'effect_authority'='false','D03 exact fact coverage '||m::text);
+ nr:=public.fn_lf_evidence_ledger_anchor_v1(f.e,cap,'ADMIT','NORMATIVE_FACT_MATERIAL',subject0,rb#>>'{occurrence,event_id}',
+ m->>'subject_sha256',rb->>'source_head_sha',rb#>>'{occurrence,authority_receipt_ref}',
+ 'LF_SUPABASE_READBACK_V1','SUPABASE',f.result->>'provider_ref','SUPABASE_SQL_READBACK_PLUS_DB_DIGEST','VERIFIED',
+ '{"provider_readback_verified":true,"digest_recomputed":true,"fixture_authority_only":true}',jsonb_build_object('normative_fact_material',m->'material'),f.le);
+ proof:=private.lf_harness_fact_receipt_binding_v1(f.e,'init_execution','ADMIT',f.prepared->>'receipt_sha256',
+ 'supabase://private/lf_evidence_ledger_v1/'||(nr->>'receipt_id')||'#'||(nr->>'receipt_sha256'));
+ PERFORM pg_temp.ok(proof->>'state'='PRODUCER_MATERIAL_BOUND' AND proof->>'effect_authority'='false','same D03 binder');
+ proof:=private.lf_harness_fact_receipt_binding_v1(f.e,'init_execution','ADMIT',f.prepared->>'receipt_sha256',
+ 'supabase://private/lf_evidence_ledger_v1/'||(a->>'receipt_id')||'#'||(a->>'receipt_sha256'));
+ PERFORM pg_temp.ok(proof->>'reason'='FACT_PRODUCER_MATERIAL_MISMATCH','raw receipt is not normative receipt');
+ RAISE NOTICE 'LF_SRCR_MULTIFAMILY_PG17_PASS lane=% negatives=% source_head=% execution=% producer_sha=% readback_sha=% ledger=% ledger_sha=% normative=% normative_sha=% fixture_authority_only=true effect_authority=false',
+ p_label,p_negatives,rb->>'source_head_sha',f.e,rb->>'producer_digest',f.digest,
+ a->>'receipt_id',a->>'receipt_sha256',nr->>'receipt_id',nr->>'receipt_sha256';
+END $fixture$;
+
+\set lf_multifamily_head `git rev-parse HEAD`
+SELECT pg_temp.prepare_multifamily('IMAGE_ASSET','VISUAL','VISUAL_CATALOG_SOURCE','public.fixture_profile_authority_projection_v1(text)',
+ '{"source_authority_supabase":"fixture/catalogue/authority","source_family_classified":"fixture/catalogue/family"}',
+ jsonb_build_object('asset_code','FIXTURE-VISUAL-CATALOG','target_type','IMAGE_ASSET','source_use','VISUAL_SUPPORT','source_revision_required',:'lf_multifamily_head'),
+ public.fixture_profile_authority_projection_v1('FIXTURE-VISUAL-CATALOG'));
+SELECT jsonb_build_object('kind',kind,'output_code',output_code,'prepared',prepared,'binding',binding,'source',source,'readback',raw,'digest',digest)::text AS lf_multi_input
+ FROM multifamily_fixtures WHERE label='IMAGE_ASSET' \gset
+\setenv LF_MULTIFAMILY_INPUT :lf_multi_input
+\set lf_multi_result `python3 sandbox/lf_contract_gate_test/profile_execution_runtime/test_declared_multifamily_source.py`
+UPDATE multifamily_fixtures SET result=:'lf_multi_result'::jsonb WHERE label='IMAGE_ASSET';
+\setenv LF_MULTIFAMILY_INPUT
+SELECT pg_temp.consume_multifamily('IMAGE_ASSET',13);
+
+-- Existing identity producer reads two separately bound source requests. The
+-- declaration is the same as #8489; no R09 replay or approval is transferred.
+CREATE TEMP TABLE multifamily_identity_inputs(label text,context jsonb);
+INSERT INTO multifamily_identity_inputs VALUES
+ ('P5','{"business":"SALY","source_ref":"supabase://saly.resolve_identity","project":"SALY-001","channel":"SOCIAL","audience":"B2C","as_of":"2026-12-27T12:00:00Z","medium":"REDES_SOCIALES","purpose":"PUBLICIDAD_CTA","target":"SALY_P5","operation_code":"EJECUCION_P5_SALY"}'),
+ ('HOME','{"business":"SALY","source_ref":"supabase://saly.resolve_identity","project":"SALY-001","channel":"WEB","audience":"B2B","as_of":"2026-12-27T12:00:00Z","medium":"WEB","purpose":"OPERACION_B2B","target":"PERFIL-UI-ARCHITECT","operation_code":"EJECUCION_PERFIL_LF"}');
+SELECT pg_temp.prepare_multifamily(x.label,'IDENTITY','SALY_IDENTITY_FAMILY','saly.resolve_identity(text,text,text,timestamptz)',
+ '{"source_family_classified":"fixture/identity/family"}',
+ jsonb_build_object('skill_code','SOURCE_RESOLUTION_REF','source_contract',c.source_contract,'source_context',x.context,
+ 'source_revision_required',:'lf_multifamily_head','policy_manifest_sha256',c.source_contract#>>'{source_policy,manifest_sha256}',
+ 'policy_capability_version',c.source_contract#>>'{source_policy,version}'),
+ public.fixture_profile_authority_projection_v1('NO-ASSET-BINDING')||jsonb_build_object('source_contract',c.source_contract,'source_context',x.context,
+ 'producer_definition_sha256',encode(sha256(convert_to(pg_get_functiondef('saly.resolve_identity(text,text,text,timestamptz)'::regprocedure),'UTF8')),'hex'),
+ 'resolved_rows',(SELECT jsonb_agg(jsonb_build_object('element_code',r.element_code,'family',r.family,'version_id',r.version_id) ORDER BY r.element_code)
+ FROM saly.resolve_identity(x.context->>'project',x.context->>'channel',x.context->>'audience',(x.context->>'as_of')::timestamptz) r)))
+ FROM multifamily_identity_inputs x CROSS JOIN multifamily_contract c ORDER BY x.label;
+SELECT pg_temp.ok((SELECT raw::jsonb#>>'{resolved_rows,0,version_id}' FROM multifamily_fixtures WHERE label='P5')='1'
+ AND (SELECT raw::jsonb#>>'{resolved_rows,0,version_id}' FROM multifamily_fixtures WHERE label='HOME')='2','context-specific identity provider output');
+SELECT jsonb_build_object('kind',kind,'output_code',output_code,'prepared',prepared,'binding',binding,'source',source,'readback',raw,'digest',digest)::text AS lf_multi_input
+ FROM multifamily_fixtures WHERE label='P5' \gset
+\setenv LF_MULTIFAMILY_INPUT :lf_multi_input
+\set lf_multi_result `python3 sandbox/lf_contract_gate_test/profile_execution_runtime/test_declared_multifamily_source.py`
+UPDATE multifamily_fixtures SET result=:'lf_multi_result'::jsonb WHERE label='P5';
+\setenv LF_MULTIFAMILY_INPUT
+SELECT pg_temp.consume_multifamily('P5',14);
+SELECT jsonb_build_object('kind',kind,'output_code',output_code,'prepared',prepared,'binding',binding,'source',source,'readback',raw,'digest',digest)::text AS lf_multi_input
+ FROM multifamily_fixtures WHERE label='HOME' \gset
+\setenv LF_MULTIFAMILY_INPUT :lf_multi_input
+\set lf_multi_result `python3 sandbox/lf_contract_gate_test/profile_execution_runtime/test_declared_multifamily_source.py`
+UPDATE multifamily_fixtures SET result=:'lf_multi_result'::jsonb WHERE label='HOME';
+\setenv LF_MULTIFAMILY_INPUT
+SELECT pg_temp.consume_multifamily('HOME',14);
+SELECT pg_temp.ok((SELECT count(DISTINCT e)=3 AND count(DISTINCT le)=3 AND count(DISTINCT digest)=3 FROM multifamily_fixtures),
+ 'all three new fixture occurrences, Ledger actors and readbacks separate');
