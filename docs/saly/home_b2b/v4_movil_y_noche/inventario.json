@@ -1,0 +1,456 @@
+{
+ "title": "Home B2B v4, móvil claro y noche (web y móvil)",
+ "status": "CANDIDATA",
+ "date": "2026-12-29",
+ "base": "Mismo contenido, textos y acciones que v4_web_claro, commit 7cb68b7e, ya revisado por UI, UX, Procesos, Producto y Quality",
+ "figma": {
+  "file": "Wq9HhTDwIxw0XrfNmJtPL0",
+  "page": "02 Home",
+  "movil_claro": "422:17202",
+  "noche": "424:18981"
+ },
+ "scope": {
+  "covered": [
+   "móvil claro 390 px",
+   "web noche 1440 px",
+   "móvil noche 390 px"
+  ],
+  "not_covered": [
+   "tablet",
+   "prototipo navegable",
+   "anchos menores de 390 px",
+   "teclado y lector de pantalla probados",
+   "movimiento reducido"
+  ]
+ },
+ "movil": {
+  "navigation": "barra inferior fija con cinco módulos e ícono con texto; el contador aparece solo si hay solicitudes por autorizar",
+  "operations": "filas con ícono, operación, detalle, estado y flecha; no usa tabla",
+  "company_selector": "en la cabecera, 182 px de ancho",
+  "measured": {
+   "min_text_px": 14,
+   "visible_texts": 314,
+   "texts_without_color_variable": 0,
+   "bottom_bar_px": "47 a 107 de ancho por 68 de alto por módulo",
+   "header_controls_px": 44,
+   "main_button_height_px": 56,
+   "secondary_button_height_px": 54,
+   "operation_row_height_px": "120 o más"
+  }
+ },
+ "noche": {
+  "method": "copias de las pantallas claras; cambian solo los colores, con variables color/noche",
+  "source": "paleta de noche del Login B2B aprobado por el dueño",
+  "new_candidate_variables": {
+   "canvas": "#0B1422",
+   "state/success/surface": "#10301F",
+   "state/info/surface": "#102A42"
+  },
+  "measured": {
+   "texts_checked": 689,
+   "min_contrast": 4.52,
+   "note": "contraste del texto con su fondo sólido; no incluye íconos ni la trama"
+  }
+ },
+ "owner_decisions": [
+  "Aprobó móvil claro: base y once pantallas (2026-12-29)",
+  "Aprobó el modo noche (2026-12-29)",
+  "Barra inferior en móvil",
+  "Colores propios de error y advertencia de Saly"
+ ],
+ "open_points": [
+  "Fuente de los tres indicadores y qué significa Fondeo Disponible",
+  "Canal al que lleva Contactar a Saly",
+  "Prueba con teclado, lector de pantalla y movimiento reducido",
+  "Tablet",
+  "El perfil de Producto de SALY no está habilitado",
+  "Los colores de noche y el azul de Procesando no están en el Núcleo"
+ ],
+ "images": [
+  {
+   "image": "pantallas/movil-claro-01-inicio-y-final.jpg",
+   "shows": "Móvil claro, solicitudes pendientes: vista al entrar y final de la pantalla",
+   "image_sha256": "bf9bc15f26fec673bd76ae6855848ad7c983d5db4c0b3b873ea5b282eb238981"
+  },
+  {
+   "image": "pantallas/movil-claro-02-a-06.jpg",
+   "shows": "Móvil claro, vista al entrar: esperando, al día, sin autorizador, sin operaciones, error",
+   "image_sha256": "42e8c44479e3d429601b577ec0a5f8e719b6e1f90f54d116ef93311a4e0c0cbd"
+  },
+  {
+   "image": "pantallas/movil-claro-07-a-11.jpg",
+   "shows": "Móvil claro, vista al entrar: primer ingreso, cargando, cambiar empresa, vencida, todas mis empresas",
+   "image_sha256": "10ba6e1089b145618af7a1fb3e041d847ec52dbe0d589171e2cfd3298487d334"
+  },
+  {
+   "image": "pantallas/movil-claro-02-a-06-completas.jpg",
+   "shows": "Móvil claro, pantalla completa: esperando, al día, sin autorizador, sin operaciones, error",
+   "image_sha256": "2e59cb1769435185f44be38dc44ec2ca880bd604130f679738af5f42b13a8ea8"
+  },
+  {
+   "image": "pantallas/movil-claro-06-a-11-completas.jpg",
+   "shows": "Móvil claro, pantalla completa: error, primer ingreso, cargando, cambiar empresa, vencida, todas mis empresas (esta última cortada al final)",
+   "image_sha256": "77b7fcd98b19208e878d6d56ba5a1dc6d3a816fdf9d7de9457b45ce90abbfc65"
+  },
+  {
+   "image": "pantallas/movil-noche-02-a-06.jpg",
+   "shows": "Móvil noche, mismas cinco situaciones",
+   "image_sha256": "d9c7d822e35db51b2b8a4fc64b22a2873f338cefe7fa3ecdb80b1a52bebd6807"
+  },
+  {
+   "image": "pantallas/movil-noche-07-a-11.jpg",
+   "shows": "Móvil noche, mismas cinco situaciones",
+   "image_sha256": "151bac404d8efb49305ab74bb46dc8a61860c8f4da8679d1b49195ca1f286685"
+  },
+  {
+   "image": "pantallas/web-y-movil-noche-01.jpg",
+   "shows": "Noche, solicitudes pendientes: web completa y móvil",
+   "image_sha256": "f201d324077965565f48cc233f9499bd36a992377a7ad9bc0dca60973f7b622f"
+  },
+  {
+   "image": "pantallas/web-noche-02-a-05.jpg",
+   "shows": "Web noche: esperando, al día, sin autorizador, sin operaciones",
+   "image_sha256": "5a8d29cdc1b3aed9322e4c3be3fc232a0aa41d0dab0e89e2317ee88be28e9197"
+  },
+  {
+   "image": "pantallas/web-noche-06-a-09.jpg",
+   "shows": "Web noche: error, primer ingreso, cargando, cambiar empresa",
+   "image_sha256": "4d3326fad0c3450213411c04d08984f8ecd67d7746b706ecbc11f6fc3392b696"
+  },
+  {
+   "image": "pantallas/web-noche-10-y-11.jpg",
+   "shows": "Web noche: vencida, todas mis empresas",
+   "image_sha256": "f081693fde14a2d240a47f28202594c01ace715ffe9b571fb201c30e1305adf7"
+  }
+ ],
+ "screens": [
+  {
+   "id": "solicitudes-pendientes",
+   "situation": "Autorizador con solicitudes por revisar",
+   "message": "2 solicitudes pendientes de autorización. 1 vence pronto: quedan 5 h 20 min",
+   "main_action": "Revisar solicitudes",
+   "rules": [
+    "SALY-CMO-033@1",
+    "SALY-CMO-021@2"
+   ],
+   "movil_claro": {
+    "figma_node": "422:17203",
+    "size": [
+     390,
+     1300
+    ]
+   },
+   "web_noche": {
+    "figma_node": "424:18982",
+    "size": [
+     1440,
+     862
+    ]
+   },
+   "movil_noche": {
+    "figma_node": "424:19101",
+    "size": [
+     390,
+     1300
+    ]
+   }
+  },
+  {
+   "id": "esperando-autorizacion",
+   "situation": "Quien registró y espera a un autorizador",
+   "message": "Tu solicitud espera autorización. Un autorizador de tu empresa debe revisarla. Vence en 41 h.",
+   "main_action": "Ver mi solicitud",
+   "rules": [
+    "SALY-CMO-021@2",
+    "SALY-CMO-023@2"
+   ],
+   "movil_claro": {
+    "figma_node": "423:17399",
+    "size": [
+     390,
+     1290
+    ]
+   },
+   "web_noche": {
+    "figma_node": "424:19224",
+    "size": [
+     1440,
+     862
+    ]
+   },
+   "movil_noche": {
+    "figma_node": "424:20303",
+    "size": [
+     390,
+     1290
+    ]
+   }
+  },
+  {
+   "id": "al-dia",
+   "situation": "Autorizador sin solicitudes",
+   "message": "Todo al día. No tienes solicitudes por revisar.",
+   "main_action": null,
+   "rules": [
+    "SALY-CMO-033@1"
+   ],
+   "movil_claro": {
+    "figma_node": "423:17556",
+    "size": [
+     390,
+     1166
+    ]
+   },
+   "web_noche": {
+    "figma_node": "424:19343",
+    "size": [
+     1440,
+     862
+    ]
+   },
+   "movil_noche": {
+    "figma_node": "424:20426",
+    "size": [
+     390,
+     1166
+    ]
+   }
+  },
+  {
+   "id": "empresa-sin-autorizador",
+   "situation": "Solicitud pendiente en una empresa sin autorizador",
+   "message": "Tu empresa no tiene un autorizador. Tu solicitud vence en 41 h. Contacta a Saly para asignar un autorizador.",
+   "main_action": "Contactar a Saly",
+   "rules": [
+    "SALY-CMO-020@2",
+    "SALY-CMO-022@2"
+   ],
+   "movil_claro": {
+    "figma_node": "423:17717",
+    "size": [
+     390,
+     1292
+    ]
+   },
+   "web_noche": {
+    "figma_node": "424:19460",
+    "size": [
+     1440,
+     862
+    ]
+   },
+   "movil_noche": {
+    "figma_node": "424:20547",
+    "size": [
+     390,
+     1292
+    ]
+   }
+  },
+  {
+   "id": "sin-operaciones",
+   "situation": "Empresa en uso, sin operaciones en 7 días",
+   "message": "Sin operaciones recientes. No registraste cambios en los últimos 7 días.",
+   "main_action": "Iniciar carga masiva",
+   "rules": [],
+   "movil_claro": {
+    "figma_node": "423:17876",
+    "size": [
+     390,
+     1020
+    ]
+   },
+   "web_noche": {
+    "figma_node": "424:19581",
+    "size": [
+     1440,
+     790
+    ]
+   },
+   "movil_noche": {
+    "figma_node": "424:20672",
+    "size": [
+     390,
+     1020
+    ]
+   }
+  },
+  {
+   "id": "error",
+   "situation": "La consulta falló",
+   "message": "No pudimos cargar tus solicitudes. Inténtalo otra vez. Si continúa, contacta a Saly.",
+   "main_action": "Reintentar",
+   "rules": [],
+   "movil_claro": {
+    "figma_node": "423:18022",
+    "size": [
+     390,
+     1073
+    ]
+   },
+   "web_noche": {
+    "figma_node": "424:19668",
+    "size": [
+     1440,
+     790
+    ]
+   },
+   "movil_noche": {
+    "figma_node": "424:20766",
+    "size": [
+     390,
+     1073
+    ]
+   }
+  },
+  {
+   "id": "primer-ingreso",
+   "situation": "Primera vez en el portal",
+   "message": "Registra a tus colaboradores. Súbelos todos juntos desde un archivo.",
+   "main_action": "Iniciar carga masiva (segunda opción: Registrar uno)",
+   "rules": [],
+   "movil_claro": {
+    "figma_node": "423:18181",
+    "size": [
+     390,
+     934
+    ]
+   },
+   "web_noche": {
+    "figma_node": "424:19756",
+    "size": [
+     1440,
+     822
+    ]
+   },
+   "movil_noche": {
+    "figma_node": "424:20861",
+    "size": [
+     390,
+     934
+    ]
+   }
+  },
+  {
+   "id": "cargando",
+   "situation": "Mientras llegan los datos",
+   "message": "Bloques grises, sin cifras ni acciones",
+   "main_action": null,
+   "rules": [],
+   "movil_claro": {
+    "figma_node": "423:18337",
+    "size": [
+     390,
+     1300
+    ]
+   },
+   "web_noche": {
+    "figma_node": "424:19829",
+    "size": [
+     1440,
+     862
+    ]
+   },
+   "movil_noche": {
+    "figma_node": "424:20946",
+    "size": [
+     390,
+     1300
+    ]
+   }
+  },
+  {
+   "id": "cambiar-empresa",
+   "situation": "Persona con varias empresas; lista abierta",
+   "message": "Empresa Demo, Comercial Demo, Empresa Sur, Todas mis empresas",
+   "main_action": "Elegir una empresa",
+   "rules": [
+    "SALY-ADM-011@1",
+    "SALY-ADM-012@1"
+   ],
+   "movil_claro": {
+    "figma_node": "423:18485",
+    "size": [
+     390,
+     1300
+    ]
+   },
+   "web_noche": {
+    "figma_node": "424:19918",
+    "size": [
+     1440,
+     862
+    ]
+   },
+   "movil_noche": {
+    "figma_node": "424:21032",
+    "size": [
+     390,
+     1300
+    ]
+   }
+  },
+  {
+   "id": "solicitud-vencida",
+   "situation": "La solicitud pasó 48 h sin decisión",
+   "message": "Tu solicitud venció. Nadie la revisó en 48 h y ya no se puede autorizar. Vuelve a cargarla.",
+   "main_action": "Iniciar nueva carga",
+   "rules": [
+    "SALY-CMO-023@2",
+    "SALY-CMO-033@1"
+   ],
+   "movil_claro": {
+    "figma_node": "423:18634",
+    "size": [
+     390,
+     1268
+    ]
+   },
+   "web_noche": {
+    "figma_node": "424:20059",
+    "size": [
+     1440,
+     862
+    ]
+   },
+   "movil_noche": {
+    "figma_node": "424:21177",
+    "size": [
+     390,
+     1268
+    ]
+   }
+  },
+  {
+   "id": "todas-mis-empresas",
+   "situation": "Vista conjunta, una empresa no respondió",
+   "message": "No pudimos consultar Comercial Demo. Los totales no la incluyen. 2 solicitudes pendientes de autorización",
+   "main_action": "Revisar solicitudes (en el aviso: Reintentar)",
+   "rules": [
+    "SALY-ADM-011@1",
+    "SALY-CMO-033@1"
+   ],
+   "movil_claro": {
+    "figma_node": "423:18793",
+    "size": [
+     390,
+     1514
+    ]
+   },
+   "web_noche": {
+    "figma_node": "424:20180",
+    "size": [
+     1440,
+     962
+    ]
+   },
+   "movil_noche": {
+    "figma_node": "424:21302",
+    "size": [
+     390,
+     1514
+    ]
+   }
+  }
+ ]
+}
