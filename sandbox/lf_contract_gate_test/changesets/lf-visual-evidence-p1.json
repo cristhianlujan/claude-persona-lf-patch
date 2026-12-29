@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-visual-evidence-p1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/visual_evidence_p1_qualification.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-visual-evidence-p1.json": "CHANGESET_MANIFEST",
+    "docs/harness/PLAN_MAESTRO.md": "TRANSVERSAL_ASSETS"
+  }
+}
