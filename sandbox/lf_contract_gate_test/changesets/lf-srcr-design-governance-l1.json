@@ -7,6 +7,7 @@
     "docs/harness/consumo/calidad_profesional.md": "TRANSVERSAL_ASSETS",
     "docs/harness/PLAN_MAESTRO.md": "TRANSVERSAL_ASSETS",
     "sandbox/lf_contract_gate_test/changesets/lf-srcr-design-governance-l1.json": "CHANGESET_MANIFEST",
-    "profiles/systemic_root_cause_repair_lf/judges/mini_judge.md": "TRANSVERSAL_ASSETS"
+    "profiles/systemic_root_cause_repair_lf/judges/mini_judge.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/adaptive_harness/srcr_l1_behavior_qualification_8308.md": "RUNTIME_TESTING"
   }
 }
