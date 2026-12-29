@@ -87,7 +87,7 @@ def changed_core(base, head):
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
                     or pipeline_ekb_packet(ROOT / path)
                     or path.endswith(("_lf_harness_p5_creator_agent_v1.sql", "_lf_harness_p5_creator_read_evidence_v1.sql", "_lf_harness_p5_creator_admission_v1.sql", "_lf_profile_catalog_policy_v1.sql", "_lf_profile_context_no_match_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
-                                      "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_dimensions_step50_gate_v1.sql", "_lf_profile_private_semantic_rejection_v1.sql", "_lf_profile_context_lf_home_document_source_v1.sql", *ISOLATED_CASES))
+                                      "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_dimensions_step50_gate_v1.sql", "_lf_profile_private_semantic_rejection_v1.sql", "_lf_profile_semantic_retry_v1.sql", "_lf_profile_context_lf_home_document_source_v1.sql", *ISOLATED_CASES))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
@@ -677,7 +677,7 @@ def replay_paths(relevant):
     if any(path.endswith(("/d06_live_pg17.py", "/d06_live_validation_pg17.sql")) for path in relevant):
         source, = MIG.glob("*_lf_d06_live_validation_v1.sql")
         paths[source.name] = source
-    if any(path.endswith(("_lf_d06_required_skill_v1.sql", "_lf_profile_private_semantic_rejection_v1.sql", "/d06_required_skill_pg17.py", "/d06_required_skill_pg17.sql")) for path in relevant):
+    if any(path.endswith(("_lf_d06_required_skill_v1.sql", "_lf_profile_private_semantic_rejection_v1.sql", "_lf_profile_semantic_retry_v1.sql", "/d06_required_skill_pg17.py", "/d06_required_skill_pg17.sql")) for path in relevant):
         for suffix in ("_lf_d07_recorded_step_recovery_v1.sql", "_lf_d06_required_skill_v1.sql"):
             source, = MIG.glob("*" + suffix)
             paths[source.name] = source
@@ -2608,7 +2608,7 @@ INSERT INTO transversal.decision_log VALUES
             if path.name.endswith("_lf_harness_p5_creator_agent_v1.sql") or path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration, creator_admission, creator_read, required_skill, child_operation):
                 # Executed below after #6058 on the full native clone.
                 continue
-            if path.name.endswith(("_lf_profile_private_semantic_rejection_v1.sql",)):
+            if path.name.endswith(("_lf_profile_private_semantic_rejection_v1.sql", "_lf_profile_semantic_retry_v1.sql",)):
                 # Applied from the exact candidate source in the existing D06/D07 clone.
                 continue
             if path.name.endswith(("_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_dimensions_step50_gate_v1.sql")):

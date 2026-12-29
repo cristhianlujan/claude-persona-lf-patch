@@ -2927,6 +2927,8 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
         "157dbc7f3bd3e3e6e719916cc20bfa07e5896b444a202e885f70304438b712cb": (2477, 2522),
         # RPC rejections keep their name and SQLSTATE: frames verified after the patch.
         "c7176f9dfb18c02bb43a0ea63ae675edcd7ad8f512ade06111787fcabf2a90be": (2485, 2530),
+        # Semantic repair receipt: verified after native_resume_candidate.patch.
+        "e80288808ded8a1d7767a3c3519439dd0d3201a0adb6b60bf91cea93eb0ad054": (2512, 2557),
     }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
     if frames is None:
         return False
