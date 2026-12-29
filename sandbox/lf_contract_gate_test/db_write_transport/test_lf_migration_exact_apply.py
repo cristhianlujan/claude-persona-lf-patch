@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 from pathlib import Path
 import sys
@@ -178,6 +179,29 @@ def main() -> int:
     assert decision.fallback_executor == "SOURCE_FIRST_EXACT_VERSION_MANUAL_LEDGER_DML"
     checks += 1
 
+    # The recorded failure starts at the PostgreSQL error line even when psql echoes a long statement.
+    head = "psql:/tmp/x.sql:16: WARNING:  25001: there is already a transaction in progress\n"
+    unique = "psql:/tmp/x.sql:211: ERROR:  23505: duplicate key value violates unique constraint \"k\"\n"
+    for stderr, code, start in (
+        (head + unique + "CONTEXT:  SQL statement \"" + "INSERT INTO t VALUES(1)\n" * 120, "23505", "sqlstate=23505:psql:"),
+        (head + "psql:/tmp/x.sql:45: ERROR:  P0001: DRIFT:X:0\n", "P0001", "sqlstate=P0001:psql:"),
+        ("psql:/tmp/x.sql:9: WARNING:  01000: first\nERROR:  23505: quoted text\n"
+         "psql:/tmp/x.sql:12: ERROR:  22012: division by zero\n", "22012", "sqlstate=22012:psql:"),
+        ("could not connect to server", module.NOT_OBSERVED, "could not connect"),
+    ):
+        def failed_fallback(**_):
+            module._fallback_apply(project_root=HERE, db_url="unused", version="20261005235959", name="x",
+                                   source_sql="select 1;", source_blob="a" * 40)
+        with patch.object(module, "_run", return_value=SimpleNamespace(returncode=3, stdout="", stderr=stderr)), \
+                patch.object(module, "apply_exact", failed_fallback), patch.object(module, "build_db_url", return_value="unused"), \
+                patch.object(sys, "argv", ["x", "--project-root", str(HERE), "--migration-path", str(TARGET),
+                                           "--source-blob", "a" * 40]), patch("builtins.print") as printed:
+            assert module.main() == 1
+        failure = json.loads(printed.call_args.args[0])["failure"]
+        assert failure["code"] == "EXACT_APPLY_FALLBACK_FAILED" and failure["sqlstate"] == code
+        assert failure["message"].startswith("EXACT_APPLY_FALLBACK_FAILED:" + start)
+        assert len(failure["message"]) <= 512
+        assert code == module.NOT_OBSERVED or f"ERROR: {code}:" in failure["message"]
     checks += 1
     print(f"PASS_MIGRATION_EXACT_APPLY_UNIT_TESTS={checks}/14")
     return 0

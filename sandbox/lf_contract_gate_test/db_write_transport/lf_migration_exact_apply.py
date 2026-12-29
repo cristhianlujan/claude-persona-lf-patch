@@ -38,6 +38,20 @@ FALLBACK_TRANSPORT_PATTERNS = tuple(re.compile(pattern, re.I) for pattern in (
 ))
 
 
+PSQL_ERROR_LINE_RE = re.compile(r"^psql:.*?:\d+: (?:ERROR|FATAL):\s+(?:([0-9A-Z]{5}):)?")
+
+
+def fallback_failure_detail(stderr: str, returncode: int) -> str:
+    """Start at the PostgreSQL error line, so a long statement cannot push it out."""
+    lines = stderr.strip().splitlines()
+    for index, line in enumerate(lines):
+        match = PSQL_ERROR_LINE_RE.match(line)
+        if match:
+            sqlstate = f"sqlstate={match.group(1)}:" if match.group(1) else ""
+            return sqlstate + "\n".join(lines[index:index + 18])
+    return "\n".join(lines[-18:]) or f"rc={returncode}"
+
+
 def postgres_sqlstate(message: str) -> str | None:
     match = SQLSTATE_RE.search(message or "")
     return match.group(1) if match else None
@@ -308,7 +322,7 @@ def _fallback_apply(
     try:
         proc = _run(["psql", db_url, "-X", "-v", "VERBOSITY=verbose", "-v", "ON_ERROR_STOP=1", "-f", str(tmp)], cwd=project_root)
         if proc.returncode != 0:
-            detail = "\\n".join(proc.stderr.strip().splitlines()[-18:]) if proc.stderr.strip() else f"rc={proc.returncode}"
+            detail = fallback_failure_detail(proc.stderr, proc.returncode)
             raise RuntimeError(f"EXACT_APPLY_FALLBACK_FAILED:{detail}")
     finally:
         tmp.unlink(missing_ok=True)
@@ -434,9 +448,13 @@ def main() -> int:
         )
     except Exception as exc:
         sanitized = sanitize_message(exc, 4096)
-        message = ("…" + sanitized[-511:]) if len(sanitized) > 512 else sanitized
+        fallback_error = re.match(r"EXACT_APPLY_FALLBACK_FAILED:sqlstate=([0-9A-Z]{5}):", str(exc))
+        if len(sanitized) <= 512:
+            message = sanitized
+        else:
+            message = sanitized[:511] + "…" if fallback_error else "…" + sanitized[-511:]
         message = message or "EXACT_APPLY_FAILED"
-        sqlstate = postgres_sqlstate(str(exc))
+        sqlstate = fallback_error.group(1) if fallback_error else postgres_sqlstate(str(exc))
         code = str(exc).split(":", 1)[0][:96]
         dry_run_match = re.search(r"dry_run_exit_code=(-?\d+)", str(exc))
         failure = {"code": code,
