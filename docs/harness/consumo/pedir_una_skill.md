@@ -1,6 +1,6 @@
 # Pedir una skill dentro de una corrida · ficha corta
 <!-- indice: {"tarea":"Pedir una skill en una corrida existente","seccion":"camino-normal","envio":"Issue con lf-profile-resume-governed"} -->
-<!-- indice: {"tarea":"Corregir una invocación de skill rechazada","seccion":"errores","envio":"Issue con lf-profile-resume-governed","codigos":["PROFILE_SKILL_INVOKE_SCHEMA_INVALID","PROFILE_SKILL_INVOKE_REQUEST_INVALID","PROFILE_SKILL_INVOKE_SEMANTIC_INVALID","SKILL_PARENT_RUN_NOT_ACTIVE","SKILL_NOT_SELECTED_BY_DB_POLICY","SKILL_SEMANTIC_DECISION_PENDING","SKILL_APPLICABILITY_NOT_ATTESTED","SKILL_BUSINESS_POLICY_NOT_AUTHORIZED"]} -->
+<!-- indice: {"tarea":"Corregir una invocación de skill rechazada","seccion":"errores","envio":"Issue con lf-profile-resume-governed","codigos":["PROFILE_SKILL_INVOKE_SCHEMA_INVALID","PROFILE_SKILL_INVOKE_REQUEST_INVALID","PROFILE_SKILL_INVOKE_SEMANTIC_INVALID","SKILL_PARENT_RUN_NOT_ACTIVE","SKILL_NOT_SELECTED_BY_DB_POLICY","SKILL_SEMANTIC_DECISION_PENDING","SKILL_APPLICABILITY_NOT_ATTESTED","SKILL_BUSINESS_POLICY_NOT_AUTHORIZED","SKILL_NATIVE_RESULT_REQUIRED"]} -->
 
 Versión 1 · 29/12/2026. Consume una skill elegible del perfil activo, sin otro RUN ni permiso de escritura. Para iniciar el padre: [correr un perfil](correr_un_perfil.md#camino-normal-3-issues-y-3-lecturas).
 
@@ -72,6 +72,7 @@ Vincula recibo reciente al mismo padre; no reutilices uno viejo. Lee `output` si
 | `SKILL_PARENT_RUN_NOT_ACTIVE` | Lee el padre; no invoques sobre una corrida cerrada |
 | `SKILL_NOT_SELECTED_BY_DB_POLICY` | Revisa selección/política y aplicabilidad; no agregues código a mano para saltarla |
 | `SKILL_BUSINESS_POLICY_NOT_AUTHORIZED` | La política no autoriza esa skill para el negocio del padre (#6530); revisa negocio y perfil, no reenvíes igual |
+| `SKILL_NATIVE_RESULT_REQUIRED` | Falta el resultado en `input`. En las skills de revisión, corre primero la revisión y envía `request`, `result` y `runtime` como objetos (ejemplos #7090 y #7091). En la del Analista, envía el resumen en `entrega` |
 | `SKILL_SEMANTIC_DECISION_PENDING` | Aporta la decisión exigida con referencias verificables |
 | `SKILL_APPLICABILITY_NOT_ATTESTED` | Completa evidencia de aplicabilidad del input |
 | `TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING` | [Reclama la obligación y corre la skill](carril_harness.md#195-hecho-calculado-por-el-servidor-skill-obligatoria) |

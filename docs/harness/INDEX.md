@@ -40,6 +40,7 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | Corregir una invocación de skill rechazada | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) | Issue con lf-profile-resume-governed |
 | Proponer una regla nueva o un cambio, sin publicarla | [proponer_una_regla.md](consumo/proponer_una_regla.md#camino-normal) | Issue con lf-profile-resume-governed |
 | Corregir una propuesta rechazada | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) | Issue con lf-profile-resume-governed |
+| Corregir una candidata devuelta de una regla ya publicada | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) | Issue con lf-profile-resume-governed |
 | Juzgar una regla candidata | [reglas_como_datos.md](consumo/reglas_como_datos.md#15-acción-juzgar) | Issue con lf-profile-resume-governed |
 | Publicar una regla | [reglas_como_datos.md](consumo/reglas_como_datos.md#16-acción-promover) | Issue con lf-profile-resume-governed |
 | Deprecar una regla | [reglas_como_datos.md](consumo/reglas_como_datos.md#17-acción-deprecar) | Issue con lf-profile-resume-governed |
@@ -62,6 +63,8 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | `CREATOR_STEP_BATCH_ITEM_UNSAFE` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
 | `CREATOR_STEP_BATCH_OUT_OF_ORDER` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
 | `CREATOR_STEP_BATCH_SCHEMA_INVALID` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `NUCLEO_DESCARTE_AUTORIDAD_NO_VIGENTE` | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) |
+| `NUCLEO_DESCARTE_SIN_MOTIVO` | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) |
 | `NUCLEO_OIDC_OWNER_REQUIRED` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
 | `NUCLEO_REQUEST_PIN_STALE` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
 | `NUCLEO_REQUEST_SCHEMA_INVALID` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
@@ -73,9 +76,12 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | `PROFILE_SKILL_INVOKE_SCHEMA_INVALID` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `PROFILE_SKILL_INVOKE_SEMANTIC_INVALID` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `PROFILE_UPDATE_DESCRIPTOR_RESYNC_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
+| `REVISION_SOLO_REGLA_CANDIDATA` | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) |
+| `REVISION_TIENE_VERSION_PUBLICADA` | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) |
 | `SKILL_APPLICABILITY_NOT_ATTESTED` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_BUSINESS_POLICY_NOT_AUTHORIZED` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_CHILD_STEP_NOT_CLEAN` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `SKILL_NATIVE_RESULT_REQUIRED` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_NOT_SELECTED_BY_DB_POLICY` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_PARENT_RUN_NOT_ACTIVE` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_SEMANTIC_DECISION_PENDING` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
