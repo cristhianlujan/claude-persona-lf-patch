@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const js=JSON.stringify;
+// PostgreSQL jsonb normalizes object key order. Compare canonical structure,
+// retaining array order (including alias path) and every pinned field.
+const canonical=x=>Array.isArray(x)?x.map(canonical):x!==null&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+const equalPin=(a,b)=>js(canonical(a))===js(canonical(b));
 const manifest=JSON.parse(readFileSync(new URL('./fixtures/saly_identity_policy_candidate_v1.json',import.meta.url),'utf8'));
 const ddlPath='20260827195700_lf_profile_update_policy_inventory_v1.sql';
 const code=manifest.policy_code;
@@ -37,7 +41,7 @@ export function scopeProjection(record,ctx,live,expectedPin){
  const reasons=new Map();
  for(const x of live){
   const pin=byCode.get(x.code);
-  if(!pin||js(pin)!==js(x)||x.decision==='PRESERVE_RESTRICTION')continue;
+  if(!pin||!equalPin(pin,x)||x.decision==='PRESERVE_RESTRICTION')continue;
   const app=Array.isArray(x.applies_to)&&x.applies_to.includes(use.source_medium_evidence);
   if(lane==='HOME'&&app&&use.web_ui_roles.includes(x.role)){
    reasons.set(x.code,'WEB_FUNCTIONAL_UI_CANDIDATE');
@@ -117,7 +121,7 @@ CREATE TABLE public.lf_operation_registry(operation_code text CONSTRAINT saly_po
    const lane=c.medium==='WEB'?'HOME':'P5',live=lanes.find(x=>x.lane===lane).scope_review;
    const selected=scopeProjection(r,ctx,live,sha);
    const expected=lane==='HOME'?52:11;
-   assert.equal(selected.selected.length,expected);assert.equal(selected.blocked,57-expected);assert.equal(selected.generation_authorized,false);
+   assert.equal(selected.selected.length,expected,js({lane,reason:selected.reason}));assert.equal(selected.blocked,57-expected);assert.equal(selected.generation_authorized,false);
    const pair=payload.contextual_use.cta_pair, pairCodes=[pair.background_code,pair.text_code];
    assert.ok(pairCodes.every(code=>selected.selected.some(x=>x.code===code&&x.use===(lane==='HOME'?'WEB_FUNCTIONAL_UI_CANDIDATE':'P5_VISUAL_CTA_CANDIDATE'))));
    assert.ok(!selected.selected.some(x=>live.find(z=>z.code===x.code).decision==='PRESERVE_RESTRICTION'));
