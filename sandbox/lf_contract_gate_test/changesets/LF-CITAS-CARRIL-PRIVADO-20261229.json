@@ -1,0 +1,8 @@
+{
+  "solution_ref": "LF-CITAS-CARRIL-PRIVADO-20261229",
+  "paths": {
+    "supabase/functions/lf-profiles-governance-caller-v1/caller.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/caller_test.ts": "SUPABASE_FUNCTION",
+    "sandbox/lf_contract_gate_test/changesets/LF-CITAS-CARRIL-PRIVADO-20261229.json": "CHANGESET_MANIFEST"
+  }
+}

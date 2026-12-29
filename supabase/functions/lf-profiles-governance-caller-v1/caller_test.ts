@@ -1111,6 +1111,17 @@ Deno.test("Train environment is issue-only, private continuation only, and requi
   // environment cannot authorize that execution on its own.
   assertEquals(r.response.status,403);
   assertEquals(r.payload.code,"PRIVATE_NATIVE_OIDC_SCOPE_UNVERIFIED");
+  // Private preparation may name rules on the continue action only, and still
+  // needs the persisted caller binding. No other field travels with the names.
+  const rules={...base,action:"profile_native_continue_v1",source_revision:"a".repeat(40),
+    source_digest:"sha256:"+"b".repeat(64),rule_refs:["supabase://saly.nucleo_regla_versiones/REGLA-1@1"]};
+  assertEquals((await invoke(harness({claims}),rules)).payload.code,"PRIVATE_NATIVE_OIDC_SCOPE_UNVERIFIED");
+  for(const body of [{...rules,action:"profile_native_source_bind_v1"},{...rules,finalize_report:true},
+    {...rules,jit_ekb_refs:["x"]},{...rules,profile_output:{fixture:true}}]){
+    const h=harness({claims});const refused=await invoke(h,body);
+    assertEquals(refused.payload.code,"PRIVATE_NATIVE_TRAIN_ACTION_SCOPE_INVALID");
+    assertEquals(h.calls.length,0);
+  }
 });
 
 Deno.test("exact private Train accepts opaque installation credential formats without widening scope",async()=>{
