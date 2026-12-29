@@ -5,6 +5,7 @@
     "sandbox/lf_contract_gate_test/nucleo_ci/common_reader_digest_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/common_reader_digest_pg17.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/LF-LECTOR-COMUN-HUELLA-20261229.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/LF-LECTOR-COMUN-HUELLA-20261229.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING"
   }
 }

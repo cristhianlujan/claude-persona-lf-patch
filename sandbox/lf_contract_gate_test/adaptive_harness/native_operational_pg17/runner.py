@@ -2921,6 +2921,8 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
         "6479e762dbbde25efccad74480d2b0687b5dc1be020987be1d7d7065d791c5e0": (2329, 2374),
         # Private semantic rejection caller; existing candidate patch applied and frames verified.
         "186d58bed6238788f67caea4ed82f64433945db62b131d06ead1d755a6196fb9": (2350, 2395),
+        # Common rule citations (#8262) change only lines after the patched frames; verified via git apply.
+        "2cdf45f402e6ab5bdea13b10b6bf883223f67110feedbeaa0fcc75be525bf9d6": (2350, 2395),
     }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
     if frames is None:
         return False
