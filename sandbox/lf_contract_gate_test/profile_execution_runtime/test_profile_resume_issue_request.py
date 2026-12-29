@@ -1662,6 +1662,41 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.assertEqual(packet["evidence_manifest_sha256"], hashlib.sha256(stored.read_bytes()).hexdigest())
         self.assertEqual(json.loads(stored.read_text()), manifest)
 
+    def test_srcr_ready_manifest_readback_reuses_only_bound_sources(self):
+        import hashlib
+        verifier = self.get_request.__globals__["srcr_ready_readback"]
+        run = "EXEC-PROFILE-GATE2-EXAMPLE"
+        path = "profiles/systemic_root_cause_repair_lf/SKILL.md"
+        source = dict(execution_id=run, target_repo="test-owner/test-repo",
+                      source_revision_required="a"*40, target_path=path)
+        blob = b"exact pinned source"
+        uri = f"github://test-owner/test-repo@{'a'*40}/{path}"
+        e_ref = f"supabase://public.lf_operation_execution/{run}#manifest"
+        projection = dict(schema="LF_ADMITTED_PROFILE_MANIFEST_V1", consumer_execution_id=run)
+        bridge = dict(execution_id=run, reviewed_execution_evidence={e_ref: projection})
+        def row(ref, data):
+            return dict(state="CURRENT", source_locator=ref,
+                        digest="sha256:"+hashlib.sha256(data).hexdigest())
+        good = row(uri, blob)
+        owned = row(e_ref, json.dumps(projection, ensure_ascii=False, sort_keys=True).encode())
+        ready = dict(status="SYSTEMIC_REPAIR_SPEC", profile_pack_id="SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6")
+        def verify(rows, bridge_arg=bridge):
+            return verifier(ready, {"evidence": rows}, run, source, blob, bridge_arg)
+        self.assertIsNone(verify([good, owned]))
+        fake = row(uri+"/missing", blob)
+        stale = row(uri.replace("a"*40, "b"*40), blob)
+        tampered = row(uri, b"forged")
+        with self.assertRaisesRegex(ValueError, "SRCR_EVIDENCE_READBACK_REQUIRED") as err:
+            verify([fake, stale, tampered, owned], {**bridge, "execution_id": "FOREIGN"})
+        failures = json.loads(str(err.exception).split(":", 1)[1])
+        self.assertEqual([f["code"] for f in failures],
+                         ["SRCR_REFERENCE_UNRESOLVED", "SRCR_REFERENCE_UNRESOLVED",
+                          "SRCR_REFERENCE_DIGEST_MISMATCH", "SRCR_REFERENCE_UNRESOLVED"])
+        self.assertNotIn(uri, str(err.exception))
+        self.assertNotIn(e_ref, str(err.exception))
+        self.assertIsNone(verifier({**ready, "status":"NEEDS_MORE_EVIDENCE"},
+                                   {"evidence":[fake]}, run, source, blob, bridge))
+
     def test_v06_missing_or_malformed_manifest_fails_closed(self):
         profile = "profiles/systemic_root_cause_repair_lf/SKILL.md"
         candidate = {"status": "NEEDS_MORE_EVIDENCE"}

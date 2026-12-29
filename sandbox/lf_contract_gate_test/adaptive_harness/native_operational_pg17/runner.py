@@ -2929,6 +2929,8 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
         "c7176f9dfb18c02bb43a0ea63ae675edcd7ad8f512ade06111787fcabf2a90be": (2485, 2530),
         # Semantic repair receipt: verified after native_resume_candidate.patch.
         "e80288808ded8a1d7767a3c3519439dd0d3201a0adb6b60bf91cea93eb0ad054": (2512, 2557),
+        # SRCR admitted readback; change follows receiver, frames checked against patch.
+        "fa3e8a695be6a82ee5e29bd1e4391d75f961808f38d66ea0940ba99739a88992": (2512, 2557),
     }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
     if frames is None:
         return False
