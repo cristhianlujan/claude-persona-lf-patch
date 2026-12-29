@@ -305,8 +305,10 @@ async function rpc(config: Config, fetchFn: Fetcher, name: string, parameters: P
     const reply = data as Payload | null;
     const sqlstate = reply?.code;
     // 40, 08, 53, 57, 58, XX and 55P03: nobody judged the submission (timeout, lock, resources).
-    if (typeof sqlstate === "string" && /^[A-Z0-9]{5}$/.test(sqlstate)
-        && !/^(?:(?:08|40|53|57|58|XX)...|55P03)$/.test(sqlstate)) {
+    if (typeof sqlstate === "string" && /^[A-Z0-9]{5}$/.test(sqlstate)) {
+      if (/^(?:(?:08|40|53|57|58|XX)...|55P03)$/.test(sqlstate)) {
+        return { error: blocked("PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED", 502) };
+      }
       const raised = typeof reply?.message === "string"
         ? /^([A-Z][A-Z0-9]*_[A-Z0-9_]{1,78})(?=$|[:\s])/.exec(reply.message)?.[1] : undefined;
       const phase = name === "lf_profile_native_bridge_record_report_v1" ? "REPORT_RECORD" : undefined;
