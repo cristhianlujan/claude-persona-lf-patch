@@ -1,0 +1,102 @@
+"""Homologate existing identity and IMAGE_ASSET catalogue producers in disposable PG17."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+from scripts.lf_profile_native_context import (
+    declared_saly_identity_source_readback, declared_visual_catalog_source_readback)
+
+def identity_definition():
+    path = ROOT / "supabase/migrations/20261119012046_lf_saly_creative_identity_v02.sql"
+    raw = path.read_bytes()
+    assert hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() == "13d39720c8c2ff10d51d761fcf36dd3cdbb34ea5"
+    text = raw.decode()
+    start = text.index("CREATE FUNCTION saly.resolve_identity(")
+    end = text.index("END\n$fn$;", start) + len("END\n$fn$;")
+    print(text[start:end])
+
+def manifest_definition():
+    path = ROOT / "supabase/migrations/20261003041000_superadmin_source_resolution_capability_projection_v1.sql"
+    raw = path.read_bytes()
+    assert hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() == "ebcbdbeb51cb9174df2811f5b9776ab2d7995879"
+    expression = raw.decode().split("v_manifest := ", 1)[1].split(";", 1)[0].strip()
+    print("INSERT INTO pg_temp.multifamily_manifest SELECT " + expression + ";")
+
+def pg17():
+    c = json.loads(os.environ["LF_MULTIFAMILY_INPUT"])
+    source = c["source"]
+    assert source["source_revision_required"] == subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    visual = c["kind"] == "VISUAL"
+    func = declared_visual_catalog_source_readback if visual else declared_saly_identity_source_readback
+    ref = ("supabase://public.v_lf_fuente_operativa/" + source["asset_code"]) if visual else "supabase://saly.resolve_identity"
+    raw = c["readback"].encode()
+    def reader(execution, locator):
+        return raw if (execution, locator) == (source["execution_id"], ref) else None
+    base = dict(prepared=c["prepared"], binding=c["binding"], output_code=c["output_code"],
+                source=source, expected_digest=c["digest"], read_step=reader)
+    positive = func(**base)
+    assert positive["validation"]["verdict"] == "PASS", positive
+    expected = {"source_family_classified", "source_authority_supabase"} if visual else {"source_family_classified"}
+    assert set(positive["producer_readback"]["facts"]) == expected
+    assert positive["producer_readback"]["source_readback"]["scope"] == (
+        "CATALOGUE_METADATA_ONLY" if visual else "DECLARED_IDENTITY_FAMILY_ONLY")
+    # No earlier source, receipt or declared family can be substituted.
+    cases = [
+        {"read_step": lambda *_: None},
+        {"expected_digest": "sha256:"+"0"*64},
+        {"source": {**source, "execution_id": "FOREIGN"}},
+        {"source": {**source, "policy_sha": "0"*64}},
+        {"binding": {**c["binding"], "normative_outputs": []}},
+    ]
+    def mutant(fn):
+        obj = json.loads(raw)
+        fn(obj)
+        data = json.dumps(obj, sort_keys=True).encode()
+        return {"read_step": lambda *_, data=data: data,
+                "expected_digest": "sha256:"+hashlib.sha256(data).hexdigest()}
+    def extra_fact(fact):
+        b = json.loads(json.dumps(c["binding"]))
+        b["normative_outputs"][0]["fact_resolver_refs"][fact] = "fixture/unauthorized"
+        return {"binding": b}
+    if visual:
+        cases += [
+            {"source": {**source, "asset_code": "FOREIGN"}},
+            {"source": {**source, "target_type": "PERFIL"}},
+            {"source": {**source, "source_use": "OPERATIONAL_AUTHORITY"}},
+            mutant(lambda r:r["source_rows"][0].update(tipo_activo="PERFIL")),
+            mutant(lambda r:r["source_rows"][0].update(estado_operativo="READ_ONLY")),
+            mutant(lambda r:r["source_rows"].append(dict(r["source_rows"][0]))),
+            mutant(lambda r:r["policy_rows"][0]["authority"]["google_drive"].update(operational_read=True)),
+            extra_fact("source_visual_support_valid"),
+        ]
+    else:
+        cases += [
+            {"source": {**source, "skill_code": "FOREIGN"}},
+            {"source": {**source, "source_contract": {**source["source_contract"], "business": "LF"}}},
+            {"source": {**source, "source_context": {**source["source_context"], "channel": "OTHER"}}},
+            {"source": {**source, "policy_manifest_sha256": "0"*64}},
+            mutant(lambda r:r.update(producer_definition_sha256="0"*64)),
+            mutant(lambda r:r["source_context"].update(purpose="OTHER")),
+            mutant(lambda r:r["resolved_rows"].clear()),
+            mutant(lambda r:r["resolved_rows"].append(dict(r["resolved_rows"][0]))),
+            extra_fact("source_authority_supabase"),
+        ]
+    negatives = [func(**{**base, **d}) for d in cases]
+    for n in negatives:
+        assert n["validation"]["verdict"] == "FAIL" and n["producer_readback"] is None, n
+        assert not n["validation"]["domains_not_run"]
+    print(json.dumps(dict(positive=positive, negatives=negatives, provider_ref=ref), separators=(",", ":")))
+
+if __name__ == "__main__":
+    if "--identity-definition" in sys.argv:
+        identity_definition()
+    elif "--manifest-definition" in sys.argv:
+        manifest_definition()
+    else:
+        pg17()

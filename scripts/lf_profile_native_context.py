@@ -412,39 +412,17 @@ def declared_profile_canonical_source_readback(*, prepared, binding, output_code
     return _finish_declared_source(report, occurrence, binding, output_code, resolver, rev, fact, refs)
 
 
-def declared_profile_authority_source_readback(*, prepared, binding, output_code, source,
-                                               expected_digest, read_step):
-    """Project official registry authority and family for a profile, before hydration.
-
-    Only the carrier's occurrence-bound snapshot is accepted. This qualifies
-    the PERFIL family, not migration, image, other families or effect authority.
-    """
-    facts = ("source_authority_supabase", "source_family_classified")
-    report, occurrence, binding, refs, resolver, sealed, is_sha = _declared_source_context(
-        prepared, binding, output_code, facts, "LF_SUPABASE_READBACK_V1")
-    source = source if isinstance(source, dict) else {}
-    execution = occurrence.get("execution_id")
-    profile, rev = (source.get(k) for k in ("profile_code", "source_revision_required"))
-    source_ok = (source.get("execution_id") == execution and isinstance(execution, str)
-                 and isinstance(profile, str) and re.fullmatch(r"[A-Za-z0-9_-]+", profile)
-                 and source.get("target_type") == "PERFIL" and is_sha(rev, 40)
-                 and is_sha(source.get("policy_sha"), 64)
-                 and isinstance(source.get("policy_version"), str)
-                 and bool(source["policy_version"]))
-    report.check("source", source_ok, "SOURCE_AUTHORITY_BINDING_MISMATCH",
-                 "Recover the admitted profile, source revision and active policy pin.")
-    ref = f"supabase://public.v_lf_fuente_operativa/{profile}" if source_ok else None
+def _authority_projection(report, execution, sealed, ref, source, expected_digest, read_step):
+    """Shared G05 policy and digest checks for declared source producers."""
     item = resolved_evidence(execution, [ref], read_artifact=lambda *_: None,
                              read_step=read_step, read_blob=lambda *_: None).get(ref) \
-        if source_ok and sealed and callable(read_step) else None
+        if ref and sealed and callable(read_step) else None
     try:
         result = json.loads(item["content"]) if item else {}
     except (ValueError, TypeError):
         result = {}
     result = result if isinstance(result, dict) else {}
-    rows = result.get("source_rows")
     policies = result.get("policy_rows")
-    row = rows[0] if isinstance(rows, list) and len(rows) == 1 and isinstance(rows[0], dict) else {}
     policy = policies[0] if isinstance(policies, list) and len(policies) == 1 and isinstance(policies[0], dict) else {}
     authority = policy.get("authority")
     authority = authority if isinstance(authority, dict) else {}
@@ -462,17 +440,129 @@ def declared_profile_authority_source_readback(*, prepared, binding, output_code
     report.check("source", isinstance(rules, list)
                  and "CLASSIFY_SOURCE_FAMILY_BEFORE_HYDRATION" in rules
                  and isinstance(order, list)
-                 and order[:3] == ["ACT-0001", "public.v_lf_fuente_operativa", "CANONICAL_ID"]
-                 and row.get("codigo_activo") == profile
-                 and row.get("tipo_activo") == source.get("target_type") == "PERFIL"
-                 and isinstance(row.get("estado_operativo"), str)
-                 and row["estado_operativo"] not in ("ELIMINADO", "ARCHIVADO", "BLOQUEADO", ""),
-                 "SOURCE_FAMILY_NOT_CLASSIFIED", "Resolve one official profile row; do not infer from URL or similarity.")
+                 and order[:3] == ["ACT-0001", "public.v_lf_fuente_operativa", "CANONICAL_ID"],
+                 "SOURCE_CLASSIFICATION_POLICY_UNPROVEN", "Recover the policy's classification order.")
     report.check("digest", isinstance(expected_digest, str)
-                 and expected_digest.startswith("sha256:") and is_sha(expected_digest[7:], 64)
+                 and re.fullmatch(r"sha256:[0-9a-f]{64}", expected_digest) is not None
                  and item is not None and expected_digest == "sha256:" + item["sha256"],
                  "SOURCE_READBACK_DIGEST_MISMATCH", "Recover the provider's independently pinned digest.")
-    return _finish_declared_source(report, occurrence, binding, output_code, resolver, rev, facts, refs)
+    return result, authority
+
+
+def _declared_catalog_authority_readback(*, prepared, binding, output_code, source,
+                                         expected_digest, read_step, family):
+    """One catalogue projection, separate declared uses; never grants visual access."""
+    facts = ("source_authority_supabase", "source_family_classified")
+    report, occurrence, binding, refs, resolver, sealed, is_sha = _declared_source_context(
+        prepared, binding, output_code, facts, "LF_SUPABASE_READBACK_V1")
+    source = source if isinstance(source, dict) else {}
+    execution = occurrence.get("execution_id")
+    asset = source.get("profile_code" if family == "PERFIL" else "asset_code")
+    rev = source.get("source_revision_required")
+    source_ok = (source.get("execution_id") == execution and isinstance(execution, str)
+                 and isinstance(asset, str) and re.fullmatch(r"[A-Za-z0-9_-]+", asset)
+                 and source.get("target_type") == family and is_sha(rev, 40)
+                 and is_sha(source.get("policy_sha"), 64)
+                 and isinstance(source.get("policy_version"), str)
+                 and bool(source["policy_version"]))
+    report.check("source", source_ok, "SOURCE_AUTHORITY_BINDING_MISMATCH",
+                 "Recover the admitted source identity, revision and active policy pin.")
+    ref = f"supabase://public.v_lf_fuente_operativa/{asset}" if source_ok else None
+    result, authority = _authority_projection(report, execution, sealed, ref, source, expected_digest, read_step)
+    rows = result.get("source_rows")
+    row = rows[0] if isinstance(rows, list) and len(rows) == 1 and isinstance(rows[0], dict) else {}
+    report.check("source", row.get("codigo_activo") == asset
+                 and row.get("tipo_activo") == source.get("target_type") == family
+                 and isinstance(row.get("estado_operativo"), str)
+                 and row["estado_operativo"] not in ("ELIMINADO", "ARCHIVADO", "BLOQUEADO", ""),
+                 "SOURCE_FAMILY_NOT_CLASSIFIED", "Resolve one official row of the declared family, not a similar URL.")
+    if family == "IMAGE_ASSET":
+        drive = authority.get("google_drive") if isinstance(authority.get("google_drive"), dict) else {}
+        report.check("source", source.get("source_use") == "VISUAL_SUPPORT"
+                     and row.get("estado_operativo") == "APROBADO"
+                     and row.get("runtime_estado") == "APROBADO_PRODUCCION_CONTROLADA_READ_ONLY"
+                     and drive.get("visual_support_read") is True
+                     and drive.get("visual_support_requires_asset_type") == family
+                     and drive.get("visual_support_requires_supabase_binding") is True
+                     and drive.get("operational_read") is False
+                     and drive.get("hydrate_for_operational_decision") is False,
+                     "VISUAL_CATALOG_SCOPE_UNPROVEN", "Use approved catalogue identity only; require separate authorized visual receipt.")
+    out = _finish_declared_source(report, occurrence, binding, output_code, resolver, rev, facts, refs)
+    if family == "IMAGE_ASSET" and out["producer_readback"] is not None:
+        out["producer_readback"]["source_readback"] = {
+            "ref": ref, "sha256": expected_digest, "policy_sha256": source["policy_sha"],
+            "scope": "CATALOGUE_METADATA_ONLY", "visual_support_attested": False}
+    return out
+
+
+def declared_profile_authority_source_readback(*, prepared, binding, output_code, source,
+                                               expected_digest, read_step):
+    """Preserve the original PERFIL contract and its exact fact coverage."""
+    return _declared_catalog_authority_readback(prepared=prepared, binding=binding, output_code=output_code,
+        source=source, expected_digest=expected_digest, read_step=read_step, family="PERFIL")
+
+
+def declared_visual_catalog_source_readback(*, prepared, binding, output_code, source,
+                                            expected_digest, read_step):
+    """IMAGE_ASSET catalogue authority/classification, never bytes, permission or visual support."""
+    return _declared_catalog_authority_readback(prepared=prepared, binding=binding, output_code=output_code,
+        source=source, expected_digest=expected_digest, read_step=read_step, family="IMAGE_ASSET")
+
+
+def declared_saly_identity_source_readback(*, prepared, binding, output_code, source,
+                                           expected_digest, read_step):
+    """Accredit the existing SOURCE_RESOLUTION_REF identity declaration, not its live admission.
+
+    The competent carrier supplies the R09 source contract and exact context,
+    and reads the existing identity producer. Since no operational source
+    binding is attested, only the family fact is produced, never authority.
+    """
+    facts = ("source_family_classified",)
+    report, occurrence, binding, refs, resolver, sealed, is_sha = _declared_source_context(
+        prepared, binding, output_code, facts, "LF_SUPABASE_READBACK_V1")
+    source = source if isinstance(source, dict) else {}
+    execution, rev = occurrence.get("execution_id"), source.get("source_revision_required")
+    contract = source.get("source_contract") if isinstance(source.get("source_contract"), dict) else {}
+    context = source.get("source_context") if isinstance(source.get("source_context"), dict) else {}
+    policy = contract.get("source_policy") if isinstance(contract.get("source_policy"), dict) else {}
+    ref = "supabase://saly.resolve_identity"
+    context_keys = ("project", "channel", "audience", "as_of", "medium", "purpose", "target", "operation_code")
+    source_ok = (source.get("execution_id") == execution and isinstance(execution, str)
+                 and is_sha(rev, 40) and is_sha(source.get("policy_sha"), 64)
+                 and isinstance(source.get("policy_version"), str) and bool(source["policy_version"])
+                 and source.get("skill_code") == "SOURCE_RESOLUTION_REF"
+                 and contract.get("source_ref") == ref and contract.get("provider") == "saly.resolve_identity"
+                 and contract.get("business") == context.get("business") == "SALY"
+                 and context.get("source_ref") == ref
+                 and all(isinstance(context.get(k), str) and bool(context[k]) for k in context_keys)
+                 and policy.get("capability_code") == "SOURCE_RESOLUTION_POLICY"
+                 and policy.get("authority") == "SUPABASE_POLICY_AUTHORITY"
+                 and is_sha(policy.get("manifest_sha256"), 64)
+                 and policy.get("manifest_sha256") == source.get("policy_manifest_sha256")
+                 and policy.get("version") == source.get("policy_capability_version")
+                 and policy.get("policy_sha256") == source.get("policy_sha")
+                 and binding.get("producer_ref") == "saly.resolve_identity(text,text,text,timestamptz)")
+    report.check("source", source_ok, "IDENTITY_SOURCE_CONTRACT_MISMATCH",
+                 "Recover the exact R09 source declaration, business, context and producer pin.")
+    result, _ = _authority_projection(report, execution, sealed, ref if source_ok else None,
+                                     source, expected_digest, read_step)
+    rows = result.get("resolved_rows")
+    rows_ok = (isinstance(rows, list) and bool(rows)
+               and all(isinstance(r, dict) and isinstance(r.get("element_code"), str)
+                       and bool(r["element_code"]) and isinstance(r.get("family"), str)
+                       and bool(r["family"]) and type(r.get("version_id")) is int and r["version_id"] > 0
+                       for r in rows))
+    report.check("source", result.get("source_contract") == contract
+                 and result.get("source_context") == context
+                 and result.get("producer_definition_sha256") == binding.get("producer_definition_sha256")
+                 and rows_ok and len({r["element_code"] for r in rows}) == len(rows),
+                 "IDENTITY_PRODUCER_READBACK_MISMATCH", "Use the context-bound identity producer's exact classified rows.")
+    out = _finish_declared_source(report, occurrence, binding, output_code, resolver, rev, facts, refs)
+    if out["producer_readback"] is not None:
+        out["producer_readback"]["source_readback"] = {
+            "ref": ref, "sha256": expected_digest, "policy_sha256": source["policy_sha"],
+            "scope": "DECLARED_IDENTITY_FAMILY_ONLY", "operational_authority_attested": False}
+    return out
 
 
 def jit_ekb_refs(profile_output):
