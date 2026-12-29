@@ -153,6 +153,9 @@ BEGIN
   FROM public.lf_operation_execution x WHERE x.execution_id=e;
  END LOOP;
 END $source_prepare$;
+-- Pin the source in the database carrier before invoking the producer.
+\set lf_srcr_source_head `git rev-parse HEAD`
+UPDATE srcr_source_fixture SET source=source||jsonb_build_object('source_revision_required',:'lf_srcr_source_head');
 SELECT jsonb_build_object('prepared',prepared,'binding',binding,'source',source)::text AS lf_srcr_source_input FROM srcr_source_fixture \gset
 \setenv LF_SRCR_SOURCE_INPUT :lf_srcr_source_input
 \set lf_srcr_source_result `python3 sandbox/lf_contract_gate_test/profile_execution_runtime/test_declared_profile_source_readback.py --pg17`

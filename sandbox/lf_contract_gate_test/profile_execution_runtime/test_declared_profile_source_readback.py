@@ -50,7 +50,7 @@ def pg17():
     context = json.loads(os.environ["LF_SRCR_SOURCE_INPUT"])
     source = context["source"]
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    source["source_revision_required"] = head
+    assert source["source_revision_required"] == head, "fixture source pin drift"
     path = source["target_path"]
     pinned = subprocess.check_output(["git", "show", f"{head}:{path}"], cwd=ROOT)
     digest = "sha256:" + hashlib.sha256(pinned).hexdigest()
