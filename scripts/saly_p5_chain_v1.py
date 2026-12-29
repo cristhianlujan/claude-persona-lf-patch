@@ -117,7 +117,7 @@ def _with_situation_bank(state, identity):
     return {**identity, "situation_bank": load_bank()}
 
 
-def chain_packet(state):
+def chain_packet(state, *, contextual_readback=None):
     """Same packet the harness builds from an order file (bridge.copy_chain_request)."""
     if state["schema"] == OFFICIAL_STATE:
         from saly_p5_official_sources_v1 import official_identity
@@ -128,11 +128,20 @@ def chain_packet(state):
         raw, sha = _read(AD_IDENTITY_PATH)
         require(sha == state["sources"]["identity_sha256"], "P5_IDENTITY_SOURCE_CHANGED")
         identity = identity_context(raw, sha, logo_asset=order["logo_asset"], advertising_palette=True)
+        pins = state["sources"].get("contextual_identity")
+        if pins is not None or contextual_readback is not None:
+            require(contextual_readback is not None and pins == _contextual_pins(contextual_readback),
+                    "P5_CONTEXTUAL_RECEIPT_REQUIRED")
+            consumed = official_identity(identity, snapshot, official_sha, contextual_readback=contextual_readback)
+            # The candidate resolver read is real but not generation authority.
+            # Never turn this readback into an executable copy/render packet.
+            return _terminal("P5_CONTEXTUAL_GENERATION_NOT_AUTHORIZED", consumed)
         identity = official_identity(identity, snapshot, official_sha)
         identity = _with_situation_bank(state, identity)
         policy = composition_policy(state["prior_families"])
         return _bridge()["copy_chain_request"](order, identity, flexible_copy=True,
                                                prior_families=policy["prior_families"])
+    require(contextual_readback is None and "contextual_identity" not in state["sources"], "P5_CONTEXTUAL_REQUIRES_OFFICIAL")
     raw, sha = _read(IDENTITY_PATH)
     if state["schema"] == COMPOSITION_STATE and sha != state["sources"]["identity_sha256"]:
         raw, sha = _read(AD_IDENTITY_PATH)
@@ -295,11 +304,13 @@ def _terminal(reason, evidence):
             "render_executed": False, "effect_authority": False})}
 
 
-def replay(state):
+def replay(state, *, contextual_readback=None):
     """Re-validate every stored answer in order; return the next pending stage."""
     require(state.get("schema") in (STATE, RECOVERY_STATE, FLEX_COPY_STATE, *COMPOSITION_STATES), "P5_STATE_SCHEMA")
     recovery = state["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE, *COMPOSITION_STATES)
-    packet = chain_packet(state)
+    packet = chain_packet(state, contextual_readback=contextual_readback)
+    if packet.get("stage") == "BLOCKED":
+        return packet
     p = packet["payload"]
     identity = p["identity"]
     a = state["answers"]
@@ -649,10 +660,18 @@ def _prior_layouts(rows):
     return deepcopy(_layout()["check_history"](_layout()["load_history"]() if rows is None else rows))
 
 
+def _contextual_pins(readback):
+    return {"receipt_ref": readback["receipt"]["evidence_ref"],
+            "parent_execution_id": readback["parent_execution_id"],
+            "manifest_sha256": readback["manifest_sha256"], "policy_sha256": readback["policy_sha256"]}
+
+
 def start(text, *, recovery=False, flexible_copy=False, prior_families=None, situations=False,
-          official=False, client_code=None, piece_kind=None, moment=None, prior_layouts=None):
+          official=False, client_code=None, piece_kind=None, moment=None, prior_layouts=None,
+          contextual_readback=None):
     # Opt-in candidate only; the deployed V1 executor and historical states are unchanged.
     require(situations or prior_layouts is None, "P5_LAYOUTS_NEED_SITUATIONS")
+    require(contextual_readback is None or official, "P5_CONTEXTUAL_REQUIRES_OFFICIAL")
     if official:
         require(prior_families is not None, "P5_OFFICIAL_NEEDS_COMPOSITION")
         from saly_p5_official_sources_v1 import load
@@ -666,7 +685,9 @@ def start(text, *, recovery=False, flexible_copy=False, prior_families=None, sit
             state["situation_bank_sha256"] = _read(BANK_PATH)[1]
             state["prior_layouts"] = _prior_layouts(prior_layouts)
             state["idea_first"] = state["cold_read"] = True
-        chain_packet(state)
+        if contextual_readback is not None:
+            state["sources"]["contextual_identity"] = _contextual_pins(contextual_readback)
+        chain_packet(state, contextual_readback=contextual_readback)
         return state
     require(client_code is None, "P5_CLIENT_NEEDS_OFFICIAL_SOURCES")
     require(piece_kind is None and moment is None, "P5_COMMERCIAL_NEEDS_OFFICIAL_SOURCES")

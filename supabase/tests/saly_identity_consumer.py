@@ -10,7 +10,7 @@ SRC=ROOT/'scripts/saly_p5_official_sources_v1.py'
 HOME=ROOT/'skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json'
 SNAP=ROOT/official.SNAPSHOT_PATH
 VIS=ROOT/'skills/visual_direction/runtime/revisar.py'
-PINS={VIS:'045782a1b2239871d9ca6afa17203ff65fd67cfb',SRC:'64034ecb4449caed2b75907553e9377b5c54c199',HOME:'8516c2fe5c25f92b18eab965a67d247d06c093d8',SNAP:'58e5da95691833edd6764c89c9b9474cc6811171'}
+PINS={VIS:'045782a1b2239871d9ca6afa17203ff65fd67cfb',SRC:'ea7e0009a45b76a72b7541a2c729f633c1910066',HOME:'8516c2fe5c25f92b18eab965a67d247d06c093d8',SNAP:'58e5da95691833edd6764c89c9b9474cc6811171'}
 SHA='babe4d97daca645f69c928e9972ab15ac7f59f29e287494243f100d707555a31'
 CODES=['color.brand.primary','color.action.primary.bg']
 def checked(path):

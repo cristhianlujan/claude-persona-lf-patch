@@ -10,7 +10,7 @@ def pin(p,expected):
  assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()==expected,p
  return hashlib.sha256(b).hexdigest()
 pins={
- 'scripts/saly_p5_official_sources_v1.py':pin('scripts/saly_p5_official_sources_v1.py','64034ecb4449caed2b75907553e9377b5c54c199'),
+ 'scripts/saly_p5_official_sources_v1.py':pin('scripts/saly_p5_official_sources_v1.py','ea7e0009a45b76a72b7541a2c729f633c1910066'),
  'scripts/saly_p5_chat_delivery_v1.py':pin('scripts/saly_p5_chat_delivery_v1.py','ab8ec9d6fcc99d84cb822cbde27edf696705e856')}
 def out(rows):
  by={r['code']:r for r in rows}; assert len(by)==len(rows)

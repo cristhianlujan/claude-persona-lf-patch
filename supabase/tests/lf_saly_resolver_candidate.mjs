@@ -14,7 +14,7 @@ const paths={
  seed:['sandbox/creative_factory/f1_pg17/fixtures/saly_real_tokens_55_v1.sql','97bfb8823b7b4503aea9c254707940445c116d12'],
  snapshot:['sandbox_runs/saly_v04_final/saly_p5_official_sources_v1.json','58e5da95691833edd6764c89c9b9474cc6811171'],
  home:['skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json','8516c2fe5c25f92b18eab965a67d247d06c093d8'],
- p5:['scripts/saly_p5_official_sources_v1.py','64034ecb4449caed2b75907553e9377b5c54c199'],
+ p5:['scripts/saly_p5_official_sources_v1.py','ea7e0009a45b76a72b7541a2c729f633c1910066'],
  renderer:['scripts/saly_p5_chat_delivery_v1.py','ab8ec9d6fcc99d84cb822cbde27edf696705e856']
 };
 function source(key){
@@ -27,7 +27,7 @@ function definition(s,signature,ending){
  return s.slice(start,end+ending.length);
 }
 const current='2026-12-27T12:00:00Z',future='2026-12-29T12:00:00Z';
-const p5Req={project:'SALY-001',channel:'SOCIAL',audience:'B2C',as_of:current,medium:'REDES_SOCIALES'};
+const p5Req={project:'SALY-001',channel:'SOCIAL',audience:'B2C',as_of:current,medium:'REDES_SOCIALES',purpose:'PUBLICIDAD_CTA',target:'SALY_P5',operation_code:'EJECUCION_P5_SALY'};
 const homeReq={project:'SALY-001',channel:'WEB',audience:'B2B',as_of:current,medium:'WEB'};
 const rowsSql="SELECT coalesce(jsonb_agg(to_jsonb(r)||jsonb_build_object('version_number',iv.version_number,'metadata',jsonb_strip_nulls(jsonb_build_object('applies_to',iv.metadata->'applies_to','applies_to_proposed',iv.metadata->'applies_to_proposed','effective_use_state',iv.metadata->'effective_use_state','retired_from_selection',iv.metadata->'retired_from_selection','replaced_by_code',iv.metadata->'replaced_by_code','usage_rule',iv.metadata->'usage_rule','token_role',iv.metadata->'token_role','kind',iv.metadata->'kind','alias_target_code',iv.metadata->'alias_target_code','duplicate_of_code',iv.metadata->'duplicate_of_code'))) ORDER BY r.element_code),'[]'::jsonb) value FROM saly.resolve_identity($1,$2,$3,$4::timestamptz) r JOIN saly.identity_versions iv ON iv.id=r.version_id";
 export async function testSalyResolver(db,q,v){
@@ -157,7 +157,7 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_saly_resolver_candidate(jsonb) FROM PUB
     assert.equal((await invoke(id,bad)).status,'BLOCKED');negative++;
    }
   }
-  const results=[],matrices=[],policies=[];
+  const results=[],matrices=[],policies=[];let p5Readback;
   for(const [id,req,lane] of [[p5,p5Req,'P5'],[home,homeReq,'HOME']]){
    const done=await invoke(id,req);assert.equal(done.status,'COMPLETED',js(done).slice(0,3000));
    assert.deepEqual(done.output.resolved,baseline);assert.equal(done.output.generation_authorized,false);
@@ -174,6 +174,14 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_saly_resolver_candidate(jsonb) FROM PUB
     assert.equal(scope.omitted.filter(x=>x.reason==='TOKEN_RETIRADO').length,2);
     assert.equal(scope.omitted.filter(x=>x.reason==='SIN_CLASIFICAR').length,2);
     assert.ok(source('p5').includes('def official_identity('));
+    // R09: read the actual persisted invocation, not a constructed receipt.
+    const persisted=await v("SELECT to_jsonb(i) value FROM public.lf_skill_invocation_v1 i WHERE skill_run_id=$1 AND parent_execution_id=$2 AND status='COMPLETED'",[done.skill_run_id,id]);
+    assert.equal(persisted.evidence_ref,done.evidence_ref);assert.deepEqual(persisted.output,done.output);
+    const outputText=await v("SELECT output::text value FROM public.lf_skill_invocation_v1 WHERE skill_run_id=$1",[done.skill_run_id]);
+    const inputText=await v("SELECT $1::jsonb::text value",[js({execution_id:id,request:req})]);
+    assert.equal(hash(inputText),persisted.input_sha256);
+    assert.equal(persisted.evidence_ref,'SKILLRUN:'+done.skill_run_id+':'+hash(outputText));
+    p5Readback={receipt:persisted,output_text:outputText,input_text:inputText,parent_execution_id:id,manifest_sha256:pin};
     results.push({lane,receipt:done.skill_run_id,visible:57,generation:'BLOCKED',medium:scope.output_medium,selected:0,omitted:57,reason_counts:{MEDIO_NO_APLICA:53,TOKEN_RETIRADO:2,SIN_CLASIFICAR:2}});
    }else{
     const record=JSON.parse(source('home'));assert.equal(record.attestation,'NONE');
@@ -182,7 +190,7 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_saly_resolver_candidate(jsonb) FROM PUB
    }
   }
   assert.equal(new Set(results.map(x=>x.receipt)).size,2);
-  await testPolicyRegistry(db,q,v,results,policies,matrices,[p5Req,homeReq]);
+  await testPolicyRegistry(db,q,v,results,policies,matrices,[p5Req,homeReq],p5Readback);
   assert.deepEqual(matrices[0],matrices[1]);
   console.log('SALY_IDENTITY_APPLICABILITY_CANDIDATE_PASS '+js({policies,existing_medium_authority:true,policy_only_fixture:true,production_write:false}));
   const matrix=matrices[0];

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 const js=JSON.stringify;
 // PostgreSQL jsonb normalizes object key order. Compare canonical structure,
 // retaining array order (including alias path) and every pinned field.
@@ -67,7 +69,7 @@ export function scopeProjection(record,ctx,live,expectedPin){
  return {visible:live.length,selected,blocked:live.length-selected.length,reason:'CANDIDATE_NOT_OPERATIONAL',generation_authorized:false};
 }
 
-export async function testPolicyRegistry(db,q,v,results,policies,matrices,requests){
+export async function testPolicyRegistry(db,q,v,results,policies,matrices,requests,p5Readback){
  await q('SAVEPOINT saly_policy_registry_candidate');
  try{
   assert.equal(results.length,2);assert.ok(results.every(x=>x.visible===57&&x.generation==='BLOCKED'));
@@ -126,6 +128,48 @@ CREATE TABLE public.lf_operation_registry(operation_code text CONSTRAINT saly_po
    assert.ok(pairCodes.every(code=>selected.selected.some(x=>x.code===code&&x.use===(lane==='HOME'?'WEB_FUNCTIONAL_UI_CANDIDATE':'P5_VISUAL_CTA_CANDIDATE'))));
    assert.ok(!selected.selected.some(x=>live.find(z=>z.code===x.code).decision==='PRESERVE_RESTRICTION'));
    if(lane==='P5')assert.ok(selected.selected.filter(x=>x.use==='P5_VISUAL_CTA_CANDIDATE').length===2);
+   if(lane==='P5'){
+    // Consume from the actual existing P5 chain entry using the exact R09 row.
+    // The policy selector stays here (one implementation); Python only consumes
+    // the selected contextual values. Actual generation remains prohibited.
+    const policyText=await v("SELECT policy_payload::text value FROM public.lf_policy_versions WHERE policy_code=$1 AND policy_sha=$2",[code,sha]);
+    const readback={...p5Readback,projection:selected,policy_text:policyText,policy_sha256:sha};
+    const script=`
+import copy,json,sys
+sys.path.insert(0,sys.argv[1])
+from saly_p5_chain_v1 import start,replay,chain_packet
+r=json.load(sys.stdin)
+request="Presenta el adelanto de sueldo"
+legacy=start(request,official=True,prior_families=[])
+legacy_before=chain_packet(legacy)
+state=start(request,official=True,prior_families=[],contextual_readback=r)
+result=replay(state,contextual_readback=r)
+e=result["result"]["payload"]["evidence"]
+assert result["stage"]=="BLOCKED" and result["result"]["payload"]["reason"]=="P5_CONTEXTUAL_GENERATION_NOT_AUTHORIZED"
+assert len(e["visible_codes"])==57 and len(e["selected_codes"])==11
+assert set(e["colors"])=={"brand","cta","on_cta","ink","secondary","white"}
+assert len(e["omitted_roles"])==14 and e["font_family"] and not e["resources_verified"]
+assert not e["generation_authorized"] and not e["effect_authority"]
+assert e["receipt_ref"]==r["receipt"]["evidence_ref"]
+assert replay(state,contextual_readback=r)==result
+def rejected(fn):
+    try: fn()
+    except (ValueError,KeyError,TypeError): return
+    raise AssertionError("invalid context accepted")
+rejected(lambda: replay(state))
+for key in ("parent_execution_id","manifest_sha256","policy_sha256","output_text","input_text"):
+    bad=copy.deepcopy(r);bad[key]="0"*64
+    rejected(lambda: replay(state,contextual_readback=bad))
+bad=copy.deepcopy(r);bad["projection"]["selected"][0]["version_id"]+=1
+rejected(lambda: replay(state,contextual_readback=bad))
+bad=copy.deepcopy(r);bad["projection"]["selected"]=[x for x in bad["projection"]["selected"] if x["code"]!="color.action.primary.bg"];bad["projection"]["blocked"]+=1
+rejected(lambda: replay(state,contextual_readback=bad))
+assert chain_packet(legacy)==legacy_before
+print(json.dumps({"receipt_ref":e["receipt_ref"],"visible":57,"selected":11,"roles_consumed":6,"roles_omitted":14,"negative_cases":8,"replay_preserved":True,"generation_authorized":False,"effect_authority":False,"consumer":"saly_p5_chain_v1:start/replay/chain_packet -> official_identity","scope":"EXACT_PG17_READBACK_ONLY"}))
+`;
+    const p=spawnSync('python3',['-c',script,fileURLToPath(new URL('../../scripts',import.meta.url))],{input:js(readback),encoding:'utf8',maxBuffer:2*1024*1024});
+    assert.equal(p.status,0,p.stderr);console.log('SALY_P5_CONTEXTUAL_CONSUMER_PASS '+p.stdout.trim());
+   }
    const matrix=matrices.find((_,i)=>policies[i].lane===lane);
    const foreground=matrix.rows.find(x=>x.code===pair.text_code).hex,background=matrix.rows.find(x=>x.code===pair.background_code).hex;
    const contrast=matrix.contrast.find(x=>x.fg===foreground&&x.bg===background);
