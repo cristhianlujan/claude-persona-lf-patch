@@ -9,6 +9,7 @@ import {testPolicyRegistry} from './lf_saly_policy_registry_candidate.mjs';
 const js=JSON.stringify,hash=x=>createHash('sha256').update(x).digest('hex');
 const root=new URL('../../',import.meta.url);
 const paths={
+ birth:['skills/profile_creator/kit/birth/skill.json','90654d83786ed0d9e45810439d3cb5c1c9557638'],
  sourcePolicy:['supabase/migrations/20261003041000_superadmin_source_resolution_capability_projection_v1.sql','ebcbdbeb51cb9174df2811f5b9776ab2d7995879'],
  resolver:['supabase/migrations/20261119012046_lf_saly_creative_identity_v02.sql','13d39720c8c2ff10d51d761fcf36dd3cdbb34ea5'],
  medium:['supabase/migrations/20261124040215_lf_saly_creative_owner_state_and_medium_v1.sql','df293eaef5d80a6b7cfc2ca4ee40e2b7ca4f5e61'],
@@ -102,13 +103,13 @@ INSERT INTO saly.proyecto VALUES(2,'SALY-001');
   const sourceContract={source_ref:sourceRef,business:'SALY',provider:'saly.resolve_identity',source_policy:sourcePolicy};
   await q('INSERT INTO public.lf_capability_current VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[sourcePolicy.capability_code,sourcePolicy.version,sourcePin]);
   await q('INSERT INTO public.lf_capability_version_registry VALUES($1,$2,$3,$4::jsonb) ON CONFLICT DO NOTHING',[sourcePolicy.capability_code,sourcePolicy.version,sourcePin,js(sourceManifest)]);
-  const manifest={code,source_contract:sourceContract,version:'0.1.0',effect:'READ_ONLY',provider:'saly.resolve_identity',provider_blob:paths.resolver[1],medium_provider:'saly.creative_item_context_medium_v3',medium_blob:paths.medium[1],consumer_operations:[op,profileOp],source:'PINNED_PG17_FIXTURE'};
+  const manifest={code,source_contract:sourceContract,version:'0.2.0',effect:'READ_ONLY',provider:'saly.resolve_identity',provider_blob:paths.resolver[1],medium_provider:'saly.creative_item_context_medium_v3',medium_blob:paths.medium[1],consumer_operations:[op,profileOp],source:'PINNED_PG17_FIXTURE'};
   const pin=hash(js(manifest)),rev='sha256:'+pin;
-  const desc={schema_version:'LF_SKILL_SELECTION_DESCRIPTOR_V1',domain:'CAPABILITY',tags:['UNIVERSAL'],description:'Resolve declared official source at bound context; preserve authority and restrictions',selection_evidence:[{kind:'PURPOSE',value:'Resolve identical source and medium scope before generation',source_section:'contract'}],capability_reference:code+'@0',capability_manifest_sha256:pin,native_spec_preparation:{next_action:'PREPARE_AND_INVOKE_SELECTED_NATIVE_SKILL_SPEC_BEFORE_PROFILE_OUTPUT',request_schema:'LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1',required_input:['execution_id','request'],preparation_owner:'SELECTED_NATIVE_PROFILE',generic_auto_invoke:false}};
-  await q('INSERT INTO public.lf_capability_current VALUES($1,$2,$3)',[code,'0.1.0',pin]);
-  await q('INSERT INTO public.lf_capability_version_registry VALUES($1,$2,$3,$4::jsonb)',[code,'0.1.0',pin,js(manifest)]);
+  const desc={schema_version:'LF_SKILL_SELECTION_DESCRIPTOR_V1',domain:'CAPABILITY',tags:['UNIVERSAL'],description:'Resolve declared official source at bound context; preserve authority and restrictions',selection_evidence:[{kind:'PURPOSE',value:'Resolve the declared official source at bound context before consumption',source_section:'contract'},{kind:'ACTIVATION',value:'Select for admitted read-only source contracts with exact execution, source and context binding',source_section:'contract'},{kind:'BOUNDARY',value:'Reject undeclared sources, foreign business and version drift; no acquisition, approval or generation authority',source_section:'contract'}],capability_reference:code+'@0',capability_manifest_sha256:pin,native_spec_preparation:{next_action:'PREPARE_AND_INVOKE_SELECTED_NATIVE_SKILL_SPEC_BEFORE_PROFILE_OUTPUT',request_schema:'LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1',required_input:['execution_id','request'],preparation_owner:'SELECTED_NATIVE_PROFILE',generic_auto_invoke:false}};
+  await q('INSERT INTO public.lf_capability_current VALUES($1,$2,$3)',[code,manifest.version,pin]);
+  await q('INSERT INTO public.lf_capability_version_registry VALUES($1,$2,$3,$4::jsonb)',[code,manifest.version,pin,js(manifest)]);
   await q('INSERT INTO public.lf_skill_catalog_v1(skill_code,description,required_operation,handler_fn,effect,input_required,status) VALUES($1,$2,$3,$4,$5,$6,$7)',[code,desc.description,profileOp,'lf_skill_h_saly_resolver_candidate','READ_ONLY',['execution_id','request'],'READY']);
-  await q('INSERT INTO public.lf_skill_selection_registry_v1 VALUES($1,$2::jsonb,$3,$4,$5,$6,NULL)',[code,js(desc),'CAPABILITY_REFERENCE','github://public-source/'+paths.resolver[0],rev,'CURRENT']);
+  await q('INSERT INTO public.lf_skill_selection_registry_v1 VALUES($1,$2::jsonb,$3,$4,$5,$6,NULL)',[code,js(desc),'CAPABILITY_REFERENCE','supabase://public.lf_skill_h_saly_resolver_candidate',rev,'CURRENT']);
   await db.exec(`
 CREATE TEMP TABLE saly_identity_scope_binding(parent_id text PRIMARY KEY,request jsonb,item_id bigint,version_ids jsonb);
 CREATE FUNCTION public.lf_skill_h_saly_resolver_candidate(p_input jsonb) RETURNS jsonb
@@ -144,6 +145,16 @@ BEGIN
 END $f$;
 REVOKE ALL ON FUNCTION public.lf_skill_h_saly_resolver_candidate(jsonb) FROM PUBLIC,anon,authenticated,service_role;
 `);
+  // Consume the existing birth recipe, not a new semantic selector or guard.
+  const birthRecipe=JSON.parse(source('birth')),semanticBirth=birthRecipe.items.find(x=>x.id==='BUSQUEDA_SEMANTICA');
+  assert.equal(semanticBirth.source,'BASE');
+  const semanticReady=()=>v('SELECT ('+semanticBirth.sql+') value FROM (SELECT $1::text code) a',[code]);
+  assert.equal(await semanticReady(),true);
+  await q('SAVEPOINT semantic_birth_incomplete');
+  await q("UPDATE public.lf_skill_selection_registry_v1 SET descriptor=jsonb_set(descriptor,'{selection_evidence}', (SELECT jsonb_agg(e) FROM jsonb_array_elements(descriptor->'selection_evidence') e WHERE e->>'kind'<>'BOUNDARY')) WHERE skill_code=$1",[code]);
+  assert.equal(await semanticReady(),false);
+  await q('ROLLBACK TO SAVEPOINT semantic_birth_incomplete');
+  assert.equal(await semanticReady(),true);
   const decision={selected_skill_codes:[code],reason:'Resolve full identity with its governed medium restrictions',evidence_refs:['fixture://identity/resolve'],review_mode:'CURRENT_CONTEXT_REVIEW',descriptor_revisions:{[code]:rev}};
   const policy={effect:'READ_ONLY',business:'SALY',skills:[code]},policyPin=hash(js(policy));
   await q('DELETE FROM c06_operation_policy_snapshot WHERE operation_code=$1',[op]);await q('INSERT INTO c06_operation_policy_snapshot VALUES($1,$2,$3::jsonb)',[op,policyPin,js(policy)]);
@@ -218,8 +229,29 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_saly_resolver_candidate(jsonb) FROM PUB
   const matrix=matrices[0];
   console.log('SALY_IDENTITY_MATRIX_CANDIDATE_PASS '+js({lanes:results.map(x=>x.lane),rows:matrix.rows.length,color_codes:matrix.rows.filter(x=>x.family==='COLOR').length,unique_hex:Object.keys(matrix.palette).length,ordered_pairs:matrix.contrast.length,normal_pass:matrix.contrast.filter(x=>x.aa_normal).length,nontext_or_large_pass:matrix.contrast.filter(x=>x.aa_large_or_nontext).length,retired_dependency:matrix.rows.filter(x=>x.derivation_state==='RETIRADO_DEPENDENCIA').map(x=>x.code),both_generation_blocked:true,fixture_only:true,production_write:false}));
   assert.equal(await v("SELECT count(*)::int value FROM public.lf_skill_invocation_v1 WHERE skill_code=$1 AND status='COMPLETED'",[code]),2);
-  const next={...manifest,version:'0.2.0'},nextPin=hash(js(next));
-  await q('INSERT INTO public.lf_capability_version_registry VALUES($1,$2,$3,$4::jsonb)',[code,'0.2.0',nextPin,js(next)]);await q("UPDATE public.lf_capability_current SET version='0.2.0',manifest_sha256=$2 WHERE capability_code=$1",[code,nextPin]);
+  // New source versions are resolved for NEW parents by the same skill and bindings,
+  // while the exact historical receipts and old consumers remain untouched.
+  await q('SAVEPOINT source_successor_context');
+  const futureP5=p5+'-NEXT',futureHome=home+'-NEXT';
+  await q("INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,target_code,target_type,manifest) VALUES($1,$2,'IN_PROGRESS','SALY_P5','CREATIVE_PIECE',$3::jsonb)",[futureP5,op,js({business:'SALY',channel,operation_policy_snapshots:{capability_policy_sha:policyPin},skill_selection_decision:decision})]);
+  await q("INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,target_code,target_type,manifest) VALUES($1,$2,'IN_PROGRESS',$3,'PERFIL',$4::jsonb)",[futureHome,profileOp,profile,js({router_profile_handoff:{literal_request:'Resolve successor Home identity and medium restrictions',business:'SALY',channel}})]);
+  const futurePlan=await v('SELECT public.lf_profile_execution_plan_for_run_v1($1,$2::jsonb) value',[futureHome,js(decision)]);
+  assert.equal(futurePlan.status,'READY');assert.equal((await v('SELECT public.lf_profile_skill_selection_run_bind_v1($1,$2::jsonb,$1) value',[futureHome,js(decision)])).status,'BOUND');
+  const successors=[];
+  for(const [id,req,item,oldLane] of [[futureP5,{...p5Req,as_of:future},61,'P5'],[futureHome,{...homeReq,as_of:future},62,'HOME']]){
+   await bind(id,req,item);
+   const done=await invoke(id,req);assert.equal(done.status,'COMPLETED',js(done).slice(0,2000));
+   assert.equal(done.output.resolved.length,59);assert.equal(done.output.resolved.find(x=>x.element_code==='fixture.identity.successor').value_json.value,'v2');
+   assert.deepEqual(done.output.source_contract,sourceContract);assert.equal(done.output.generation_authorized,false);assert.equal(done.output.effect_authority,false);
+   const prior=readbacks[oldLane],stored=await v("SELECT output::text value FROM public.lf_skill_invocation_v1 WHERE skill_run_id=$1",[prior.receipt.skill_run_id]);
+   assert.equal(stored,prior.output_text);assert.notEqual(done.skill_run_id,prior.receipt.skill_run_id);
+   successors.push({lane:oldLane,old_receipt:prior.receipt.skill_run_id,new_receipt:done.skill_run_id,old_rows:57,new_rows:59,generation_authorized:false});
+  }
+  await q('ROLLBACK TO SAVEPOINT source_successor_context');
+  assert.equal(await v("SELECT count(*)::int value FROM public.lf_skill_invocation_v1 WHERE skill_code=$1 AND status='COMPLETED'",[code]),2);
+  console.log('SOURCE_RESOLUTION_REF_HOMOLOGATION_PASS '+js({skill_code:code,version:manifest.version,semantic_birth_recipe:true,missing_boundary_rejected:true,successors,consumer_files_unchanged:true,fixture_only:true,operational_registration:false}));
+  const next={...manifest,version:'0.3.0'},nextPin=hash(js(next));
+  await q('INSERT INTO public.lf_capability_version_registry VALUES($1,$2,$3,$4::jsonb)',[code,next.version,nextPin,js(next)]);await q("UPDATE public.lf_capability_current SET version='0.3.0',manifest_sha256=$2 WHERE capability_code=$1",[code,nextPin]);
   for(const [id,req] of [[p5,p5Req],[home,homeReq]]){const r=await invoke(id,req);assert.equal(r.status,'BLOCKED');assert.notEqual(r.replay,true);negative++;}
   const renderer=source('renderer');assert.ok(renderer.includes('("Inter", 400)')&&renderer.includes('("Inter", 700)')&&!renderer.includes('("Inter", 600)'));
   const logo=snapshot.sources.brand_logo.value;assert.equal(logo.approval_status,'APPROVED');

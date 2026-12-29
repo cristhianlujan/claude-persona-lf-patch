@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-source-resolution-ref-homologation-20261229",
+  "paths": {
+    "supabase/tests/lf_saly_resolver_candidate.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/source_resolution_ref_homologation_20261229.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-source-resolution-ref-homologation-20261229.json": "CHANGESET_MANIFEST"
+  }
+}
