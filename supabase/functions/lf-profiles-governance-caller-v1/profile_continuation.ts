@@ -300,11 +300,17 @@ async function rpc(config: Config, fetchFn: Fetcher, name: string, parameters: P
   } catch { return { error: blocked("PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED", 502) }; }
   const data = await parseResponse(response);
   if (!response.ok) {
-    // PostgreSQL can reject with HTTP 500 too. Only project its SQLSTATE.
-    const code = (data as Payload | null)?.code;
-    if (typeof code === "string" && /^[A-Z0-9]{5}$/.test(code)) {
+    // PostgreSQL can reject with HTTP 500 too. Project its SQLSTATE and, when the
+    // function raised one, the fixed name that opens the message; never its data.
+    const reply = data as Payload | null;
+    const sqlstate = reply?.code;
+    // 40, 08, 53, 57, 58, XX and 55P03: nobody judged the submission (timeout, lock, resources).
+    if (typeof sqlstate === "string" && /^[A-Z0-9]{5}$/.test(sqlstate)
+        && !/^(?:(?:08|40|53|57|58|XX)...|55P03)$/.test(sqlstate)) {
+      const raised = typeof reply?.message === "string"
+        ? /^([A-Z][A-Z0-9]*_[A-Z0-9_]{1,78})(?=$|[:\s])/.exec(reply.message)?.[1] : undefined;
       const phase = name === "lf_profile_native_bridge_record_report_v1" ? "REPORT_RECORD" : undefined;
-      return { error: respond({outcome:"BLOCKED", code, sqlstate:code, phase},409) };
+      return { error: respond({outcome:"BLOCKED", code:raised ?? sqlstate, sqlstate, phase},409) };
     }
     if (response.status < 500) return { error: blocked("PROFILE_CONTINUATION_RPC_REJECTED") };
   }

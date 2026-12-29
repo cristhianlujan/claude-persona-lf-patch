@@ -102,9 +102,11 @@ def private_native_replay_diagnostic(stage, status, reply, *, validator_ref=None
         return "PRIVATE_NATIVE_UNCLASSIFIED_FAILURE"
 
     reason = reply.get("code") if isinstance(reply, dict) else None
-    # Only the already classified RPC rejection may carry a SQLSTATE.
-    if (status == 409 and isinstance(reason, str) and re.fullmatch(r"[A-Z0-9]{5}", reason)
-            and reply.get("outcome") == "BLOCKED" and reply.get("sqlstate") == reason):
+    # Only the already classified RPC rejection may carry a SQLSTATE or the name it raised.
+    sqlstate = reply.get("sqlstate") if isinstance(reply, dict) else None
+    if (status == 409 and isinstance(reason, str) and isinstance(sqlstate, str)
+            and re.fullmatch(r"[A-Z0-9]{5}", sqlstate) and reply.get("outcome") == "BLOCKED"
+            and (reason == sqlstate or re.fullmatch(r"[A-Z][A-Z0-9]*_[A-Z0-9_]{1,78}", reason))):
         diagnostic.update(stage=stage, code=reason)
     else:
         diagnostic.update(stage=stage, code=public_code(reason))

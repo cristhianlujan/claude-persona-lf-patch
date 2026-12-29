@@ -68,7 +68,8 @@ function network(overrides:Record<string,unknown>={},selectStatus="BOUND"){
 Deno.test("CT08: preserve RPC rejection codes without database text or private details",async()=>{
   for (const [http,code,status,expected] of [
     [400,"P0001",409,"P0001"], [403,"42501",409,"42501"], [409,"23505",409,"23505"],
-    [500,"XX000",409,"XX000"], [400,"23505:PRIVATE-MARKER",409,"PROFILE_CONTINUATION_RPC_REJECTED"],
+    [500,"XX000",502,"PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED"], [500,"57014",502,"PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED"],
+    [400,"23505:PRIVATE-MARKER",409,"PROFILE_CONTINUATION_RPC_REJECTED"],
     [503,null,502,"PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED"],
     [0,null,502,"PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED"],
   ] as const) {
@@ -87,6 +88,16 @@ Deno.test("CT08: preserve RPC rejection codes without database text or private d
   }
 });
 
+Deno.test("CT08: name the raised rejection without its data",async()=>{
+  for (const message of ["REPAIR_PROFILE_NOT_CURRENT: PRIVATE-MARKER","REPAIR_PROFILE_NOT_CURRENT","REPAIR_PROFILE_NOT_CURRENT x=PRIVATE-MARKER"]) {
+    const n=network();
+    const out=await handleProfileContinuation(PROFILE_SOURCE_BIND_ACTION,{execution_id:id},config,async(url,init)=>
+      String(url).endsWith("/lf_profile_execution_plan_for_run_v1")
+        ? Response.json({code:"P0001",message},{status:400}) : n.fetchFn(url,init),sha);
+    eq(out.status,409);
+    eq(await out.json(),{outcome:"BLOCKED",code:"REPAIR_PROFILE_NOT_CURRENT",sqlstate:"P0001"});
+  }
+});
 Deno.test("continuation: exact OIDC workflow only",()=>{
   eq(resolveOidcIdentity(oidc,config).scope,"PROFILE_NATIVE_CONTINUATION_ONLY");
   eq(resolveOidcIdentity({...oidc,event_name:"issues"},config).scope,"PROFILE_NATIVE_CONTINUATION_ONLY");
