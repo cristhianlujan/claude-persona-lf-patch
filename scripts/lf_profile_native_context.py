@@ -154,7 +154,7 @@ def current_selection_sql(execution, profile, required_runs):
                    FROM public.lf_router_product_context_v1(
                      e.handoff->>'literal_request', e.handoff->'scope') AS r(resolution)))
            END AS module_resolution,
-           e.admission->'eligible' AS eligible, '{ids}'::jsonb AS required_runs,
+           e.admission->'eligible' AS eligible, e.admission AS source_eligibility, '{ids}'::jsonb AS required_runs,
            coalesce((
              SELECT jsonb_agg(to_jsonb(i) ORDER BY selected.pos)
              FROM jsonb_array_elements_text('{ids}'::jsonb) WITH ORDINALITY selected(id,pos)
@@ -241,22 +241,14 @@ def resolved_evidence(execution, refs, *, read_artifact, read_step, read_blob):
 
 
 
-def declared_profile_source_readback(*, prepared, binding, output_code, source,
-                                     expected_digest, read_blob):
-    """Candidate producer for the declared repository-binding fact.
-
-    All arguments are recovered by the owning carrier from the sealed PREPARED
-    occurrence, verified producer declaration and pinned provider readback.
-    They must never be supplied by the model or its evidence manifest. This
-    returns material for the existing Ledger writer, not a Ledger receipt,
-    permission, activation or proof that a caller is authorized.
-    """
+def _declared_source_context(prepared, binding, output_code, fact, expected_resolver):
+    """Shared G05 envelope controls; payload authority stays with each producer."""
     from sandbox.lf_contract_gate_test.transversal_assets.validation_report.validation_report import ValidationReport
 
     report = ValidationReport(("occurrence", "declaration", "source", "digest"),
                               name="profile-source-producer")
     obj = lambda value: value if isinstance(value, dict) else {}
-    prepared, binding, source = map(obj, (prepared, binding, source))
+    prepared, binding = map(obj, (prepared, binding))
     occurrence = obj(prepared.get("occurrence"))
     is_sha = lambda v, n: isinstance(v, str) and re.fullmatch(
         r"[0-9a-f]{" + str(n) + "}", v) is not None
@@ -283,17 +275,48 @@ def declared_profile_source_readback(*, prepared, binding, output_code, source,
         if isinstance(outputs, list) else []
     declaration = obj(selected[0]) if len(selected) == 1 else {}
     refs = obj(declaration.get("fact_resolver_refs"))
-    fact = "source_repository_binding_valid"
     resolver = declaration.get("resolver_id")
     material = obj(declaration.get("material_source"))
     report.check("declaration", len(selected) == 1 and set(refs) == {fact}
                  and isinstance(refs.get(fact), str) and bool(refs[fact].strip())
-                 and resolver == "LF_GITHUB_SOURCE_READBACK_V1"
+                 and resolver == expected_resolver
                  and material.get("mode") == "VERIFIED_LEDGER_READBACK"
                  and all(isinstance(material.get(k), str) and bool(material[k].strip())
                          for k in ("gate_code", "receipt_kind", "subject_type"))
                  and material.get("receipt_kind") != "NORMATIVE_FACT_MATERIAL",
                  "SOURCE_READBACK_OUTPUT_UNDECLARED", "Use the exact declared source output.")
+    return report, occurrence, binding, refs, resolver, sealed, is_sha
+
+
+def _finish_declared_source(report, occurrence, binding, output_code, resolver, rev, fact, refs):
+    report.write_report()
+    if not report.passed:
+        return {"validation": report.result(), "producer_readback": None}
+    return {"validation": report.result(), "producer_readback": {
+        "schema_version": "LF_DECLARED_PRODUCER_READBACK_V1",
+        "occurrence": occurrence, "output_code": output_code,
+        "producer_revision": binding["operation_revision_sha256"],
+        "producer_digest": binding["producer_definition_sha256"],
+        "resolver_id": resolver, "source_head_sha": rev,
+        "fixture_only": False, "effect_authority": False,
+        "facts": {fact: {"resolver_ref": refs[fact], "value": True}},
+    }}
+
+def declared_profile_source_readback(*, prepared, binding, output_code, source,
+                                     expected_digest, read_blob):
+    """Candidate producer for the declared repository-binding fact.
+
+    All arguments are recovered by the owning carrier from the sealed PREPARED
+    occurrence, verified producer declaration and pinned provider readback.
+    They must never be supplied by the model or its evidence manifest. This
+    returns material for the existing Ledger writer, not a Ledger receipt,
+    permission, activation or proof that a caller is authorized.
+    """
+    fact = "source_repository_binding_valid"
+    report, occurrence, binding, refs, resolver, sealed, is_sha = _declared_source_context(
+        prepared, binding, output_code, fact, "LF_GITHUB_SOURCE_READBACK_V1")
+    source = source if isinstance(source, dict) else {}
+    execution = occurrence.get("execution_id")
     repo, rev, path = (source.get(k) for k in ("target_repo", "source_revision_required", "target_path"))
     source_ok = (source.get("execution_id") == execution and isinstance(execution, str)
                  and isinstance(repo, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo)
@@ -313,18 +336,50 @@ def declared_profile_source_readback(*, prepared, binding, output_code, source,
                  and expected_digest.startswith("sha256:") and is_sha(expected_digest[7:], 64)
                  and item is not None and expected_digest == "sha256:" + item["sha256"],
                  "SOURCE_READBACK_DIGEST_MISMATCH", "Use the independently pinned provider digest.")
-    report.write_report()
-    if not report.passed:
-        return {"validation": report.result(), "producer_readback": None}
-    return {"validation": report.result(), "producer_readback": {
-        "schema_version": "LF_DECLARED_PRODUCER_READBACK_V1",
-        "occurrence": occurrence, "output_code": output_code,
-        "producer_revision": binding["operation_revision_sha256"],
-        "producer_digest": binding["producer_definition_sha256"],
-        "resolver_id": resolver, "source_head_sha": rev,
-        "fixture_only": False, "effect_authority": False,
-        "facts": {fact: {"resolver_ref": refs[fact], "value": True}},
-    }}
+    return _finish_declared_source(report, occurrence, binding, output_code, resolver, rev, fact, refs)
+
+
+def declared_profile_canonical_source_readback(*, prepared, binding, output_code, source,
+                                               expected_digest, read_step):
+    """Project the actual Supabase profile eligibility result for the owning occurrence.
+
+    The carrier supplies the admitted profile and exact source ref/pin, never
+    model output. Eligibility is not effect authority or proof of GitHub bytes.
+    """
+    fact = "source_canonical_resolution_valid"
+    report, occurrence, binding, refs, resolver, sealed, is_sha = _declared_source_context(
+        prepared, binding, output_code, fact, "LF_SUPABASE_READBACK_V1")
+    source = source if isinstance(source, dict) else {}
+    execution = occurrence.get("execution_id")
+    profile, rev, path = (source.get(k) for k in ("profile_code", "source_revision_required", "target_path"))
+    source_ok = (source.get("execution_id") == execution and isinstance(execution, str)
+                 and isinstance(profile, str) and re.fullmatch(r"[A-Za-z0-9_-]+", profile)
+                 and isinstance(path, str) and re.fullmatch(r"profiles/[a-z0-9][a-z0-9_/-]*/SKILL[.]md", path)
+                 and is_sha(rev, 40))
+    report.check("source", source_ok, "CANONICAL_SOURCE_BINDING_MISMATCH",
+                 "Recover the admitted profile, source revision and entrypoint.")
+    ref = f"supabase://public.lf_profile_execution_source_eligibility_v1/{profile}" if source_ok else None
+    item = resolved_evidence(execution, [ref], read_artifact=lambda *_: None,
+                             read_step=read_step, read_blob=lambda *_: None).get(ref) \
+        if source_ok and sealed and callable(read_step) else None
+    try:
+        result = json.loads(item["content"]) if item else {}
+    except (ValueError, TypeError):
+        result = {}
+    result = result if isinstance(result, dict) else {}
+    report.check("source", result.get("eligible") is True
+                 and result.get("reason") == "PROFILE_EXECUTION_SOURCE_READY"
+                 and result.get("profile_code") == profile
+                 and result.get("descriptor_status") == "CURRENT"
+                 and result.get("entrypoint_path") == path,
+                 "CANONICAL_SOURCE_NOT_RESOLVED",
+                 "Use the actual current eligibility result for this profile; do not infer from a path.")
+    report.check("digest", isinstance(expected_digest, str)
+                 and expected_digest.startswith("sha256:") and is_sha(expected_digest[7:], 64)
+                 and item is not None and expected_digest == "sha256:" + item["sha256"],
+                 "SOURCE_READBACK_DIGEST_MISMATCH", "Recover the provider's independently pinned digest.")
+    return _finish_declared_source(report, occurrence, binding, output_code, resolver, rev, fact, refs)
+
 
 def jit_ekb_refs(profile_output):
     """Request exact reference names only; authority/content remain on the server."""
