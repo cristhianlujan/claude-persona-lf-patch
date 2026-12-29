@@ -1,0 +1,165 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_RUN_V1",
+  "profile_slug": "evidence_lineage_reviewer_lf",
+  "case_id": "lineage-replaced-rule-still-blocks",
+  "run_id": "lineage-replaced-rule-still-blocks-01813a7698d2",
+  "attestation": "NONE",
+  "recorded_at": "2026-12-29",
+  "executor": {
+    "mode": "OFFLINE_VALIDATOR",
+    "note": "Validator of the BASE tree over a synthetic output; no model call."
+  },
+  "conditions": {
+    "server_evidence": {
+      "supabase://saly.nucleo_regla_versiones/CASO-INVENTADO-001@2": {
+        "schema": "LF_RULE_SOURCE_V1",
+        "ref": "supabase://saly.nucleo_regla_versiones/CASO-INVENTADO-001@2",
+        "consumer_execution_id": "EXEC",
+        "business": "SALY",
+        "state": "PUBLICADA",
+        "text": "Regla inventada",
+        "sha256": "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
+        "current": false
+      },
+      "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#45": {
+        "schema": "LF_REVIEWED_EXECUTION_STEP_V1",
+        "execution_id": "EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA",
+        "step_order": 45,
+        "operation_code": "EJECUCION_PERFIL_LF",
+        "execution_status": "COMPLETED",
+        "step_status": "STEP_PASS_WITH_EVIDENCE",
+        "candidate_sha256": "4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d"
+      },
+      "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#60": {
+        "schema": "LF_REVIEWED_EXECUTION_STEP_V1",
+        "execution_id": "EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA",
+        "step_order": 60,
+        "operation_code": "EJECUCION_PERFIL_LF",
+        "execution_status": "COMPLETED",
+        "step_status": "STEP_PASS_WITH_EVIDENCE",
+        "candidate_sha256": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c"
+      }
+    }
+  },
+  "validator": {
+    "valid": false,
+    "status": "FAIL",
+    "errors": [
+      "SOURCE_VERIFICATION_FAILED"
+    ]
+  },
+  "output": {
+    "status": "PASS_EVIDENCE_LINEAGE",
+    "claim": "El resultado revisado conserva la regla citada",
+    "authority_reads": [
+      "supabase://saly.nucleo_regla_versiones/CASO-INVENTADO-001@2"
+    ],
+    "source_readbacks": [
+      "supabase://saly.nucleo_regla_versiones/CASO-INVENTADO-001@2",
+      "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#45",
+      "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#60"
+    ],
+    "revision_binding": {
+      "expected": "c2db312799af13adc1fa5de9731361cc3ac42874",
+      "observed": "c2db312799af13adc1fa5de9731361cc3ac42874",
+      "match": true
+    },
+    "structural_identifier_reconciliation": {
+      "required": false,
+      "result": "NOT_APPLICABLE"
+    },
+    "evidence_map": [
+      {
+        "source_ref": "supabase://saly.nucleo_regla_versiones/CASO-INVENTADO-001@2",
+        "sha256": "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a"
+      },
+      {
+        "source_ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#45",
+        "sha256": "4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d"
+      },
+      {
+        "source_ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#60",
+        "sha256": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c"
+      }
+    ],
+    "blocking_codes": [],
+    "next_gate": "QUALITY_PACK",
+    "lineage_case": {
+      "activation_path": "DIRECT",
+      "claim": "El resultado revisado conserva la regla citada",
+      "candidate_sha": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+      "candidate_oracle_id": "producer",
+      "artifact_verified": true,
+      "artifact_ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#60",
+      "artifact_sha256": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+      "sources": [
+        {
+          "ref": "supabase://saly.nucleo_regla_versiones/CASO-INVENTADO-001@2",
+          "required": true,
+          "read": true,
+          "declared_sha": "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
+          "observed_sha": "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
+          "current": true,
+          "authority": true,
+          "derived_from_candidate": false,
+          "relevance": "MATERIAL",
+          "role": "authority"
+        },
+        {
+          "ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#45",
+          "required": true,
+          "read": true,
+          "declared_sha": "4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d",
+          "observed_sha": "4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d",
+          "current": true,
+          "authority": false,
+          "derived_from_candidate": false,
+          "relevance": "MATERIAL",
+          "role": "context"
+        },
+        {
+          "ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#60",
+          "required": true,
+          "read": true,
+          "declared_sha": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+          "observed_sha": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+          "current": true,
+          "authority": false,
+          "derived_from_candidate": false,
+          "relevance": "MATERIAL",
+          "role": "upstream",
+          "validator_status": "PASS",
+          "validator_current": true,
+          "receipt_id": "EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA",
+          "receipt_ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#60",
+          "receipt_subject_sha": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+          "receipt_replayed": false
+        }
+      ],
+      "structural_identifiers": [
+        {
+          "canonical": "A",
+          "observed": "A",
+          "reconciled": true
+        }
+      ],
+      "conflicts": [],
+      "semantic_assertions": [
+        {
+          "authority_ref": "supabase://saly.nucleo_regla_versiones/CASO-INVENTADO-001@2",
+          "oracle_id": "source-reader",
+          "derived_from_candidate": false,
+          "match": true
+        }
+      ]
+    },
+    "routing": {
+      "activation_path": "DIRECT",
+      "via": "ORCHESTRATOR",
+      "pipeline_action": "CONTINUE",
+      "resolution_target": "QUALITY_PACK"
+    }
+  },
+  "output_sha256": "4ab939bcaf68e221c09fee8a636a91114cb37c656ed6805fd4035dc5d88d7163",
+  "profile_tree_sha256": "01813a7698d28b0bb6ee0a00fc72d8cf2f7d4c38bdab31f0986c9e9868bb0f81"
+}

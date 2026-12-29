@@ -1,0 +1,15 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_CASE_V1",
+  "profile_slug": "evidence_lineage_reviewer_lf",
+  "case_id": "lineage-server-rule-is-accepted",
+  "checks": [
+    {
+      "id": "expected_verdict",
+      "op": "eq",
+      "pointer": "/validator/valid",
+      "value": true
+    }
+  ],
+  "source": "profiles/evidence_lineage_reviewer_lf/evals/test_runtime_output_lineage_v1.py favorable()",
+  "purpose": "Offline synthetic regression of validator only; not a model run. A lineage backed by a rule and execution steps that the server read for this run is accepted."
+}
