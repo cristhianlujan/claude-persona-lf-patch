@@ -23,3 +23,14 @@ Pruebas existentes ampliadas en test_native_receipt_reader.py: ambos resolvedore
 - P1 en plan; regresión sintética, sin Router, publicación, perfiles ni intervención #8308.
 
 Los criterios se limitan a 100 caracteres según prepare_steps del portador actual. El juicio califica estos límites, no habilita el consumo ni sustituye la prueba autenticada del productor.
+
+
+## Continuidad P1 — productor UI, candidato aislado
+
+La salida V6 de UI Architect es una especificación, no una captura acreditada. El sobre existente NON_RENDER admite procedencia, pero no declara la obligación de producir evidencia exacta al afirmar una revisión visual externa. El dictamen histórico vincula un resultado UX anterior; no se reetiqueta como salida UI. Se añade un candidato diffs contra cuatro fuentes reales del pack, exclusivamente aplicado en copia temporal por la regresión existente `test_native_receipt_reader.py`. No se escribe `profiles/**` en esta etapa: la ruta ACTUALIZACION_PERFIL_LF exige binding previo del Reparador, y no se interviene #8308. Reusar `dimension_answers.VISUAL`, el sobre existente, los campos de POL-LF-SOURCE-RESOLUTION, los lectores existentes y el portador privado. El validador existente rechaza ubicaciones Figma/privadas como pruebas de VISUAL DEFINIDA y el filtro Composer impide la fuga de esas ubicaciones; una FALTA honesta no certifica una captura. Prueba de especificación anterior, rechazos de fuente directa aun con hash declarado, FALTA y no fuga. Sin cambio de esquema, permisos ni transporte. Esta calificación es de preparación del origen; un caso positivo visual real sigue pendiente de exportación autenticada, binding del productor, lectura efectiva y transición gobernada.
+
+### Criterios de evaluación del candidato
+- El contrato UI distingue especificación y prueba visual; reutiliza campos de la política vigente.
+- Validador UI rechaza URI Figma/privada como evidencia; FALTA no acredita una imagen.
+- V6 anterior pasa y Composer excluye origen privado; no se modifica el perfil operativo.
+- El lector común mantiene GOV-037; no hay prueba autenticada, permiso nuevo ni publicación.

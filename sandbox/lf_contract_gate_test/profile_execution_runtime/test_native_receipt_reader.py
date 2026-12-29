@@ -232,5 +232,54 @@ class ReceiptReader(unittest.TestCase):
             expand(damaged)
 
 
+    def test_ui_origin_candidate_uses_existing_contract_and_boundary(self):
+        """Non-effect candidate only: apply patch to an isolated copy of the real pack."""
+        patch = ROOT / "sandbox/lf_contract_gate_test/adaptive_harness/ui_architect_origin_evidence_candidate.patch"
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            pack = work / "profiles/ui_architect"
+            shutil.copytree(ROOT / "profiles/ui_architect", pack, ignore=shutil.ignore_patterns("__pycache__"))
+            subprocess.run(["git", "apply", "--no-index", "--check", str(patch)], cwd=work, check=True)
+            subprocess.run(["git", "apply", "--no-index", str(patch)], cwd=work, check=True)
+            import runpy
+            validator = runpy.run_path(str(pack / "validators/runtime_validate.py"))["validate"]
+            boundary = runpy.run_path(str(pack / "validators/validate_composer_payload_boundary.py"))
+            fixture = json.loads((pack / "examples/runtime_valid_v6.json").read_text(encoding="utf-8"))
+            self.assertEqual(validator(fixture)["status"], "PASS")
+            current = copy.deepcopy(fixture)
+            current["dimension_answers"] = [{"dimension": "VISUAL", "answer": "DEFINIDA",
+                "detail": "Especificación visual sustentada por el contexto admitido.", "source_refs": [
+                    "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-" + "B" * 24 + "#50"],
+                "defined_by": [], "blocks": []}]
+            # No change to legacy/specification-only behavior. This does not certify the image.
+            self.assertEqual(validator(current)["status"], "PASS")
+            self.assertEqual(current["composer_payload"], fixture["composer_payload"])
+            for direct in ("figma://synthetic/version-2/node-1",
+                           "https://www.figma.com/design/synthetic?version-id=2",
+                           "https://FIGMA.COM/proto/synthetic",
+                           "github-private://owner/private@revision/source"):
+                with self.subTest(direct=direct):
+                    invalid = copy.deepcopy(current)
+                    invalid["dimension_answers"][0]["source_refs"].append(direct)
+                    invalid["governance_envelope"]["context"]["source_image_sha256"] = "a" * 64
+                    errors = validator(invalid)["errors"]
+                    self.assertIn("UNSUPPORTED_REF_SCHEME", {e["code"] for e in errors})
+                    self.assertFalse(any(direct in str(e) for e in errors))
+                    # Provenance may stay in the non-render envelope, not in public/render payload.
+                    pending = copy.deepcopy(fixture)
+                    pending["governance_envelope"]["context"]["source_refs"] = [direct]
+                    pending["dimension_answers"] = [{"dimension": "VISUAL", "answer": "FALTA",
+                        "detail": "Falta recibo verificable de la revisión visual.", "source_refs": [],
+                        "defined_by": ["UI"], "blocks": ["Acreditación de la revisión visual"]}]
+                    self.assertEqual(validator(pending)["status"], "PASS")
+                    self.assertEqual(boundary["build_composer_payload"](pending["deliverable_created"]),
+                                     fixture["composer_payload"])
+                    leak = copy.deepcopy(pending)
+                    leak["deliverable_created"]["risk_controls"].append(direct)
+                    leak["composer_payload"] = boundary["build_composer_payload"](leak["deliverable_created"])
+                    codes = {e["code"] for e in validator(leak)["errors"]}
+                    self.assertIn("COMPOSER_INTERNAL_VALUE_LEAK", codes)
+
+
 if __name__ == "__main__":
     unittest.main()
