@@ -4243,6 +4243,7 @@ def main(request=None, parent_handoff=None):
                     execution_id, source.get("profile_code"), phase, "skill_selection",
                     "SKILL_NATIVE_SPEC_REQUIRED", parent_handoff=parent_handoff, required_skills=pending,
                 )
+        if profile_output is None:
             return record_incomplete_continuation(
                 execution_id, source.get("profile_code"), phase,
                 "execute_profile", "NATIVE_PROFILE_RAW_OUTPUT", parent_handoff=parent_handoff,
