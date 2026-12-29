@@ -3968,6 +3968,12 @@ def main(request=None, parent_handoff=None):
         requested_ekb = jit_ekb_refs(profile_output)
         if requested_ekb:
             payload["jit_ekb_refs"] = requested_ekb
+    # Both lanes and every profile: rule names only, never the RAW nor its text.
+    if isinstance(profile_output, dict):
+        from scripts.lf_profile_native_context import rule_refs
+        requested_rules = rule_refs(profile_output)
+        if requested_rules:
+            payload["rule_refs"] = requested_rules
     if isinstance(request, dict) and request.get("kind") == "BASELINE_CONTINUATION":
         payload["baseline_envelope"] = request["baseline_envelope"]
     if raw_draft:
