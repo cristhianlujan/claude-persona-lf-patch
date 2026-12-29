@@ -1469,7 +1469,7 @@ def record_skill_creation_checkpoint(request, reply, http_status, success, *, tr
     return True
 
 
-def record_incomplete_continuation(execution_id, profile_code, phase, next_step, required_input, parent_handoff=None, owner_wait=None):
+def record_incomplete_continuation(execution_id, profile_code, phase, next_step, required_input, parent_handoff=None, owner_wait=None, required_skills=()):
     """Persist a bounded cursor, never report an incomplete governed execution as success.
 
     This does not run a semantic model or open a new route. The LF agent that
@@ -1497,6 +1497,14 @@ def record_incomplete_continuation(execution_id, profile_code, phase, next_step,
         "next_action": "PRODUCE_REAL_REQUIRED_INPUT_AND_RESUME_GOVERNED",
         "owner_reauthorization_required": False,
     }
+    if required_skills:
+        checkpoint.update(
+            required_skill_codes=required_skills,
+            request_schema_version="LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1",
+            next_action="PREPARE_AND_INVOKE_SELECTED_NATIVE_SKILL_SPEC_BEFORE_PROFILE_OUTPUT",
+            remediation="En la misma ejecución, envía una solicitud por skill con execution_id, "
+                        "skill_code e input según su contrato. Confirma el recibo COMPLETED antes del entregable.",
+        )
     if owner_wait is not None:
         checkpoint.update({key: owner_wait[key] for key in (
             "step_id", "skill_code", "owner_question", "decision", "until", "next_action")})
@@ -4347,6 +4355,16 @@ def main(request=None, parent_handoff=None):
         }, ensure_ascii=False))
         return 0 if closed.get("phase") == "PROFILE_EXECUTION_COMPLETED" else 1
     if phase == "NATIVE_MODEL_INPUT_READY":
+        if profile_output is None:
+            # Project only the pending codes from the bridge, never the native contracts.
+            pending = [row["skill_code"] for row in ((result.get("result") or {}).get("late_skill_findings") or [])
+                       if row.get("finding_code") == "SKILL_NATIVE_SPEC_REQUIRED"
+                       and re.fullmatch(r"[A-Z][A-Z0-9_]{2,63}", row.get("skill_code") or "")]
+            if pending:
+                return record_incomplete_continuation(
+                    execution_id, source.get("profile_code"), phase, "skill_selection",
+                    "SKILL_NATIVE_SPEC_REQUIRED", parent_handoff=parent_handoff, required_skills=pending,
+                )
         if profile_output is None:
             return record_incomplete_continuation(
                 execution_id, source.get("profile_code"), phase,
