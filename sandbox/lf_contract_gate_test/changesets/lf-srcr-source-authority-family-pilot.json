@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-srcr-source-authority-family-pilot",
+  "paths": {
+    "scripts/lf_profile_native_context.py": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_d03_generic_materializer_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_declared_profile_authority_source.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-srcr-source-authority-family-pilot.json": "CHANGESET_MANIFEST"
+  }
+}
