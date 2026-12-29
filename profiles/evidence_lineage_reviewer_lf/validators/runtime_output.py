@@ -1,4 +1,5 @@
 """Validate the native verdict separately from the operational claim."""
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -10,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from evaluate_lineage import evaluate as check_sources
 from validate_routing import validate_routing
-from trusted_ref_resolver import TrustedRefResolver
+from trusted_ref_resolver import ServerEvidenceResolver
 
 SCHEMA = json.loads((HERE.parent / "schemas/output.schema.json").read_text(encoding="utf-8"))
 SHAPE = Draft202012Validator(SCHEMA)
@@ -38,12 +39,12 @@ def result(errors):
             "errors": sorted(set(errors))}
 
 
-def positive_errors(payload):
+def positive_errors(payload, resolved_source_refs=None):
     # Neither an Issue nor a model chooses the resolver or relaxes receipt requirements.
     case = payload.get("lineage_case")
     if not isinstance(case, dict) or case.get("claim") != payload["claim"]:
         return ["BOUND_LINEAGE_CASE_REQUIRED"]
-    resolver = TrustedRefResolver()
+    resolver = ServerEvidenceResolver(resolved_source_refs)
     sources = case.get("sources")
     if not isinstance(sources, list) or not sources or not all(
         isinstance(s, dict) and s.get("required") is True for s in sources
@@ -77,8 +78,11 @@ def positive_errors(payload):
     return errors
 
 
-def validate(payload):
+def validate(payload, resolved_source_refs=None, raw_output_sha256=None):
     errors = list(text_errors(payload))
+    if raw_output_sha256 is not None and raw_output_sha256 != hashlib.sha256(json.dumps(
+            payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest():
+        errors.append("SOURCE_SHA_MISMATCH:raw_output")
     errors.extend("SCHEMA:" + e.json_path for e in SHAPE.iter_errors(payload))
     if not isinstance(payload, dict):
         return result(errors)
@@ -103,7 +107,7 @@ def validate(payload):
             errors.append("RECOVERY_ROUTE_MISMATCH")
     elif not errors:
         try:
-            errors.extend(positive_errors(payload))
+            errors.extend(positive_errors(payload, resolved_source_refs))
         except (ValueError, TypeError, KeyError, RuntimeError, AttributeError, OSError, RecursionError):
             errors.append("SOURCE_VERIFICATION_FAILED")
     return result(errors)
@@ -121,11 +125,14 @@ def evaluate(payload, gate):
 
 if __name__ == "__main__":
     try:
-        obj = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-        outcome = validate(obj)
+        obj = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")) if len(sys.argv) > 1 else json.load(sys.stdin)
+        manifest = {}
+        if isinstance(obj, dict) and set(obj) == {"candidate", "evidence_manifest"}:  # sobre del ejecutor común
+            obj, manifest = obj["candidate"], obj["evidence_manifest"] or {}
+        outcome = validate(obj, **{k: manifest[k] for k in ("resolved_source_refs", "raw_output_sha256") if k in manifest})
         if outcome["valid"]:
             outcome = evaluate(obj, outcome)
-    except (OSError, ValueError, IndexError, RecursionError):
+    except (OSError, ValueError, TypeError, IndexError, RecursionError):
         outcome = result(["INVALID_INPUT"])
     print(json.dumps(outcome))
     sys.exit(0 if outcome["valid"] else 1)

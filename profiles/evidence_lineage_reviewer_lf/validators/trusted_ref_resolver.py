@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import hashlib
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -8,6 +9,17 @@ from urllib.parse import urlparse
 GITHUB_REF = re.compile(
     r"^github://(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@(?P<revision>[0-9a-f]{40})/(?P<path>.+)$"
 )
+PROFILE_EXECUTION_OPERATION = "EJECUCION_PERFIL_LF"
+# Fuentes que el servidor leyó para esta misma ejecución (docs/harness/consumo/correr_un_perfil.md).
+SERVER_STEP_SCHEMA = "LF_REVIEWED_EXECUTION_STEP_V1"
+SERVER_STEP_REF = re.compile(
+    r"^supabase://public\.lf_operation_execution_steps/(EXEC-PROFILE-GATE2-[0-9A-F]{24})#(45|50|60|70)$"
+)
+SERVER_RULE_SCHEMA = "LF_RULE_SOURCE_V1"
+SERVER_RULE_REF = re.compile(
+    r"^supabase://(?:lf_ops|saly)\.nucleo_regla_versiones/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}@[0-9]{1,6}$"
+)
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 class ResolutionError(RuntimeError):
@@ -62,7 +74,7 @@ def _origin_slug(root):
 class TrustedRefResolver:
     """Resolve immutable same-repository GitHub refs from Git bytes.
 
-    Candidate flags such as read/current/observed_sha never create evidence. This
+    Candidate flags such as observed/read/current never create evidence. This
     resolver derives bytes, SHA-256 and currentness from the checked-out repo.
     Other providers require a separately authorized resolver and fail closed here.
     """
@@ -100,3 +112,60 @@ class TrustedRefResolver:
             "current": revision == self.head,
             "raw": raw,
         }
+
+
+class ServerEvidenceResolver:
+    """Resuelve lo que leyó el servidor: pasos de ejecuciones y reglas publicadas. Lo demás sigue en Git.
+
+    `sources` viene del manifiesto del ejecutor, nunca del resultado que se valida. La huella es la que
+    guardó el servidor: `candidate_sha256` del paso o `sha256` de la versión de la regla. Este archivo es
+    el mismo en Quality Pack y en Linaje de evidencia.
+    """
+
+    def __init__(self, sources, fallback=None):
+        self.sources = sources if isinstance(sources, dict) else {}
+        self.fallback = fallback
+
+    def _git(self):
+        if self.fallback is None:
+            self.fallback = TrustedRefResolver()
+        return self.fallback
+
+    @property
+    def head(self):
+        return self._git().head
+
+    def resolve(self, ref):
+        key = ref.strip() if isinstance(ref, str) else ""
+        step, rule = SERVER_STEP_REF.fullmatch(key), SERVER_RULE_REF.fullmatch(key)
+        if not step and not rule:
+            return self._git().resolve(ref)
+        row = self.sources.get(key)
+        if not isinstance(row, dict) or not isinstance(row.get("content"), str):
+            raise ResolutionError("SERVER_EVIDENCE_NOT_SUPPLIED", key[:160])
+        raw = row["content"].encode("utf-8")
+        if hashlib.sha256(raw).hexdigest() != row.get("sha256"):
+            raise ResolutionError("SERVER_EVIDENCE_DIGEST_MISMATCH", key[:160])
+        try:
+            record = json.loads(raw)
+        except ValueError:
+            raise ResolutionError("SERVER_EVIDENCE_INVALID", key[:160])
+        if not isinstance(record, dict):
+            raise ResolutionError("SERVER_EVIDENCE_INVALID", key[:160])
+        if rule:
+            digest = record.get("sha256")
+            if (record.get("schema") != SERVER_RULE_SCHEMA or record.get("ref") != key
+                    or not isinstance(digest, str) or not SHA256_RE.fullmatch(digest)):
+                raise ResolutionError("SERVER_EVIDENCE_INVALID", key[:160])
+            # Una versión reemplazada conserva el estado PUBLICADA: solo `current` dice si rige.
+            return {"ref": key, "sha256": digest, "current": record.get("current") is True, "raw": raw}
+        digest = record.get("candidate_sha256")
+        if (record.get("schema") != SERVER_STEP_SCHEMA
+                or record.get("execution_id") != step.group(1)
+                or str(record.get("step_order")) != step.group(2)
+                or record.get("operation_code") != PROFILE_EXECUTION_OPERATION
+                or record.get("execution_status") != "COMPLETED"
+                or record.get("step_status") != "STEP_PASS_WITH_EVIDENCE"
+                or not isinstance(digest, str) or not SHA256_RE.fullmatch(digest.lower())):
+            raise ResolutionError("SERVER_EVIDENCE_NOT_CLOSED", key[:160])
+        return {"ref": key, "sha256": digest.lower(), "current": True, "raw": raw, "record": record}
