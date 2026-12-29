@@ -6,7 +6,9 @@ import re
 import sys
 from pathlib import Path
 
-from trusted_ref_resolver import ResolutionError, TrustedRefResolver
+from trusted_ref_resolver import (
+    PROFILE_EXECUTION_OPERATION, ResolutionError, ServerEvidenceResolver, TrustedRefResolver,
+)
 
 GATES = ("structural", "provenance", "semantic", "artifact", "upstream")
 GATE_STATUSES = {"PASS", "FAIL", "UNCERTAIN", "NOT_APPLICABLE"}
@@ -20,52 +22,11 @@ FINAL_VERDICTS = {
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 NOMINAL = {"pass", "ok", "green", "valid", "done", "success", "true"}
 PROFILE_EXECUTION_RECEIPT_TYPE = "PROFILE_EXECUTION_RECEIPT_V1"
-PROFILE_EXECUTION_OPERATION = "EJECUCION_PERFIL_LF"
 # Ejecución gobernada leída por el servidor (lf_profile_native_bridge_prepare_v1).
-SERVER_STEP_SCHEMA = "LF_REVIEWED_EXECUTION_STEP_V1"
-SERVER_STEP_REF = re.compile(
+GOVERNED_STEP_REF = re.compile(
     r"^supabase://public\.lf_operation_execution_steps/(EXEC-PROFILE-GATE2-[0-9A-F]{24})#(50|60|70)$"
 )
 CURRENT_CONTEXT = "CURRENT_CONTEXT_REVIEW"
-
-
-class ServerEvidenceResolver:
-    """Resuelve pasos de ejecuciones con lo que leyó el servidor; lo demás sigue en Git.
-
-    `sources` viene del manifiesto del ejecutor, nunca del resultado que se valida. La huella es
-    `candidate_sha256`, la que el servidor guardó para ese resultado.
-    """
-
-    def __init__(self, sources, fallback=None):
-        self.sources = sources if isinstance(sources, dict) else {}
-        self.fallback = fallback
-
-    def resolve(self, ref):
-        match = SERVER_STEP_REF.fullmatch(ref.strip()) if isinstance(ref, str) else None
-        if not match:
-            if self.fallback is None:
-                self.fallback = TrustedRefResolver()
-            return self.fallback.resolve(ref)
-        row = self.sources.get(ref.strip())
-        if not isinstance(row, dict) or not isinstance(row.get("content"), str):
-            raise ResolutionError("SERVER_EVIDENCE_NOT_SUPPLIED", ref[:160])
-        raw = row["content"].encode("utf-8")
-        if hashlib.sha256(raw).hexdigest() != row.get("sha256"):
-            raise ResolutionError("SERVER_EVIDENCE_DIGEST_MISMATCH", ref[:160])
-        try:
-            record = json.loads(raw)
-        except ValueError:
-            raise ResolutionError("SERVER_EVIDENCE_INVALID", ref[:160])
-        if (not isinstance(record, dict) or record.get("schema") != SERVER_STEP_SCHEMA
-                or record.get("execution_id") != match.group(1)
-                or str(record.get("step_order")) != match.group(2)
-                or record.get("operation_code") != PROFILE_EXECUTION_OPERATION
-                or record.get("execution_status") != "COMPLETED"
-                or record.get("step_status") != "STEP_PASS_WITH_EVIDENCE"
-                or not _valid_sha(record.get("candidate_sha256"))):
-            raise ResolutionError("SERVER_EVIDENCE_NOT_CLOSED", ref[:160])
-        return {"ref": ref, "sha256": record["candidate_sha256"].lower(), "current": True,
-                "raw": raw, "record": record}
 
 
 def _nonempty(value):
@@ -244,7 +205,7 @@ def validate_bundle(data, resolver=None):
     if provenance.get("applicable") is True and provenance.get("status") == "PASS":
         if provenance.get("receipt_valid") is not True:
             errors.append("gates.provenance.receipt_valid: PASS requires validated receipt")
-        governed = bool(SERVER_STEP_REF.fullmatch(str(provenance.get("receipt_ref", "")).strip()))
+        governed = bool(GOVERNED_STEP_REF.fullmatch(str(provenance.get("receipt_ref", "")).strip()))
         origin = "GOVERNED_NATIVE_EXECUTION" if governed else "MODEL_RUNTIME"
         if provenance.get("execution_origin") != origin:
             errors.append(f"gates.provenance.execution_origin: PASS requires {origin}")
