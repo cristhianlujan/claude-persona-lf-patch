@@ -3,7 +3,7 @@
 Propuesta candidata, 29/12/2026. Once pantallas de 1440 px dibujadas en Figma. Los datos son de ejemplo.
 Las medidas, textos, colores y pendientes están en [inventario.json](inventario.json).
 
-Capturas tomadas de Figma. Tras corregir los enlaces de 42 a 44 px solo se volvieron a capturar las pantallas 1, 9 y 11; en las demás la diferencia es de 2 px.
+Capturas tomadas de Figma después de aplicar las correcciones que pidieron UI, UX y Procesos (ver `corrected_after_profile_review` en el inventario). El dictamen de esos perfiles se hizo sobre la versión anterior, commit eb4cb451.
 
 | Pantalla | Situación | Acción principal |
 |---|---|---|

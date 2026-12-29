@@ -137,7 +137,7 @@
     "SALY-CMO-021@2"
    ],
    "image": "pantallas/01-solicitudes-pendientes.jpg",
-   "image_sha256": "cfd0114b3c41919c5180594afd0e4e50c89c75dcabd48ea7d56992b330259d5f"
+   "image_sha256": "fd5b055586e308f625697fba3a399c4995f53f8a1a1b0227aacb97c2beceeea9"
   },
   {
    "id": "esperando-autorizacion",
@@ -154,7 +154,7 @@
     "SALY-CMO-023@2"
    ],
    "image": "pantallas/02-esperando-autorizacion.jpg",
-   "image_sha256": "64ddd0b5e0bf40fb5d4d06a93085d87f81e7c6b09e621ee9f54fa43eb3cdbf77"
+   "image_sha256": "b96742d3e279c0b1d452ca538e1c6a7c7113b319b6f9f01d8d1426efb6c696b5"
   },
   {
    "id": "al-dia",
@@ -170,7 +170,7 @@
     "SALY-CMO-033@1"
    ],
    "image": "pantallas/03-al-dia.jpg",
-   "image_sha256": "f0ec7b8fe5694773d9bbebab0eca568bbbe35d808c6c054a62ed26cb451431d5"
+   "image_sha256": "bffbf1f3efdb210b5bd53bde05ab90ebc8662483f9f3193102911c9b79fd4260"
   },
   {
    "id": "empresa-sin-autorizador",
@@ -180,14 +180,14 @@
     862
    ],
    "situation": "Solicitud pendiente en una empresa sin autorizador",
-   "message": "Tu empresa no tiene un autorizador. Tu solicitud queda pendiente. Contacta a Saly para asignar uno.",
+   "message": "Tu empresa no tiene un autorizador. Tu solicitud vence en 41 h. Contacta a Saly para asignar un autorizador.",
    "main_action": "Contactar a Saly",
    "rules": [
     "SALY-CMO-020@2",
     "SALY-CMO-022@2"
    ],
    "image": "pantallas/04-empresa-sin-autorizador.jpg",
-   "image_sha256": "71f34e262722327a81c82028e252b66ee9c18371bfefb4c26da704800c6faf68"
+   "image_sha256": "cfe1ac5800ac4c058b3187e0acac24c2abde05fb42952c551fa64b4e1c84b732"
   },
   {
    "id": "sin-operaciones",
@@ -201,7 +201,7 @@
    "main_action": "Iniciar carga masiva",
    "rules": [],
    "image": "pantallas/05-sin-operaciones.jpg",
-   "image_sha256": "2beab8141d6ab3541c7b8af75c213983b32cf7ff42294fc27affdd4ecc957dcc"
+   "image_sha256": "6548cfe026ba0943744779a2f59cce335adaa4e0762d21b1854d19715eda6b13"
   },
   {
    "id": "error",
@@ -211,11 +211,11 @@
     790
    ],
    "situation": "La consulta falló",
-   "message": "No pudimos cargar tus solicitudes. Revisa tu conexión e inténtalo otra vez.",
+   "message": "No pudimos cargar tus solicitudes. Inténtalo otra vez. Si continúa, contacta a Saly.",
    "main_action": "Reintentar",
    "rules": [],
    "image": "pantallas/06-error.jpg",
-   "image_sha256": "c995f01882bab82c3b1e4c0d871f52ff95779a2d746941bb6e51836c6f41c2b5"
+   "image_sha256": "8d869bdd56c4d5cc51a77e3633c476398d79843790c72a259de3712c619cdc8f"
   },
   {
    "id": "primer-ingreso",
@@ -229,21 +229,21 @@
    "main_action": "Iniciar carga masiva (segunda opción: Registrar uno)",
    "rules": [],
    "image": "pantallas/07-primer-ingreso.jpg",
-   "image_sha256": "94f266085a5c8340ab435f1edcf698244bb4f4cfb386ada239aebecdb8c31d10"
+   "image_sha256": "301742c8e767473e12ef36520471814cc95b03a51eca7d2b88777b6db153f606"
   },
   {
    "id": "cargando",
    "figma_node": "407:7888",
    "size": [
     1440,
-    806
+    862
    ],
    "situation": "Mientras llegan los datos",
    "message": "Bloques grises, sin cifras ni acciones",
    "main_action": null,
    "rules": [],
    "image": "pantallas/08-cargando.jpg",
-   "image_sha256": "c47a02fec7d9f981cb63af1889b9acafa26234f2ca65d7284675b28a40b16136"
+   "image_sha256": "285e9ef902089b29b855758db386e911e89dfa1505c9ade633abf5c3e48d0617"
   },
   {
    "id": "cambiar-empresa",
@@ -260,7 +260,7 @@
     "SALY-ADM-012@1"
    ],
    "image": "pantallas/09-cambiar-empresa.jpg",
-   "image_sha256": "2381d12f287ce0bd4f3bc19dda898249294a24f797d002b67ccd976c46900211"
+   "image_sha256": "4c03b176a4ee4114579341af910989bd358242b4cb5dd200d805a3c805045ff9"
   },
   {
    "id": "solicitud-vencida",
@@ -277,7 +277,7 @@
     "SALY-CMO-033@1"
    ],
    "image": "pantallas/10-solicitud-vencida.jpg",
-   "image_sha256": "3e22aad8312455483ed036882a16895606634ec122fb5884c515ca69bb4f9115"
+   "image_sha256": "2549304854350c13d7133ff61c630ed50a2ffe09212643c27d5554f9536ac70c"
   },
   {
    "id": "todas-mis-empresas",
@@ -294,7 +294,14 @@
     "SALY-CMO-033@1"
    ],
    "image": "pantallas/11-todas-mis-empresas.jpg",
-   "image_sha256": "ff973f597186ad378ee26aa0066c0582ad46521fda6869e1d904f0386248a785"
+   "image_sha256": "51549b35355ec06e7ce5cc81741c8c1a606e2d7c1cedca8bf7c7a1ba9575e5cb"
   }
+ ],
+ "corrected_after_profile_review": [
+  "Empresa sin autorizador muestra el plazo (UX y Procesos)",
+  "Error no atribuye la causa a la conexión y dice qué hacer si continúa (UX)",
+  "Próximo corte y Fondeo dicen Elige una empresa en la vista conjunta (UX)",
+  "Cargando mide lo mismo que la pantalla con datos (UI)",
+  "El selector dice Todas mis empresas, igual que la lista (UI)"
  ]
 }
