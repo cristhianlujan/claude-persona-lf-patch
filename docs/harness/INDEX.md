@@ -31,6 +31,8 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | Crear un perfil | [motor_de_perfiles.md](consumo/motor_de_perfiles.md#create-definicionjson---out-carpeta) | Programa local y luego PR |
 | Revisar qué le falta a un perfil, skill o control nuevo | [motor_de_perfiles.md](consumo/motor_de_perfiles.md#birth---type-perfilskillcapacidadmetodocontrol---rows-filasjson---only-codigo-) | Programa local, solo lectura |
 | Reparar o actualizar todos los perfiles | [motor_de_perfiles.md](consumo/motor_de_perfiles.md#2-qué-repara-el-recorrido) | Programa local y luego PR |
+| Pedir una skill en una corrida existente | [pedir_una_skill.md](consumo/pedir_una_skill.md#camino-normal) | Issue con lf-profile-resume-governed |
+| Corregir una invocación de skill rechazada | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) | Issue con lf-profile-resume-governed |
 | Proponer una regla nueva o un cambio, sin publicarla | [proponer_una_regla.md](consumo/proponer_una_regla.md#camino-normal) | Issue con lf-profile-resume-governed |
 | Corregir una propuesta rechazada | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) | Issue con lf-profile-resume-governed |
 | Juzgar una regla candidata | [reglas_como_datos.md](consumo/reglas_como_datos.md#15-acción-juzgar) | Issue con lf-profile-resume-governed |
@@ -54,7 +56,14 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | `POSITIVE_NEGATIVE_SCOPE_NOT_BOUND` | [cambiar_la_base.md](consumo/cambiar_la_base.md#si-el-router-respondió-bloqueado) |
 | `PROFILE_GOVERNED_ISSUE_BODY_JSON_INVALID` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
 | `PROFILE_HANDOFF_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
+| `PROFILE_SKILL_INVOKE_REQUEST_INVALID` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `PROFILE_SKILL_INVOKE_SCHEMA_INVALID` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `PROFILE_SKILL_INVOKE_SEMANTIC_INVALID` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `PROFILE_UPDATE_DESCRIPTOR_RESYNC_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
+| `SKILL_APPLICABILITY_NOT_ATTESTED` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `SKILL_NOT_SELECTED_BY_DB_POLICY` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `SKILL_PARENT_RUN_NOT_ACTIVE` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `SKILL_SEMANTIC_DECISION_PENDING` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `UPDATE_ISSUE_PROOF_SAME_COMMIT` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `UPDATE_ISSUE_SCHEMA_INVALID` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `UPDATE_ISSUE_STEP_INVALID` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
