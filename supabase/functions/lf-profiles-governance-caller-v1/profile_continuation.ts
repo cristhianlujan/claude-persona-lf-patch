@@ -162,6 +162,27 @@ async function readRequestedProfileEkb(e: Execution, result: Payload, refs: stri
   return {...result,reviewed_execution_evidence:{...reviewed,...bound}};
 }
 
+// Same rule citation for every profile. Names only: SQL checks the execution and
+// its business and reads the text with the reader the skills already use.
+const RULE_REF = /^supabase:\/\/(?:lf_ops|saly)\.nucleo_regla_versiones\/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}@[0-9]{1,6}$/;
+
+async function readRequestedRules(e: Execution, result: Payload, refs: string[],
+    config: Config, fetchFn: Fetcher): Promise<Payload> {
+  if (result.execution_id !== e.execution_id || result.operation_code !== "EJECUCION_PERFIL_LF" ||
+      result.execution_write_mode !== "READ_ONLY") return result;
+  const read=await rpc(config,fetchFn,"lf_profile_rule_sources_read_v1",{
+    p_execution_id:e.execution_id,p_refs:refs});
+  if (read.error || !read.result) return result; // The validator reports each unresolved reference.
+  const bound: Payload = {};
+  for (const ref of refs) {
+    const row=read.result[ref] as Payload | undefined;
+    if (row?.schema==="LF_RULE_SOURCE_V1" && row.ref===ref && row.consumer_execution_id===e.execution_id)
+      bound[ref]=row;
+  }
+  return {...result,reviewed_execution_evidence:{
+    ...(result.reviewed_execution_evidence as Payload | undefined ?? {}),...bound}};
+}
+
 async function authorizedExecution(
   config: Config,
   fetchFn: Fetcher,
@@ -2487,6 +2508,13 @@ export async function handleProfileContinuation(
       jitEkbRefs.some(ref=>typeof ref!=="string" || ref.trim()!==ref || !JIT_EKB_REF.test(ref)) ||
       new Set(jitEkbRefs).size!==jitEkbRefs.length))
     return blocked("PROFILE_JIT_EKB_REFERENCE_REQUEST_INVALID",400);
+  const hasRules = Object.prototype.hasOwnProperty.call(body,"rule_refs");
+  const ruleRefs = body.rule_refs;
+  if (hasRules && (e.manifest?.read_only !== true || e.manifest?.no_write !== true ||
+      !Array.isArray(ruleRefs) || !ruleRefs.length || ruleRefs.length>200 ||
+      ruleRefs.some(ref=>typeof ref!=="string" || !RULE_REF.test(ref)) ||
+      new Set(ruleRefs).size!==ruleRefs.length))
+    return blocked("PROFILE_RULE_REFERENCE_REQUEST_INVALID",400);
 
   if (Object.prototype.hasOwnProperty.call(body,"private_material_ref")) {
     const ref=privateNativeRef(body.private_material_ref);
@@ -3050,6 +3078,8 @@ export async function handleProfileContinuation(
   const status = String(result.status ?? "BLOCKED");
   if (status==="NATIVE_MODEL_INPUT_READY" && hasJitEkb)
     result=await readRequestedProfileEkb(e,result,jitEkbRefs as string[],config,fetchFn);
+  if (status==="NATIVE_MODEL_INPUT_READY" && hasRules)
+    result=await readRequestedRules(e,result,ruleRefs as string[],config,fetchFn);
   const expected = [
     "SCREEN_SELECTION_REQUIRED",
     "SKILL_RUNTIME_REQUIRED",

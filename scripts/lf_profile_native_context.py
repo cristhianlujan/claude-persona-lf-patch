@@ -249,6 +249,16 @@ def jit_ekb_refs(profile_output):
         re.fullmatch(r"supabase://public\.lf_error_knowledge/[A-Za-z0-9][A-Za-z0-9_.-]{0,255}", ref)))
 
 
+RULE_REF = r"supabase://(?:lf_ops|saly)\.nucleo_regla_versiones/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}@[0-9]{1,6}"
+
+
+def rule_refs(profile_output):
+    """Exact published rule names cited by any profile. The server reads the content."""
+    rows = profile_output.get("evidence_map") if isinstance(profile_output, dict) else None
+    refs = (row.get("source_ref") for row in rows if isinstance(row, dict)) if isinstance(rows, list) else ()
+    return list(dict.fromkeys(ref for ref in refs if isinstance(ref, str) and re.fullmatch(RULE_REF, ref)))
+
+
 def receipt_reader(receipts, reviewed=None):
     """Reader over the skill receipts that the server returned for this same execution.
 
@@ -285,6 +295,8 @@ def receipt_reader(receipts, reviewed=None):
                 and isinstance(row.get("codigo"), str)
                 and ref == f"supabase://public.lf_error_knowledge/{row['codigo']}"):
             context[ref] = row
+        elif schema == "LF_RULE_SOURCE_V1" and row.get("ref") == ref and re.fullmatch(RULE_REF, ref):
+            context[ref] = row
     for row in receipts if isinstance(receipts, list) else []:
         if not isinstance(row, dict) or row.get("status") != "COMPLETED":
             continue
@@ -299,7 +311,7 @@ def receipt_reader(receipts, reviewed=None):
                 contents[ref] = source
 
     def read(execution, ref):
-        if ref in context:
+        if ref in context and ref not in contents:
             row = context[ref]
             if row.get("consumer_execution_id") != execution:
                 return None

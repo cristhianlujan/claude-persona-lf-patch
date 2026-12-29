@@ -2590,6 +2590,35 @@ Deno.test("public native JIT EKB uses exact pinned context and requested codes o
   eq(queries.length,1);
 });
 
+Deno.test("rule citations are read by exact name for the same execution",async()=>{
+  const base=network();
+  const good="supabase://saly.nucleo_regla_versiones/SALY-LOGIN-A13@4";
+  const other="supabase://saly.nucleo_regla_versiones/NO-EXISTE@1";
+  const row={schema:"LF_RULE_SOURCE_V1",ref:good,consumer_execution_id:id,business:"SALY",state:"PUBLICADA",text:"x"};
+  let reply:unknown={[good]:row};let status=200;const asked:unknown[]=[];
+  const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
+    const url=String(input);
+    if(url.endsWith("/lf_profile_native_bridge_prepare_v1"))
+      return Response.json({status:"NATIVE_MODEL_INPUT_READY",execution_id:id,operation_code:"EJECUCION_PERFIL_LF",
+        execution_write_mode:"READ_ONLY",reviewed_execution_evidence:{kept:{a:1}}});
+    if(url.endsWith("/lf_profile_rule_sources_read_v1")){asked.push(JSON.parse(String(init?.body)));return Response.json(reply,{status});}
+    return base.fetchFn(input,init);
+  };
+  const call=(rule_refs:unknown)=>handleProfileContinuation(PROFILE_CONTINUE_ACTION,
+    {execution_id:id,source_revision:sha,source_digest:digest,rule_refs},config,fetchFn,sha);
+  const evidence=async()=>(await (await call([good,other])).json()).result.reviewed_execution_evidence;
+  eq(await evidence(),{kept:{a:1},[good]:row});
+  eq(asked,[{p_execution_id:id,p_refs:[good,other]}]);
+  for(const bad of [{...row,consumer_execution_id:"OTRA"},{...row,ref:other},{...row,schema:"X"}]){
+    reply={[good]:bad};eq(await evidence(),{kept:{a:1}});
+  }
+  status=500;eq(await evidence(),{kept:{a:1}});
+  const before=asked.length;
+  for(const bad of [[],[good,good],[good+"#x"],["supabase://otro.nucleo_regla_versiones/A@1"],"x"])
+    eq((await call(bad)).status,400);
+  eq(asked.length,before);
+});
+
 Deno.test("private V3 FAIL uses the existing bridge, with only hashes and failed check IDs",async()=>{
   const keys="context_resolution_valid evidence_supported decision_resolves_objective authority_resolution_valid constraints_preserved claims_authorized materiality_handled_correctly tradeoff_defensible acceptance_detects_wrong_implementation handoff_implementation_ready router_direct_consistency counterfactual_trajectory".split(" ");
   const owner={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:repo,

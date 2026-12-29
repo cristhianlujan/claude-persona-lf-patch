@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
-from scripts.lf_profile_native_context import jit_ekb_refs, receipt_reader, resolved_evidence  # noqa: E402
+from scripts.lf_profile_native_context import jit_ekb_refs, receipt_reader, resolved_evidence, rule_refs  # noqa: E402
 
 RUN = "SKILLRUN-TEST"
 RECEIPT = f"supabase://public/lf_skill_invocation_v1/{RUN}"
@@ -22,7 +22,7 @@ module = runpy.run_path(sys.argv[1], run_name="host")
 from scripts.lf_profile_native_context import receipt_reader
 data = json.load(open(sys.argv[2], encoding="utf-8"))
 none = lambda *_: None
-readers = {"read_step": receipt_reader(data["receipts"]), "read_artifact": none, "read_blob": none}
+readers = {"read_step": receipt_reader(data["receipts"], data["reviewed"]), "read_artifact": none, "read_blob": none}
 result, _, _ = module["run_bound_validator"](
     data["target"], data["profile"], data["raw"], None, "E", source_readers=readers)
 print(json.dumps(result))
@@ -53,7 +53,7 @@ def case():
     return json.loads(text), [receipt]
 
 
-def on_host(raw, receipts):
+def on_host(raw, receipts, slug=SLUG, profile="PERFIL-SECURITY-ARCHITECT-LF", reviewed=None):
     """Run the real runner as the workflow does: by path, without PYTHONPATH."""
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
@@ -61,9 +61,9 @@ def on_host(raw, receipts):
         for entry in ROOT.iterdir():
             if entry.name not in (".git", "profiles", "host") and not entry.name.startswith("profile-native-"):
                 (work / entry.name).symlink_to(entry)
-        shutil.copytree(ROOT / "profiles" / SLUG, work / "profiles" / SLUG, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(ROOT / "profiles" / slug, work / "profiles" / slug, ignore=shutil.ignore_patterns("__pycache__"))
         (work / "case.json").write_text(json.dumps(dict(
-            raw=raw, receipts=receipts, target=f"profiles/{SLUG}/SKILL.md", profile="PERFIL-SECURITY-ARCHITECT-LF")), encoding="utf-8")
+            raw=raw, receipts=receipts, target=f"profiles/{slug}/SKILL.md", profile=profile, reviewed=reviewed)), encoding="utf-8")
         (work / "host").mkdir()
         (work / "host/host.py").write_text(HOST, encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
@@ -139,6 +139,38 @@ class ReceiptReader(unittest.TestCase):
         ref = raw["evidence_map"][0]["source_ref"]
         changed[0]["result"]["sources"][ref]["text"] = "otro texto"
         self.assertIn("QUOTE_NOT_IN_SOURCE:0", on_host(raw, changed)[1])
+
+    def test_rule_names_are_exact(self):
+        good = ["supabase://saly.nucleo_regla_versiones/SALY-LOGIN-A13@4", "supabase://lf_ops.nucleo_regla_versiones/R1@1"]
+        bad = ["supabase://saly.nucleo_regla_versiones/A@1#sha256=x", "supabase://saly.nucleo_regla_versiones/A/1",
+               "supabase://otro.nucleo_regla_versiones/A@1", "supabase://saly.nucleo_regla_versiones/*@1", "inline://output#/a", None]
+        self.assertEqual(rule_refs({"evidence_map": [{"source_ref": r} for r in good + bad + good]}), good)
+        for raw in (None, {}, {"evidence_map": "x"}):
+            self.assertEqual(rule_refs(raw), [])
+
+    def test_process_cites_a_rule_like_the_other_profiles(self):
+        """Same direct citation as Datos and Seguridad, with no skill selected."""
+        raw = json.loads((ROOT / "profiles/process_architect/examples/good_output.json").read_text(encoding="utf-8"))
+        raw["business"] = "SALY"
+        names = {}
+        for n, item in enumerate(raw["evidence_map"]):
+            names[item["source_ref"]] = f"supabase://saly.nucleo_regla_versiones/EJEMPLO-{n}@1"
+        text = json.dumps(raw, ensure_ascii=False)
+        for old, new in names.items():
+            text = text.replace(json.dumps(old), json.dumps(new))
+        raw = json.loads(text)
+        def served(owner="E", **change):
+            return {r: {"schema": "LF_RULE_SOURCE_V1", "ref": r, "consumer_execution_id": owner, "business": "SALY",
+                        "state": "PUBLICADA", "text": "Regla de ejemplo.", **change} for r in names.values()}
+        def run(reviewed):
+            return on_host(raw, [], "process_architect", "PERFIL-PROCESS-ARCHITECT-LF", reviewed)
+        code, out = run(served())
+        self.assertEqual(code, 0, out)
+        partial = served()
+        partial.pop(next(iter(partial)))
+        self.assertIn("EVIDENCE_SOURCE_UNRESOLVED:0", run(partial)[1])
+        for bad in (None, served("OTRA"), served(ref="supabase://saly.nucleo_regla_versiones/X@1"), served(schema="X")):
+            self.assertIn("EVIDENCE_SOURCE_UNRESOLVED:0", run(bad)[1])
 
 
 if __name__ == "__main__":
