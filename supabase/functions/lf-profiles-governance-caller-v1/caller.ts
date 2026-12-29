@@ -858,6 +858,8 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
         const keys=Object.keys(body).sort().join("|");
         const preparation=action===PROFILE_SOURCE_BIND_ACTION ? keys==="action|execution_id" :
           keys==="action|execution_id|source_digest|source_revision" ||
+          // Rule names only; profile_continuation validates each one and SQL reads the text.
+          keys==="action|execution_id|rule_refs|source_digest|source_revision" ||
           (keys==="action|execution_id|finalize_report|source_digest|source_revision" && body.finalize_report===true);
         if ((action!==PROFILE_SOURCE_BIND_ACTION && action!==PROFILE_CONTINUE_ACTION) ||
             (hasRef ? privateReadToken===null : !preparation || privateReadToken!==null))
