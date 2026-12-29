@@ -1,4 +1,5 @@
 # DOCX · Consulta del índice del Harness
+<!-- indice: {"tarea": "Regenerar este índice", "seccion": "regeneración-y-reversión", "envio": "PR"} -->
 
 ## Contrato de lectura · v1
 
@@ -24,9 +25,13 @@ trap 'rm -rf "$tmp"' EXIT
 psql -XAtq -v ON_ERROR_STOP=1 -f "$sql" > "$tmp/primera"
 psql -XAtq -v ON_ERROR_STOP=1 -f "$sql" > "$tmp/segunda"
 cmp "$tmp/primera" "$tmp/segunda"
-cp "$tmp/primera" docs/harness/INDEX.md
+python3 scripts/lf_guias_index.py --versiones "$tmp/primera"
 git diff -- docs/harness/INDEX.md
 ```
+
+Si solo cambió una guía, basta `python3 scripts/lf_guias_index.py`, sin conexión a la base.
+
+**Tareas.** Cada guía declara las suyas en una línea `<!-- indice: {…} -->`, debajo del título: `tarea`, `seccion` (ancla existente), `envio` y, si aplica, `piezas`, `tipos` y `codigos`. El programa arma las dos tablas de entrada y completa la columna Guía. Una guía declarada en la base prevalece. Una pieza nueva sin guía se ve como «Sin vínculo»: se corrige agregando la línea en su guía, nunca en el índice.
 
 Si las fuentes cambian entre lecturas, repetir sobre el mismo corte. Ante permisos insuficientes, usar la conexión de lectura habilitada para las tres fuentes. Publicar la actualización del índice por PR. Nunca editar las filas a mano. Para revertir, restaurar por Train la revisión anterior del índice y de sus enlaces. En el primer lote volver a la navegación del plan anterior. No hay datos de producción que revertir.
 

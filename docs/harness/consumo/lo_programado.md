@@ -1,4 +1,6 @@
 # Lo programado · referencia de consumo
+<!-- indice: {"tarea": "Saber qué regla falta programar", "seccion": "cómo-se-lee-en-dos-pasos", "envio": "Consulta SQL de solo lectura"} -->
+<!-- indice: {"tarea": "Anotar que una regla ya se programó", "seccion": "implementacion_registrar-issue-lf_nucleo_rule_request_v1", "envio": "Issue con lf-profile-resume-governed"} -->
 
 - **Pieza:** registro de qué versión de cada regla está en uso, y lectura de lo que falta programar. Vive en el Núcleo de cada negocio (`lf_ops`, `saly` y `plataforma`).
 - **Versión del documento:** v2 · 24/12/2026. Agrega la vía para anotar.
