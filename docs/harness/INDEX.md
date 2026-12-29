@@ -74,6 +74,7 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | `PROFILE_SKILL_INVOKE_SEMANTIC_INVALID` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `PROFILE_UPDATE_DESCRIPTOR_RESYNC_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `SKILL_APPLICABILITY_NOT_ATTESTED` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `SKILL_BUSINESS_POLICY_NOT_AUTHORIZED` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_CHILD_STEP_NOT_CLEAN` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
 | `SKILL_NOT_SELECTED_BY_DB_POLICY` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_PARENT_RUN_NOT_ACTIVE` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
