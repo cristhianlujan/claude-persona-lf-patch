@@ -506,6 +506,7 @@ def replay_fact_producer_d03_registry(path):
 
 
 def skill_scope_sql(path):
+    fixture, cases = (HERE / "skill_scope_pg17.sql").read_text().split("-- CANDIDATE")
     policy = ""
     policy_cases = ""
     if path.name.endswith("_lf_profile_catalog_policy_v1.sql"):
@@ -534,7 +535,6 @@ END $rollback$;
     setup, ports = (HERE / "step_failure_pg17.sql").read_text().split("-- SOURCE")
     decision = source.split("-- BEGIN RECORDER FAILURE")[1].split("-- END RECORDER FAILURE")[0]
     ports = ports.split("DO $test$")[0].replace("-- DECISION", decision)
-    fixture, cases = (HERE / "skill_scope_pg17.sql").read_text().split("-- CANDIDATE")
     compat, = MIG.glob("*_lf_profile_revision_compatibility_v1.sql")
     start = "CREATE OR REPLACE FUNCTION public.lf_profile_native_bridge_prepare_v1("
     bridge = start + "$function$".join(compat.read_text().split(start, 1)[1].split("$function$")[:2]) + "$function$;"
