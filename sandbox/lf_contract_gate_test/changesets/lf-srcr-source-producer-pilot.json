@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-srcr-source-producer-pilot",
+  "paths": {
+    "scripts/lf_profile_native_context.py": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_d03_generic_materializer_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_declared_profile_source_readback.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-srcr-source-producer-pilot.json": "CHANGESET_MANIFEST"
+  }
+}
