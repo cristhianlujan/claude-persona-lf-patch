@@ -4,6 +4,7 @@
 One invocation follows the existing execution until the next governed semantic,
 Input Governance, or native model boundary. It cannot modify product records.
 """
+import ast
 import hashlib
 import datetime as dt
 import time
@@ -29,6 +30,92 @@ import saly_p5_executor_v1  # noqa: E402
 EDGE_URL = os.environ["LF_PROFILE_EDGE_URL"].rstrip("/")
 AUDIENCE = "lf-profiles-governance-caller-v1"
 _PRIVATE_NATIVE_REF = ContextVar("private_native_ref", default=None)
+_PRIVATE_NATIVE_DIAGNOSTIC = ContextVar("private_native_diagnostic", default=None)
+
+# Only fixed protocol codes may cross the private worktree boundary. Never
+# expose a server detail, exception, unknown code, request, or private artifact.
+_PRIVATE_NATIVE_REPLAY_CODES = frozenset({
+    "PROFILE_NATIVE_OUTPUT_RECORD_REJECTED", "PROFILE_NATIVE_OUTPUT_SUBMISSION_INVALID",
+    "PROFILE_NATIVE_OUTPUT_VALIDATOR_RECEIPT_NOT_PASS", "PRIVATE_NATIVE_OUTPUT_REFERENCE_INVALID",
+    "PROFILE_BOUND_VALIDATOR_NON_JSON", "PROFILE_BOUND_VALIDATOR_NOT_PASS", "OUTPUT_SHAPE_INVALID",
+    "CANONICAL_VALIDATOR_EXECUTION_FAILED", "CANONICAL_VALIDATOR_OUTPUT_INVALID",
+    "CANONICAL_VALIDATOR_RESULT_UNEXPECTED", "TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING",
+    "PROFILE_NATIVE_SEMANTIC_FAILURE_UNRECORDED", "PROFILE_NATIVE_OUTPUT_PRECHECK_FAILED",
+    "PRIVATE_NATIVE_TRAIN_ACTION_SCOPE_INVALID", "PRIVATE_NATIVE_REFERENCE_SUBMISSION_INVALID",
+    "PRIVATE_NATIVE_OIDC_SCOPE_UNVERIFIED", "PRIVATE_NATIVE_SEMANTIC_REFERENCE_INVALID",
+    "PRIVATE_NATIVE_SEMANTIC_MATERIAL_MISMATCH", "PROFILE_NATIVE_SEMANTIC_SUBMISSION_INVALID",
+    "PROFILE_CURRENT_CONTEXT_REQUIRED", "PROFILE_NATIVE_SEMANTIC_RECEIPT_NOT_PASS",
+    "PROFILE_NATIVE_SEMANTIC_V3_EVIDENCE_INVALID", "PROFILE_NATIVE_SEMANTIC_V3_CHECK_FAILED",
+    "PROFILE_NATIVE_ROUTER_ONLY_APPLICABILITY_INVALID", "PROFILE_NATIVE_ROUTER_DIRECT_COMPARISON_UNPROVEN",
+    "PROFILE_NATIVE_SEMANTIC_RECORD_REJECTED", "PROFILE_NATIVE_REPORT_RECORD_REJECTED",
+    "PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED", "PROFILE_CONTINUATION_RPC_REJECTED",
+    "BLOCK_PROFILE_NATIVE_SEMANTIC_INPUT_INVALID", "BLOCK_PROFILE_NATIVE_SEMANTIC_EXECUTION_INVALID",
+    "BLOCK_PROFILE_NATIVE_SEMANTIC_JUDGE_NOT_PASS", "BLOCK_PROFILE_NATIVE_SEMANTIC_RECORD_REJECTED",
+    "BLOCK_PROFILE_NATIVE_SEMANTIC_EXISTING_NOT_CLEAN", "BLOCK_PROFILE_NATIVE_SEMANTIC_POST_STEP_COUNT",
+    "LF_STEP70_CLEAN_CONTEXT_SCOPE_INVALID", "LF_STEP70_CLEAN_CONTEXT_UPSTREAM_NOT_CLEAN",
+    "LF_STEP70_CLEAN_CONTEXT_SOURCE_SHA_DRIFT", "LF_STEP70_CLEAN_CONTEXT_SEQUENCE_DRIFT",
+    "LF_STEP70_CLEAN_CONTEXT_RAW_SHA_DRIFT", "LF_STEP70_CLEAN_CONTEXT_CHAIN_DRIFT",
+    "LF_STEP70_CLEAN_CONTEXT_BINDING_DRIFT", "LF_STEP70_CLEAN_CONTEXT_PRODUCER_CONFIG_MISSING",
+    "LF_STEP70_CLEAN_CONTEXT_JUDGE_CONTEXT_DRIFT", "LF_STEP70_CLEAN_CONTEXT_RECEIPT_NOT_VERIFIED",
+    "LF_STEP70_CLEAN_CONTEXT_RAW_JSON_INVALID", "FAMILY_REUSE_SEMANTIC_REVIEW_REQUIRED",
+    "PROFILE_NATIVE_LOCAL_SEMANTIC_VALIDATION_FAILED", "PRIVATE_NATIVE_NONTERMINAL",
+})
+
+
+_PRIVATE_REPLAY_SCRIPT = Path(__file__).resolve()
+
+
+def private_native_replay_diagnostic(stage, status, reply, *, validator_ref=None):
+    diagnostic = _PRIVATE_NATIVE_DIAGNOSTIC.get()
+    if diagnostic is None or diagnostic:
+        return
+    if stage == "SEMANTIC_OR_REPORT_RECORD" and isinstance(reply, dict) and reply.get("phase") == "REPORT_RECORD":
+        stage = "REPORT_RECORD"
+    if stage not in ("SOURCE_BIND", "PREPARE", "OUTPUT_RECORD", "OUTPUT_VALIDATE",
+                     "SEMANTIC_REVIEW", "SEMANTIC_OR_REPORT_RECORD", "REPORT_RECORD"):
+        return
+    # Read public literals from the original checkout, never the disposable
+    # worktree containing the candidate. The bound adapter may delegate to its pack.
+    sources = [_PRIVATE_REPLAY_SCRIPT]
+    if validator_ref is not None:
+        root = _PRIVATE_REPLAY_SCRIPT.parents[1]
+        adapter = root / validator_ref
+        for path in sorted(adapter.parent.glob("*.py")):
+            if path.resolve().is_relative_to(adapter.parent.resolve()) and path.resolve().is_relative_to(root):
+                sources.append(path)
+    known = set(_PRIVATE_NATIVE_REPLAY_CODES)
+    for path in sources:
+        try:
+            tree = ast.parse(path.read_bytes())
+        except (OSError, SyntaxError, ValueError):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                # Includes the constant prefix of f"CODE:{index}".
+                known.add(node.value.removesuffix(":"))
+
+    def public_code(value):
+        match = re.fullmatch(r"([A-Z][A-Z0-9_]{2,79})(?::([0-9]{1,3})|:.*)?", value, re.DOTALL) if isinstance(value, str) else None
+        if match and match[1] in known:
+            # Keep a list index; a longer number may be a private identifier.
+            return value if match[2] or ":" not in value else match[1]
+        return "PRIVATE_NATIVE_UNCLASSIFIED_FAILURE"
+
+    diagnostic.update(stage=stage, code=public_code(reply.get("code") if isinstance(reply, dict) else None))
+    if isinstance(reply, dict):
+        codes = []
+        for field in ("blocking_codes", "validator_errors"):
+            values = reply.get(field)
+            if isinstance(values, list):
+                for value in values:
+                    code = public_code(value)
+                    if code not in codes:
+                        codes.append(code)
+        if codes:
+            diagnostic["blocking_codes"] = codes
+    if type(status) is int and 400 <= status <= 599:
+        diagnostic["http_status"] = status
+
 # The scoped token is present only in the exact native job; do not inherit it in validators.
 _PRIVATE_NATIVE_READ_TOKEN = os.environ.pop("LF_PRIVATE_NATIVE_READ_TOKEN", "")
 # Issues opened from Claude Code sessions get this exact footer appended by the platform.
@@ -325,11 +412,25 @@ def run_private_native_reference(request):
     """
     eid,ref=request["execution_id"],request["ref"]
     root=Path.cwd().resolve()
+    diagnostic={}
     def status(code,rc=1):
         receipt={"phase":"PRIVATE_NATIVE_REFERENCE","execution_id":eid,"code":code,
                  "source_sha256":ref.get("sha256") if isinstance(ref,dict) else None,"workflow_run_id":os.getenv("GITHUB_RUN_ID"),
                  "workflow_sha":os.getenv("GITHUB_SHA"),"material_public":False,
                  "effect_authority":False}
+        if rc != 0 and diagnostic:
+            if "next_step" in diagnostic:
+                receipt.update(code="PRIVATE_NATIVE_CONTINUATION_REQUIRED", next_step=diagnostic["next_step"])
+            elif diagnostic.get("code") == "PRIVATE_NATIVE_NONTERMINAL":
+                receipt["code"] = "PRIVATE_NATIVE_NONTERMINAL"
+            elif diagnostic.get("http_status", 0) >= 500:
+                # The server or its transport failed: nobody judged the submission.
+                receipt.update(code="PRIVATE_NATIVE_REPLAY_BLOCKED", replay_diagnostic=diagnostic)
+            else:
+                receipt["replay_diagnostic"] = diagnostic
+                step = {"SOURCE_BIND":30, "PREPARE":40, "OUTPUT_RECORD":50, "OUTPUT_VALIDATE":50,
+                        "SEMANTIC_REVIEW":70, "SEMANTIC_OR_REPORT_RECORD":70, "REPORT_RECORD":80}[diagnostic["stage"]]
+                receipt.update(code="PRIVATE_NATIVE_REJECTED", failed_step=step)
         (root/"profile-native-continuation.json").write_text(json.dumps(receipt,sort_keys=True)+"\n")
         print(json.dumps(receipt,sort_keys=True))
         return rc
@@ -382,10 +483,12 @@ def run_private_native_reference(request):
                         with contextlib.redirect_stdout(sink),contextlib.redirect_stderr(sink):
                             material=reply["material"]
                             private_token=_PRIVATE_NATIVE_REF.set(ref)
+                            diagnostic_token=_PRIVATE_NATIVE_DIAGNOSTIC.set(diagnostic)
                             try:
                                 result=main((eid,"",material if ref["kind"]=="profile_output" else None,
                                              material if ref["kind"]=="semantic_judge_review" else None))
                             finally:
+                                _PRIVATE_NATIVE_DIAGNOSTIC.reset(diagnostic_token)
                                 _PRIVATE_NATIVE_REF.reset(private_token)
                     finally:
                         os.dup2(saved[0],1); os.dup2(saved[1],2)
@@ -396,7 +499,7 @@ def run_private_native_reference(request):
                                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True)
     except Exception:
         return status("PRIVATE_NATIVE_REPLAY_BLOCKED")
-    return status("PRIVATE_NATIVE_REPLAY_COMPLETED" if result==0 else "PRIVATE_NATIVE_CONTINUATION_OR_BLOCKED",result)
+    return status("PRIVATE_NATIVE_REPLAY_COMPLETED" if result==0 else "PRIVATE_NATIVE_REPLAY_BLOCKED",result)
 
 
 def governed_request():
@@ -1439,6 +1542,10 @@ def record_incomplete_continuation(execution_id, profile_code, phase, next_step,
     # The owner question belongs in the existing continuation artifact only.
     print(json.dumps({k: v for k, v in checkpoint.items() if k != "owner_question"},
                      ensure_ascii=False, sort_keys=True))
+    diagnostic = _PRIVATE_NATIVE_DIAGNOSTIC.get()
+    if diagnostic is not None:
+        diagnostic["next_step"] = {"screen_selection":40, "skill_selection":40, "input_governance":40,
+                                   "research_baseline_freeze":47, "execute_profile":50, "semantic_judge":70}[next_step]
     # Nonzero is deliberate: an incomplete 9/11 run must never make CI green.
     return 1
 
@@ -1868,6 +1975,7 @@ def run_bound_validator(target_path, profile_code, profile_output, evidence_mani
     try:
         receipt = json.loads(proc.stdout)
     except ValueError:
+        private_native_replay_diagnostic("OUTPUT_VALIDATE", None, {"code":"PROFILE_BOUND_VALIDATOR_NON_JSON"})
         raise ValueError("PROFILE_BOUND_VALIDATOR_NON_JSON")
     if (proc.returncode != 0
         or not isinstance(receipt, dict)
@@ -1876,6 +1984,11 @@ def run_bound_validator(target_path, profile_code, profile_output, evidence_mani
         or receipt.get("profile_validator_executed") is not True
         or receipt.get("source_readback_matched") is not True
         or receipt.get("blocking_codes") != []):
+        private_native_replay_diagnostic("OUTPUT_VALIDATE", None, {
+            "code":"PROFILE_BOUND_VALIDATOR_NOT_PASS",
+            "blocking_codes":receipt.get("blocking_codes") if isinstance(receipt, dict) else None,
+            "validator_errors":receipt.get("validator_errors") if isinstance(receipt, dict) else None,
+        }, validator_ref=validator_ref)
         raise ValueError("PROFILE_BOUND_VALIDATOR_NOT_PASS")
 
     run_id = os.environ.get("GITHUB_RUN_ID", "UNKNOWN")
@@ -2027,6 +2140,7 @@ def complete_native_profile_semantic_and_report(execution_id, source, semantic_r
                 "semantic_evidence_ref": private_native_evidence_ref(execution_id, private_ref),
                 "private_material_ref": private_ref,
             }, headers)
+            private_native_replay_diagnostic("SEMANTIC_REVIEW", code, reply)
             print(json.dumps({"phase": "SEMANTIC_REPAIR_REQUIRED", "status": code,
                               "code": reply.get("code"), "execution_id": execution_id}))
             return 1  # A durable BLOCK is never completion.
@@ -2040,6 +2154,7 @@ def complete_native_profile_semantic_and_report(execution_id, source, semantic_r
     try:
         validate_independent_semantic_review(semantic_review)
     except ValueError as exc:
+        private_native_replay_diagnostic("SEMANTIC_REVIEW", None, {"code":"PROFILE_NATIVE_LOCAL_SEMANTIC_VALIDATION_FAILED"})
         print(json.dumps({"phase":"SEMANTIC_REVIEW","code":str(exc)}))
         return 1
     semantic_path = Path.cwd() / "profile-semantic-judge.json"
@@ -2068,6 +2183,7 @@ def complete_native_profile_semantic_and_report(execution_id, source, semantic_r
         submit["semantic_evidence_ref"]=private_native_evidence_ref(execution_id,private_ref)
     code, closed = call_json(EDGE_URL, submit, headers)
     if code != 200:
+        private_native_replay_diagnostic("SEMANTIC_OR_REPORT_RECORD", code, closed)
         print(json.dumps({
             "phase":"SEMANTIC_OR_REPORT_RECORD","status":code,
             "code":closed.get("code"),"details":(closed.get("result") or {}).get("details"),"open_child_operations":(closed.get("result") or {}).get("open_child_operations"),
@@ -2079,7 +2195,10 @@ def complete_native_profile_semantic_and_report(execution_id, source, semantic_r
         "phase": closed.get("phase"),
         "next_gate": closed.get("next_gate"),
     }, ensure_ascii=False))
-    return 0 if closed.get("phase") == "PROFILE_EXECUTION_COMPLETED" else 1
+    if closed.get("phase") != "PROFILE_EXECUTION_COMPLETED":
+        private_native_replay_diagnostic("SEMANTIC_OR_REPORT_RECORD", None, {"code":"PRIVATE_NATIVE_NONTERMINAL"})
+        return 1
+    return 0
 
 
 
@@ -3921,6 +4040,7 @@ def main(request=None, parent_handoff=None):
     # The authoritative plan is returned with the current RUN context and
     # selected_skill_codes (0..2); a judge may submit later by governed Issue.
     if code != 200 or source.get("outcome") != "SOURCE_BINDING_REQUIRED":
+        private_native_replay_diagnostic("SOURCE_BIND", code, source)
         print(json.dumps({"phase": "SOURCE_BIND", "status": code, "code": source.get("code")}))
         return 1
     # The owning profile must consume its operation definition from DB, not
@@ -3999,6 +4119,7 @@ def main(request=None, parent_handoff=None):
 
     code, result = call_json(EDGE_URL, payload, headers)
     if code != 200:
+        private_native_replay_diagnostic("PREPARE", code, result)
         # The server returned a full fail-closed IG payload. Keep a bounded,
         # non-sensitive, hash-bound receipt in the existing Actions artifact.
         # Never retry, authorize downstream, or print its raw governance data.
@@ -4219,6 +4340,7 @@ def main(request=None, parent_handoff=None):
         }
         code, closed = call_json(EDGE_URL, submit, headers)
         if code != 200:
+            private_native_replay_diagnostic("REPORT_RECORD", code, closed)
             print(json.dumps({
                 "phase":"REPORT_RECORD","status":code,
                 "code":closed.get("code"),
@@ -4271,6 +4393,7 @@ def main(request=None, parent_handoff=None):
                 execution_id, **readers,
             )
         except ValueError as exc:
+            private_native_replay_diagnostic("OUTPUT_RECORD", None, {"code":"PROFILE_NATIVE_OUTPUT_PRECHECK_FAILED"})
             print(json.dumps({"phase":"STEP50_EFFECT_PRECHECK_OR_BOUND_VALIDATOR","code":str(exc)}))
             return 1
         submit = {
@@ -4291,6 +4414,7 @@ def main(request=None, parent_handoff=None):
             submit["validator_evidence_ref"]=f"supabase://public.lf_operation_execution_steps/{execution_id}/output_validate"
         code, recorded = call_json(EDGE_URL, submit, headers)
         if code != 200:
+            private_native_replay_diagnostic("OUTPUT_RECORD", code, recorded)
             print(json.dumps({
                 "phase":"OUTPUT_RECORD","status":code,
                 "code":recorded.get("code"),
