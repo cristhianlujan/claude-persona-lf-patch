@@ -86,8 +86,8 @@ def changed_core(base, head):
             # Include changed code even if a migration has a nonstandard name.
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
                     or pipeline_ekb_packet(ROOT / path)
-                    or path.endswith(("_lf_harness_p5_creator_agent_v1.sql", "_lf_harness_p5_creator_read_evidence_v1.sql", "_lf_harness_p5_creator_admission_v1.sql", "_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
-                                      "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_dimensions_step50_gate_v1.sql", "_lf_profile_private_semantic_rejection_v1.sql", "_lf_profile_context_lf_home_document_source_v1.sql", *ISOLATED_CASES))
+                    or path.endswith(("_lf_harness_p5_creator_agent_v1.sql", "_lf_harness_p5_creator_read_evidence_v1.sql", "_lf_harness_p5_creator_admission_v1.sql", "_lf_profile_catalog_policy_v1.sql", "_lf_profile_context_no_match_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
+                                      "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_dimensions_step50_gate_v1.sql", "_lf_profile_private_semantic_rejection_v1.sql", "_lf_profile_semantic_retry_v1.sql", "_lf_profile_context_lf_home_document_source_v1.sql", *ISOLATED_CASES))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
@@ -506,11 +506,12 @@ def replay_fact_producer_d03_registry(path):
 
 
 def skill_scope_sql(path):
+    fixture, cases = (HERE / "skill_scope_pg17.sql").read_text().split("-- CANDIDATE")
     policy = ""
     policy_cases = ""
     if path.name.endswith("_lf_profile_catalog_policy_v1.sql"):
         change = path.read_text()
-        policy_cases = (HERE / "catalog_policy_pg17.sql").read_text()
+        policy_cases, screen = (HERE / "catalog_policy_pg17.sql").read_text().split("-- SCREEN NO MATCH")
         path, = MIG.glob("*_lf_profile_skill_scope_v1.sql")
         policy = (change.replace("COMMIT;", "ROLLBACK;") + """
 DO $rollback$
@@ -523,13 +524,17 @@ BEGIN
  END IF;
 END $rollback$;
 """ + change)
+        screen_change, = MIG.glob("*_lf_profile_context_no_match_v1.sql")
+        # Run both sides after the shared step-40 fixture, in its rollback transaction.
+        patch = screen_change.read_text().strip().removeprefix("BEGIN;").removesuffix("COMMIT;")
+        probes = screen.replace("@patched@", "false") + patch + screen.replace("@patched@", "true")
+        cases = cases.replace("DO $bridge$", probes + "DO $bridge$", 1)
     # Reuse the published recorder, D06 decision and D07 test port.
     failure, = MIG.glob("*_lf_d06_step_failure_v1.sql")
     source = failure.read_text()
     setup, ports = (HERE / "step_failure_pg17.sql").read_text().split("-- SOURCE")
     decision = source.split("-- BEGIN RECORDER FAILURE")[1].split("-- END RECORDER FAILURE")[0]
     ports = ports.split("DO $test$")[0].replace("-- DECISION", decision)
-    fixture, cases = (HERE / "skill_scope_pg17.sql").read_text().split("-- CANDIDATE")
     compat, = MIG.glob("*_lf_profile_revision_compatibility_v1.sql")
     start = "CREATE OR REPLACE FUNCTION public.lf_profile_native_bridge_prepare_v1("
     bridge = start + "$function$".join(compat.read_text().split(start, 1)[1].split("$function$")[:2]) + "$function$;"
@@ -635,10 +640,12 @@ def replay_paths(relevant):
             path = ROOT / name
             if not path.is_file():
                 raise RuntimeError(f"NUCLEO_CI_REMOVED_MIGRATION {name}")
+            if path.name.endswith("_lf_profile_context_no_match_v1.sql"):
+                continue  # Replayed on the published catalog policy below.
             if path.name.endswith("_lf_d07_ekb_order_v1.sql"):  # isolated replay before bootstrap
                 continue
             paths[path.name] = path
-    if any(p.endswith(('_lf_profile_catalog_policy_v1.sql', '/catalog_policy_pg17.sql')) for p in relevant):
+    if any(p.endswith(('_lf_profile_catalog_policy_v1.sql', '_lf_profile_context_no_match_v1.sql', '/catalog_policy_pg17.sql')) for p in relevant):
         candidate, = MIG.glob('*_lf_profile_catalog_policy_v1.sql')
         paths[candidate.name] = candidate
     elif any(p.endswith(('_lf_profile_skill_scope_v1.sql','/skill_scope_pg17.sql','/skill_scope_sources_pg17.sql')) for p in relevant):
@@ -670,7 +677,7 @@ def replay_paths(relevant):
     if any(path.endswith(("/d06_live_pg17.py", "/d06_live_validation_pg17.sql")) for path in relevant):
         source, = MIG.glob("*_lf_d06_live_validation_v1.sql")
         paths[source.name] = source
-    if any(path.endswith(("_lf_d06_required_skill_v1.sql", "_lf_profile_private_semantic_rejection_v1.sql", "/d06_required_skill_pg17.py", "/d06_required_skill_pg17.sql")) for path in relevant):
+    if any(path.endswith(("_lf_d06_required_skill_v1.sql", "_lf_profile_private_semantic_rejection_v1.sql", "_lf_profile_semantic_retry_v1.sql", "/d06_required_skill_pg17.py", "/d06_required_skill_pg17.sql")) for path in relevant):
         for suffix in ("_lf_d07_recorded_step_recovery_v1.sql", "_lf_d06_required_skill_v1.sql"):
             source, = MIG.glob("*" + suffix)
             paths[source.name] = source
@@ -2601,7 +2608,7 @@ INSERT INTO transversal.decision_log VALUES
             if path.name.endswith("_lf_harness_p5_creator_agent_v1.sql") or path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration, creator_admission, creator_read, required_skill, child_operation):
                 # Executed below after #6058 on the full native clone.
                 continue
-            if path.name.endswith(("_lf_profile_private_semantic_rejection_v1.sql",)):
+            if path.name.endswith(("_lf_profile_private_semantic_rejection_v1.sql", "_lf_profile_semantic_retry_v1.sql",)):
                 # Applied from the exact candidate source in the existing D06/D07 clone.
                 continue
             if path.name.endswith(("_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_dimensions_step50_gate_v1.sql")):
@@ -2668,6 +2675,13 @@ INSERT INTO transversal.decision_log VALUES
                     print(probe.stderr, flush=True)
                     if probe.returncode or probe.stderr.count("PV_OK " + schema + " ") != 12:
                         raise RuntimeError("NUCLEO_PROGRAMADO_VIA_PG17 " + schema + ": corregir el caso indicado y repetir la prueba")
+            if path.name.endswith("_lf_nucleo_descartar_candidata_v1.sql"):
+                source = (ROOT / "supabase/tests/lf_nucleo_descartar_candidata_pg17.sql").read_text(encoding="utf-8")
+                for schema in ("lf_ops", "saly", "plataforma"):
+                    probe = psql(name, source.replace("@SCHEMA@", schema).replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(20), 1), check=False)
+                    print(probe.stderr, flush=True)
+                    if probe.returncode or probe.stderr.count("DS_OK " + schema + " ") != 11:
+                        raise RuntimeError("NUCLEO_DESCARTAR_PG17 " + schema + ": corregir el caso indicado y repetir la prueba")
             if r2_business or r2_event:
                 legacy = (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text()
                 old = psql(name, legacy.replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(), 1))

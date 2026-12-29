@@ -1,4 +1,6 @@
 # Correr un perfil · ficha corta
+<!-- indice: {"tarea": "Correr un perfil", "seccion": "camino-normal-3-issues-y-3-lecturas", "envio": "Router (solo consulta) y luego Issue con lf-profile-resume-governed", "piezas": ["EJECUCION_PERFIL_LF"]} -->
+<!-- indice: {"tarea": "Resolver un error al correr un perfil", "seccion": "errores-ya-vistos", "envio": "Issue sobre la misma ejecución"} -->
 
 Versión 1 · 23/12/2026 · Para quien ejecuta un perfil de LF o SALY desde un chat nativo (GPT o Claude). Reúne el camino normal en una página. No cambia reglas, permisos ni pasos: si algo difiere, manda la guía enlazada.
 

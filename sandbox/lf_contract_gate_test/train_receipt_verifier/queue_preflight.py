@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Read-only B31 queue preflight; never labels, cancels, merges or grants effect authority."""
 import argparse
+import base64
 import json
 import subprocess
+import tempfile
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import urlencode
 
 WORKFLOW = "lf-migration-merge-train.yml"
+WORKFLOW_DIR = ".github/workflows"
 
 
 def classify(run, prs, jobs, ancestry, target):
@@ -50,6 +54,70 @@ def api(path, paginate=False):
     return json.loads(subprocess.check_output(cmd + [path], text=True))
 
 
+def merged_text(base, ours, theirs):
+    """Three-way merge of one file; None when git reports a conflict."""
+    with tempfile.TemporaryDirectory() as folder:
+        paths = []
+        for name, content in (("ours", ours), ("base", base), ("theirs", theirs)):
+            path = Path(folder, name)
+            path.write_bytes(content)
+            paths.append(str(path))
+        result = subprocess.run(["git", "merge-file", "-p", "-q", *paths], capture_output=True)
+    if result.returncode < 0 or result.returncode > 127:
+        raise ValueError("MERGE_FILE_FAILED")
+    return result.stdout if result.returncode == 0 else None
+
+
+def workflow_sync(repo, base_ref, head_sha, get=api):
+    """Would the Train's own sync with main have to push a workflow it did not receive?
+
+    The Train App has no `workflows` permission. GitHub accepts its sync commit when every
+    workflow file equals the PR's or main's version, and rejects it when the merge mixes both.
+    """
+    root = "repos/" + repo
+    main_sha = get(f"{root}/git/ref/heads/{base_ref}")["object"]["sha"]
+    compare = get(f"{root}/compare/{main_sha}...{head_sha}")
+    result = {"status": "OK", "main_sha": main_sha, "files": []}
+    if compare["behind_by"] == 0:
+        return result
+
+    def tree(ref):
+        rows = get(f"{root}/contents/{WORKFLOW_DIR}?ref={ref}")
+        return {row["path"]: row["sha"] for row in rows if row["type"] == "file"}
+
+    def blob(sha):
+        return base64.b64decode(get(f"{root}/git/blobs/{sha}")["content"])
+
+    base, ours, theirs = tree(compare["merge_base_commit"]["sha"]), tree(head_sha), tree(main_sha)
+    for path in sorted(set(base) | set(ours) | set(theirs)):
+        old, mine, main = base.get(path), ours.get(path), theirs.get(path)
+        if mine == main or mine == old or main == old:
+            continue  # the merge keeps a version that already exists in the PR or in main
+        if mine and main:
+            mine_text, main_text = blob(mine), blob(main)
+            merged = merged_text(blob(old) if old else b"", mine_text, main_text)
+            if merged is not None and merged in (mine_text, main_text):
+                continue
+        result["files"].append(path)
+    if result["files"]:
+        result["status"] = "AUTHOR_SYNC_REQUIRED"
+        result["notice"] = (
+            "El Train no podra sincronizar este PR: el PR y main cambiaron el mismo workflow ("
+            + ", ".join(result["files"]) + ") y la App del Train no tiene permiso para subir la mezcla. "
+            "Que hacer: integra main en tu rama con tu propia cuenta (git fetch origin main && "
+            "git merge origin/main), sube el resultado, espera los checks en verde y vuelve a correr "
+            "esta revision antes de poner ready-to-merge.")
+    return result
+
+
+def workflow_sync_or_unavailable(repo, base_ref, head_sha, get=api):
+    """A failed lookup is reported but never stops a PR: the Train keeps its own control."""
+    try:
+        return workflow_sync(repo, base_ref, head_sha, get)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError) as exc:
+        return {"status": "UNAVAILABLE", "reason": type(exc).__name__, "files": []}
+
+
 def preflight(repo, number, expected_head, get=api):
     root = "repos/" + repo
     target = get(f"{root}/pulls/{number}")
@@ -61,6 +129,7 @@ def preflight(repo, number, expected_head, get=api):
             or target.get("base", {}).get("repo", {}).get("full_name") != repo):
         return {"decision": "BLOCK_TARGET_NOT_CURRENT", "merge_allowed": False, "runs": []}
     context = {"repository": repo, "number": number, "base": target["base"]["ref"]}
+    sync = workflow_sync_or_unavailable(repo, context["base"], expected_head, get)
     rows = []
     for status in ("queued", "in_progress"):
         pages = get(f"{root}/actions/workflows/{WORKFLOW}/runs?status={status}&per_page=100", True)
@@ -95,8 +164,13 @@ def preflight(repo, number, expected_head, get=api):
     if get(f"{root}/pulls/{number}").get("head", {}).get("sha") != expected_head:
         return {"decision": "BLOCK_TARGET_CHANGED", "merge_allowed": False, "runs": rows}
     blocked = any(row["decision"].startswith("WAIT_") for row in rows)
-    return {"decision": "WAIT_TRAIN" if blocked else "PROCEED_TO_OTHER_REQUIRED_GATES",
-            "merge_allowed": False, "runs": rows}
+    if blocked:
+        decision = "WAIT_TRAIN"
+    elif sync["status"] == "AUTHOR_SYNC_REQUIRED":
+        decision = "BLOCK_WORKFLOW_AUTHOR_SYNC_REQUIRED"
+    else:
+        decision = "PROCEED_TO_OTHER_REQUIRED_GATES"
+    return {"decision": decision, "merge_allowed": False, "runs": rows, "workflow_sync": sync}
 
 
 def self_test():

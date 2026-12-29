@@ -1,4 +1,9 @@
 # Reglas como datos — referencia de API y consumo
+<!-- indice: {"tarea": "Juzgar una regla candidata", "seccion": "15-acción-juzgar", "envio": "Issue con lf-profile-resume-governed"} -->
+<!-- indice: {"tarea": "Publicar una regla", "seccion": "16-acción-promover", "envio": "Issue con lf-profile-resume-governed"} -->
+<!-- indice: {"tarea": "Deprecar una regla", "seccion": "17-acción-deprecar", "envio": "Issue con lf-profile-resume-governed"} -->
+<!-- indice: {"tarea": "Leer qué reglas rigen en un módulo", "seccion": "18-plataformanucleo_reglas_efectivas_v1", "envio": "Consulta SQL de solo lectura", "tipos": ["REGLA"]} -->
+<!-- indice: {"tarea": "Consultar cuánto lleva esperando el CI", "seccion": "activación-y-consulta", "envio": "Consulta SQL de solo lectura", "piezas": ["ci_wait_age_seconds"]} -->
 
 ## R2 A · API de reglas por negocio (candidata, 22/12/2026)
 
@@ -721,6 +726,16 @@ Error — captura íntegra de excepción de puerta pendiente; no se registró ob
 
 **Evidencia:** Fuente del test histórico DEP_PASS 02/05/06/07, firma y traducción verificadas en readback/fuente publicada; no se obtuvo log terminal de ese test concreto ni hay filas de deprecación live (count=0). OK/error de puerta son aserciones del test, **pendiente acreditación del ejemplo extremo a extremo publicado**.
 
+
+#### Acción descartar
+
+- **Tipo:** Issue gobernado → RPC → puerta SQL. Siempre dentro de la lista `reglas`.
+- **Firma:** `op=descartar; <negocio>.nucleo_version_descartar_v1(p_regla text,p_autoridad text,p_motivo text) RETURNS jsonb`, en `plataforma`, `lf_ops` y `saly`.
+- **Parámetros:** `regla`, `expected_version` y `expected_hash` (huella del paquete) de la candidata abierta; `payload.autoridad` vigente y `payload.motivo` de 10 caracteres o más. Ningún otro campo.
+- **Efectos:** la candidata pasa a `DESCARTADA`. Conserva versión, pruebas y juicios. Si hay una versión publicada, sigue vigente; si no la hay, la regla queda `RETIRADA`. No se deshace.
+- **Respuesta:** `receipt.disposition=DESCARTADA`. El motivo y la autoridad quedan en `lf_eventos.payload.result`.
+- **Errores:** `NUCLEO_REQUEST_PIN_STALE` (no hay candidata abierta, o cambió), `NUCLEO_REQUEST_SCHEMA_INVALID`, `NUCLEO_DESCARTE_AUTORIDAD_NO_VIGENTE`.
+- **Uso y ejemplo:** [candidata devuelta de una regla ya publicada](proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada). Prueba: `supabase/tests/lf_nucleo_descartar_candidata_pg17.sql`, 11 casos por negocio.
 
 ### 1.8. plataforma.nucleo_reglas_efectivas_v1
 

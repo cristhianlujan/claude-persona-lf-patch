@@ -1,4 +1,5 @@
 # Analista: ficha para programar
+<!-- indice: {"tarea": "Pedir la ficha para programar una pantalla", "seccion": "llamada", "envio": "Desde el perfil Analista"} -->
 
 - **Qué hace:** controla una ficha contra las reglas publicadas y dice si se puede programar.
 - **Para quién es:** el Analista, al terminar de llenar la ficha. Skill: [`PROGRAMMING_ANALYSIS_LF`](../../../skills/programming_analysis/SKILL.md).

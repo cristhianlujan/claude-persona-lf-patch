@@ -51,3 +51,15 @@ done
 ```
 
 The first five are recent COMPLETED receipts; the final two are BLOCKED attempts. A BLOCKED result is an expected non-PASS classification, not an invocation error.
+
+## Aviso de workflows antes de la etiqueta (`queue_preflight.py`)
+
+El Train sincroniza con `main` los PRs atrasados. Su App no tiene permiso `workflows`: GitHub rechaza la sincronización cuando el PR y `main` cambiaron el mismo archivo de `.github/workflows/` y la mezcla produce una versión nueva. Los demás PRs que cambian workflows sí entran.
+
+| `workflow_sync.status` | Significado | Efecto |
+|---|---|---|
+| `OK` | El Train puede sincronizar los workflows | Ninguno |
+| `AUTHOR_SYNC_REQUIRED` | El Train fallaría; `files` y `notice` dicen dónde y qué hacer | `BLOCK_WORKFLOW_AUTHOR_SYNC_REQUIRED` (salida 2), o `WAIT_TRAIN` si además hay cola |
+| `UNAVAILABLE` | No se pudo consultar | Ninguno; el Train conserva su control |
+
+La respuesta vale para el `main_sha` que informa. Si `main` avanza antes de etiquetar, vuelve a correr la revisión. Solo lee: no amplía permisos ni sube cambios.

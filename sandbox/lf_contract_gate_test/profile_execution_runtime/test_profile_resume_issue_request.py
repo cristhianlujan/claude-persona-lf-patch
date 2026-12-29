@@ -13,6 +13,44 @@ valid_gate2 = runpy.run_path(str(Path(__file__).with_name("test_lf_profile_begin
 
 
 class NativeProfileIssueRequestTest(unittest.TestCase):
+    def test_selected_native_skills_before_output(self):
+        root = Path(self.tmp.name)
+        target = root / "profiles/example/SKILL.md"
+        target.parent.mkdir(parents=True)
+        target.write_text("synthetic")
+        run = "EXEC-PROFILE-GATE2-EXAMPLE"
+        request = dict(kind="SKILL_SELECTION_CONTINUATION", execution_id=run,
+                       skill_selection_decision={"selected_skill_codes":["EXAMPLE_REVIEW"]})
+        source = dict(outcome="SOURCE_BINDING_REQUIRED", execution_id=run, profile_code="P",
+                      target_repo=self.env["GITHUB_REPOSITORY"], source_revision_required="a"*40,
+                      target_path="profiles/example/SKILL.md", operation_plan=dict(
+                          status="READY", operation_code="EJECUCION_PERFIL_LF",
+                          profile_code="P", steps=list(range(11)), skills=[]))
+        runner = self.get_request.__globals__["main"]
+        for codes in (["EXAMPLE_REVIEW"], ["EXAMPLE_REVIEW", "OTHER_REVIEW"], []):
+            findings = [dict(finding_code="SKILL_NATIVE_SPEC_REQUIRED", skill_code=c,
+                             native_spec_contract="PRIVATE-MARKER") for c in codes]
+            findings.append(dict(finding_code="SKILL_SELECTION_LATE", skill_code="DONE"))
+            def edge(url, body, headers):
+                if body["action"] == "profile_native_source_bind_v1":
+                    return 200, source
+                return 200, dict(phase="NATIVE_MODEL_INPUT_READY", execution_id=run,
+                                 result=dict(late_skill_findings=findings))
+            with self.subTest(codes=codes), patch.dict(os.environ, self.env, GITHUB_SHA="a"*40), \
+                    patch.dict(runner.__globals__, {"oidc":lambda:"fixture", "call_json":edge}), \
+                    patch.object(Path, "cwd", return_value=root), patch("builtins.print") as log:
+                self.assertEqual(runner(request), 1)
+                raw = (root / "profile-native-continuation.json").read_text()
+                self.assertNotIn("PRIVATE-MARKER", raw + str(log.call_args_list))
+                receipt = json.loads(raw)
+                if codes:
+                    self.assertEqual(receipt["required_skill_codes"], codes)
+                    self.assertEqual(receipt["request_schema_version"], "LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1")
+                    self.assertNotIn("owning_chat_continuation", receipt)
+                else:
+                    self.assertEqual(receipt["required_input"], "NATIVE_PROFILE_RAW_OUTPUT")
+                    self.assertNotIn("required_skill_codes", receipt)
+
     def test_owner_decision_checkpoint_preserves_subject_without_logging_question(self):
         with patch.dict(os.environ, self.env, clear=True):
             record = runpy.run_path(str(SCRIPT), run_name="owner_wait")["record_incomplete_continuation"]
@@ -144,6 +182,136 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             receipt=(root/"profile-native-continuation.json").read_text()
             self.assertNotIn("PRIVATE-FIXTURE",receipt)
             self.assertEqual(json.loads(receipt)["code"],"PRIVATE_NATIVE_REPLAY_COMPLETED")
+            self.assertNotIn("replay_diagnostic",json.loads(receipt))
+            for reason, expected in (("PROFILE_NATIVE_SEMANTIC_RECORD_REJECTED", "PROFILE_NATIVE_SEMANTIC_RECORD_REJECTED"),
+                                     ("PRIVATE-FIXTURE", "PRIVATE_NATIVE_UNCLASSIFIED_FAILURE")):
+                def blocked_replay(request):
+                    replay(request)
+                    g["private_native_replay_diagnostic"]("SEMANTIC_OR_REPORT_RECORD",409,
+                        {"code":reason,"details":{"private":"PRIVATE-FIXTURE"}})
+                    return 1
+                with patch.dict(g,{"oidc":lambda:"fixture","call_json":lambda *a:(200,reply),"main":blocked_replay}), \
+                    patch.dict(os.environ,{"GITHUB_SHA":sha,"RUNNER_TEMP":self.tmp.name}):
+                    self.assertEqual(g["run_private_native_reference"]({"execution_id":eid,"ref":ref}),1)
+                receipt=(root/"profile-native-continuation.json").read_text()
+                self.assertNotIn("PRIVATE-FIXTURE",receipt)
+                self.assertEqual(json.loads(receipt)["replay_diagnostic"],
+                    {"stage":"SEMANTIC_OR_REPORT_RECORD","http_status":409,"code":expected})
+                self.assertIsNone(g["_PRIVATE_NATIVE_DIAGNOSTIC"].get())
+                self.assertFalse((root/"profile-native-output.json").exists())
+            # Real pack error before step 50, plus untrusted text and a nonnumeric suffix.
+            profile = SCRIPT.parents[1] / "profiles/process_architect"
+            validate = runpy.run_path(str(profile / "validators/validate_pack.py"))["validate"]
+            candidate = json.loads((profile / "examples/good_output.json").read_text())
+            candidate["evidence_map"][0]["source_ref"] = "fixtures/happy_path/input.json#/facts/ABSENT"
+            errors = validate(candidate)
+            self.assertIn("EVIDENCE_SOURCE_UNRESOLVED:0", errors)
+
+            def rejected_output(request):
+                g["private_native_replay_diagnostic"]("OUTPUT_VALIDATE", None, {
+                    "code":"PROFILE_BOUND_VALIDATOR_NOT_PASS",
+                    "validator_errors":errors + ["PRIVATE-MARKER", "UNKNOWN_PRIVATE_TOKEN:0",
+                                                 "EVIDENCE_SOURCE_UNRESOLVED:PRIVATE-MARKER"],
+                }, validator_ref="profiles/process_architect/validators/runtime_output.py")
+                return 1
+
+            with patch.dict(g, {"oidc":lambda:"fixture", "call_json":lambda *a:(200,reply),
+                                "main":rejected_output}), patch.dict(os.environ, {"GITHUB_SHA":sha,"RUNNER_TEMP":self.tmp.name}):
+                self.assertEqual(g["run_private_native_reference"]({"execution_id":eid,"ref":ref}),1)
+            raw = (root/"profile-native-continuation.json").read_text()
+            self.assertNotIn("PRIVATE-MARKER", raw)
+            self.assertNotIn("UNKNOWN_PRIVATE_TOKEN", raw)
+            result = json.loads(raw)
+            self.assertEqual((result["code"], result["failed_step"]), ("PRIVATE_NATIVE_REJECTED", 50))
+            self.assertIn("EVIDENCE_SOURCE_UNRESOLVED:0", result["replay_diagnostic"]["blocking_codes"])
+            self.assertIn("PRIVATE_NATIVE_UNCLASSIFIED_FAILURE", result["replay_diagnostic"]["blocking_codes"])
+            # Row ids and paths follow most codes, and some packs keep codes in sibling validators.
+            for ref_path, error, public in (
+                ("security_architect_lf/validators/runtime_output.py", "ACCESS_WITHOUT_RULE:PRIVATE-MARKER", "ACCESS_WITHOUT_RULE"),
+                ("process_architect/validators/runtime_output.py", "EMPTY_TEXT:$.PRIVATE-MARKER", "EMPTY_TEXT"),
+                ("process_architect/validators/runtime_output.py", "SIMULATION_RECEIPT_MISSING:73190486", "SIMULATION_RECEIPT_MISSING"),
+                ("ui_architect/validators/runtime_validate.py", "ACCEPTANCE_CHECK_MISSING", "ACCEPTANCE_CHECK_MISSING"),
+            ):
+                found = {}
+                token = g["_PRIVATE_NATIVE_DIAGNOSTIC"].set(found)
+                try:
+                    g["private_native_replay_diagnostic"]("OUTPUT_VALIDATE", None, {
+                        "code":"PROFILE_BOUND_VALIDATOR_NOT_PASS", "validator_errors":[error],
+                    }, validator_ref="profiles/" + ref_path)
+                finally:
+                    g["_PRIVATE_NATIVE_DIAGNOSTIC"].reset(token)
+                with self.subTest(error=error):
+                    self.assertEqual(found["blocking_codes"], [public])
+            # A server or transport failure is not a rejection of the submission.
+            def unavailable(request):
+                g["private_native_replay_diagnostic"]("OUTPUT_RECORD", 502, {"code":"PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED"})
+                return 1
+            with patch.dict(g, {"oidc":lambda:"fixture", "call_json":lambda *a:(200,reply),
+                                "main":unavailable}), patch.dict(os.environ, {"GITHUB_SHA":sha,"RUNNER_TEMP":self.tmp.name}):
+                self.assertEqual(g["run_private_native_reference"]({"execution_id":eid,"ref":ref}),1)
+            result = json.loads((root/"profile-native-continuation.json").read_text())
+            self.assertEqual(result["code"], "PRIVATE_NATIVE_REPLAY_BLOCKED")
+            self.assertNotIn("failed_step", result)
+            self.assertEqual(result["replay_diagnostic"]["code"], "PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED")
+            for reason, sqlstate in (("23505","23505"), ("REPAIR_PROFILE_NOT_CURRENT","P0001")):
+                def rpc_rejection(request):
+                    g["private_native_replay_diagnostic"]("OUTPUT_RECORD", 409, {
+                        "outcome":"BLOCKED", "code":reason, "sqlstate":sqlstate, "message":"PRIVATE-MARKER"})
+                    return 1
+                with patch.dict(g, {"oidc":lambda:"fixture", "call_json":lambda *a:(200,reply),
+                                    "main":rpc_rejection}), patch.dict(os.environ, {"GITHUB_SHA":sha,"RUNNER_TEMP":self.tmp.name}):
+                    self.assertEqual(g["run_private_native_reference"]({"execution_id":eid,"ref":ref}),1)
+                raw = (root/"profile-native-continuation.json").read_text()
+                self.assertNotIn("PRIVATE-MARKER", raw)
+                result = json.loads(raw)
+                self.assertEqual((result["code"],result["failed_step"],result["replay_diagnostic"]["code"]),
+                                 ("PRIVATE_NATIVE_REJECTED",50,reason))
+            def semantic_repair(request):
+                g["private_native_replay_diagnostic"]("SEMANTIC_REVIEW", 409, {
+                    "phase":"SEMANTIC_REPAIR_REQUIRED", "code":"PROFILE_NATIVE_SEMANTIC_FAILURE_RECORDED",
+                    "failed_checks":["evidence_supported","PRIVATE-MARKER",{"reason":"PRIVATE-MARKER"}],
+                    "next_step":"execute_profile", "next_action":"RESUME_SAME_RUN_VIA_D07",
+                    "source_refs":["PRIVATE-MARKER"]})
+                return 1
+            with patch.dict(g, {"oidc":lambda:"fixture", "call_json":lambda *a:(200,reply),
+                                "main":semantic_repair}), patch.dict(os.environ, {"GITHUB_SHA":sha,"RUNNER_TEMP":self.tmp.name}):
+                self.assertEqual(g["run_private_native_reference"]({"execution_id":eid,"ref":ref}),1)
+            raw = (root/"profile-native-continuation.json").read_text()
+            self.assertNotIn("PRIVATE-MARKER",raw)
+            result = json.loads(raw)
+            self.assertEqual((result["code"],result["failed_step"],result["failed_checks"],
+                              result["next_step"],result["next_action"]),
+                             ("PRIVATE_NATIVE_REJECTED",70,["evidence_supported"],"execute_profile","RESUME_SAME_RUN_VIA_D07"))
+            # Synthetic equivalents of the four rejected private submissions.
+            for stage, reason, step in (
+                ("OUTPUT_RECORD", "PROFILE_NATIVE_OUTPUT_RECORD_REJECTED", 50),
+                ("OUTPUT_VALIDATE", "OUTPUT_SHAPE_INVALID", 50),
+                ("SEMANTIC_OR_REPORT_RECORD", "PROFILE_NATIVE_SEMANTIC_RECORD_REJECTED", 70),
+                ("SEMANTIC_OR_REPORT_RECORD", "PRIVATE-MARKER", 70),
+                (None, None, 70),
+            ):
+                def resume(request):
+                    if stage is None:
+                        return g["complete_native_profile_semantic_and_report"](eid, {}, None, "", "", {})
+                    g["private_native_replay_diagnostic"](stage, 409, {
+                        "code":reason, "details":"PRIVATE-MARKER",
+                        "blocking_codes":["OUTPUT_SHAPE_INVALID","PRIVATE-MARKER",{}],
+                    })
+                    return 1
+                with self.subTest(stage=stage, reason=reason), patch.dict(g, {
+                    "oidc":lambda:"fixture","call_json":lambda *a:(200,reply),"main":resume
+                }), patch.dict(os.environ,{"GITHUB_SHA":sha,"RUNNER_TEMP":self.tmp.name}):
+                    self.assertEqual(g["run_private_native_reference"]({"execution_id":eid,"ref":ref}),1)
+                    raw=(root/"profile-native-continuation.json").read_text()
+                    self.assertNotIn("PRIVATE-MARKER",raw)
+                    result=json.loads(raw)
+                    self.assertEqual(result["code"],"PRIVATE_NATIVE_REJECTED" if stage else "PRIVATE_NATIVE_CONTINUATION_REQUIRED")
+                    self.assertEqual(result["failed_step" if stage else "next_step"],step)
+                    if stage:
+                        self.assertEqual(result["replay_diagnostic"]["blocking_codes"],
+                            ["OUTPUT_SHAPE_INVALID","PRIVATE_NATIVE_UNCLASSIFIED_FAILURE"])
+                        self.assertEqual(result["replay_diagnostic"]["code"],
+                            "PRIVATE_NATIVE_UNCLASSIFIED_FAILURE" if reason=="PRIVATE-MARKER" else reason)
             self.assertEqual(list(Path(self.tmp.name).glob("lf-private-native-*")),[])
         finally:
             os.chdir(old)
