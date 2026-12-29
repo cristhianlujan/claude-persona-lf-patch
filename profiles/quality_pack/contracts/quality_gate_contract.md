@@ -26,7 +26,7 @@ For any gate that may contribute to `PASS_TO_COMPOSER` or `PASS_WITH_RESTRICTION
 - derive currentness from the resolved revision, not from the candidate flag;
 - when provenance is required, resolve the receipt independently as a separate evidence object.
 
-The deterministic same-repository GitHub resolver is `validators/trusted_ref_resolver.py`. Steps 50, 60 and 70 of a completed profile execution named in the request are resolved from what the server read (`ServerEvidenceResolver` in `validators/validate_gate_bundle.py`). Unsupported providers remain unresolved; they cannot be converted to PASS from payload flags.
+The deterministic same-repository GitHub resolver is `validators/trusted_ref_resolver.py`. Steps 50, 60 and 70 of a completed profile execution named in the request and rules cited as `supabase://saly.nucleo_regla_versiones/<CODE>@<version>` (or `lf_ops`) are resolved from what the server read (`ServerEvidenceResolver` in `validators/trusted_ref_resolver.py`). Unsupported providers remain unresolved; they cannot be converted to PASS from payload flags.
 
 ## Five gates over a profile execution
 `E` is `supabase://public.lf_operation_execution_steps/<EXEC-PROFILE-GATE2-…>` and `H` the `raw_output_sha256` of its step 60. Each evidence object is `{"ref", "sha256": H, "observed": true}` and each ref also appears in `evidence_map`.

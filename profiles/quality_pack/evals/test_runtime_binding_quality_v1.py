@@ -120,6 +120,27 @@ class ExistingJudgeTests(unittest.TestCase):
         self.assertFalse(validate(payload)["valid"])
         self.assertFalse(validate(payload, resolved_source_refs={EXEC + "#50": {"content": "{}", "sha256": "0" * 64}})["valid"])
 
+    def test_published_rule_from_the_server(self):
+        ref = "supabase://saly.nucleo_regla_versiones/CASO-INVENTADO-001@2"
+        row = {"schema": "LF_RULE_SOURCE_V1", "ref": ref, "state": "PUBLICADA", "text": "x",
+               "sha256": "7a" * 32, "current": True}
+
+        def run(row, declared="7a" * 32, gate="semantic"):
+            payload, records = favorable()
+            content = json.dumps(row)
+            sources = {ref: {"content": content, "sha256": hashlib.sha256(content.encode()).hexdigest()}}
+            for step, record in records.items():
+                text = json.dumps(record)
+                sources[f"{EXEC}#{step}"] = {"content": text, "sha256": hashlib.sha256(text.encode()).hexdigest()}
+            payload["evidence_map"].append({"area": "regla", "source_ref": ref, "observed": "leída", "status": "VERIFICADO"})
+            payload["quality_gate_bundle"]["gates"][gate]["evidence"].append(
+                {"ref": ref, "sha256": declared, "observed": True})
+            return validate(payload, resolved_source_refs=sources)
+        self.assertEqual(run(row), {"valid": True, "errors": []})
+        self.assertFalse(run(row, declared="0" * 64)["valid"])
+        self.assertFalse(run({**row, "ref": ref + "1"})["valid"])
+        self.assertFalse(run({**row, "current": False}, gate="upstream")["valid"])
+
     def test_raw_binding(self):
         self.assertIn("SOURCE_SHA_MISMATCH:raw_output", validate(conservative(), raw_output_sha256="0" * 64)["errors"])
 
