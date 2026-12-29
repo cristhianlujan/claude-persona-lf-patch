@@ -246,6 +246,56 @@ def check_pre_stop_analysis(ctx, output, available):
     # impediment remain the selected specialist's judgment and official receipt.
 
 
+def repair_evidence_report(output, evidence):
+    """Verify declared decision links against caller-attested evidence, never producer URLs."""
+    if not isinstance(output, dict) or output.get("status") != "SYSTEMIC_REPAIR_SPEC":
+        return None
+    # The isolated consumer runs from a source checkout with only selector and
+    # construction directories on sys.path. Load the canonical sibling, not a plugin.
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "validation_report" / "validation_report.py"
+    spec = importlib.util.spec_from_file_location("lf_validation_report", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    report = module.ValidationReport(("choice", "origin", "prevention"), name="repair")
+    available = {e["ref"] for e in evidence if text(e.get("ref")) and text(e.get("requirement"))
+                 and e.get("material") not in (None, "", [], {})}
+    report.check("origin", len({e["ref"] for e in evidence if text(e.get("ref"))}) == len(evidence),
+                 "REPAIR_REFERENCE_AMBIGUOUS", "Provide one readback per distinct evidence reference.")
+
+    def rows(key):
+        value = output.get(key)
+        return [r for r in value if isinstance(r, dict)] if isinstance(value, list) else []
+
+    def grounded(row, key="evidence_refs"):
+        refs = row.get(key)
+        return (isinstance(refs, list) and bool(refs)
+                and all(text(ref) and ref in available for ref in refs))
+
+    options = rows("alternatives")
+    selected = output.get("selected_alternative")
+    report.check("choice", text(selected) and sum(o.get("id") == selected for o in options) == 1,
+                 "REPAIR_CHOICE_MISSING", "Select one declared alternative after resolving uncertainty.")
+    for field, key, domain in (
+            ("alternatives", "basis_refs", "choice"),
+            ("rejected_alternatives", "evidence_refs", "choice"),
+            ("historical_regressions", "evidence_refs", "origin"),
+            ("implementation_delta", "evidence_refs", "prevention")):
+        items = rows(field)
+        report.check(domain, bool(items) and len(items) == len(output[field]),
+                     "REPAIR_ROWS_REQUIRED", f"Provide structured {field}.")
+        for i, row in enumerate(items):
+            report.check(domain, grounded(row, key), "REPAIR_REFERENCE_UNATTESTED",
+                         f"Resolve {field}[{i}].{key} on the pinned execution and revision.")
+    for field, domain in (("systemic_root_cause", "origin"), ("hard_guard", "prevention")):
+        row = output.get(field)
+        report.check(domain, isinstance(row, dict) and grounded(row), "REPAIR_REFERENCE_UNATTESTED",
+                     f"Supply attested {field}.evidence_refs before review.")
+    report.write_report()
+    return report.result()
+
+
 def check_judgment(*, pinned_composition_inputs, trusted_output, trusted_provenance,
                    trusted_evidence, native_result, independence_required=False):
     """Check a native judgment against a reread exact plan and trusted evidence.
@@ -313,6 +363,9 @@ def check_judgment(*, pinned_composition_inputs, trusted_output, trusted_provena
                     "EVIDENCE_INVALID")
             available[e["ref"]] = e
         if native_result.get("verdict") == "PASS":
+            report = repair_evidence_report(trusted_output["output"], trusted_evidence)
+            if report and report["verdict"] != "PASS":
+                return block("REPAIR_EVIDENCE_REQUIRED", validation_report=report)
             check_pre_stop_analysis(ctx, trusted_output["output"], available)
         expected = {(identity(c["offer"]), c["criterion_ref"]): c for c in plan["criteria"]}
         seen, defects, pending = set(), [], []

@@ -448,6 +448,61 @@ def _structured_list_errors(payload, *, require_repair_artifacts=True):
     return errors
 
 
+def _design_trace_errors(payload):
+    """Compare claims already required by V06. Semantic sufficiency stays with step 70."""
+    errors = []
+
+    def rows(key):
+        items = payload.get(key)
+        return [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
+
+    def refs(row, key="evidence_refs"):
+        values = row.get(key)
+        return {r for r in values if _nonempty_string(r)} if isinstance(values, list) else set()
+
+    def distinct(collection, key):
+        seen = set()
+        for i, row in enumerate(rows(collection)):
+            raw = row.get(key)
+            value = " ".join(raw.casefold().split()) if isinstance(raw, str) else ""
+            if not value or value in seen:
+                errors.append(_error("DESIGN_DISTINCT_VALUE_REQUIRED", f"$.{collection}[{i}].{key}",
+                                     "Supply a distinct nonempty value. Relabelling a duplicate is insufficient."))
+            seen.add(value)
+
+    distinct("alternatives", "description")
+    distinct("planned_regressions", "case_id")
+    distinct("planned_regressions", "scenario")
+    protocols = []
+    for i, row in enumerate(rows("planned_regressions")):
+        protocol = row.get("test_protocol")
+        if isinstance(protocol, dict):
+            if protocol in protocols:
+                errors.append(_error("DESIGN_REPLAY_DUPLICATED", f"$.planned_regressions[{i}].test_protocol",
+                                     "Vary the setup, action or oracle to exercise a different escape path."))
+            protocols.append(protocol)
+    alternatives = {r["id"]: r for r in rows("alternatives") if _nonempty_string(r.get("id"))}
+    chosen = payload.get("selected_alternative")
+    rejected = [r["id"] for r in rows("rejected_alternatives") if _nonempty_string(r.get("id"))]
+    if set(rejected) != {key for key in alternatives if key != chosen} or len(set(rejected)) != len(rejected):
+        errors.append(_error("DESIGN_DISPOSITION_INCOMPLETE", "$.rejected_alternatives",
+                             "Reject each unselected option exactly once with its reason and evidence."))
+    for i, item in enumerate(rows("rejected_alternatives")):
+        if not _nonempty_string(item.get("reason")):
+            errors.append(_error("DESIGN_REASON_MISSING", f"$.rejected_alternatives[{i}].reason",
+                                 "Explain which outcome or risk rules out this option."))
+    if _nonempty_string(chosen) and chosen in alternatives:
+        basis = refs(alternatives[chosen], "basis_refs")
+        guard = payload.get("hard_guard")
+        if not isinstance(guard, dict) or not basis.intersection(refs(guard)):
+            errors.append(_error("DESIGN_GUARD_UNLINKED", "$.hard_guard.evidence_refs",
+                                 "Cite shared evidence for the chosen mechanism and its enforcement point."))
+        if not any(basis.intersection(refs(row)) for row in rows("implementation_delta")):
+            errors.append(_error("DESIGN_DELTA_UNLINKED", "$.implementation_delta",
+                                 "Bind the change to evidence used by the selected alternative."))
+    return errors
+
+
 def _decision_errors(payload):
     errors = []
     alternatives = payload.get("alternatives")
@@ -1120,6 +1175,8 @@ def validate(payload, evidence_manifest=None):
                 errors.append(_error("SYSTEMIC_SPEC_CAUSAL_CLAIM_NOT_ESTABLISHED", f"$.{field}.status"))
         if payload.get("repair_level") == "UNDETERMINED":
             errors.append(_error("SYSTEMIC_SPEC_REPAIR_LEVEL_UNDETERMINED", "$.repair_level"))
+        if payload.get("profile_pack_id") == V06_PACK_ID:
+            errors.extend(_design_trace_errors(payload))
         alternatives = payload.get("alternatives") or []
         if len(alternatives) < 3:
             errors.append(_error("ALTERNATIVES_INSUFFICIENT", "$.alternatives"))

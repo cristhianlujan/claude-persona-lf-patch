@@ -202,6 +202,43 @@ x["material_process_graph"]["edges"][0]["producer_evidence_refs"] = ["EV-NOT-OBS
 r = runtime_validate.validate(x, e)
 check("V06_EDGE_EVIDENCE_MUST_RESOLVE", "V06_EDGE_EVIDENCE_NOT_IN_MANIFEST" in codes(r), codes(r))
 
+# Same declared shape and counts can conceal a duplicate, a disconnected fix
+# and a missing transfer test. Exercise the real pack entry point, not a mock.
+def duplicate_design(x):
+    x["alternatives"][2]["description"] = "  " + x["alternatives"][0]["description"].upper()
+    x["rejected_alternatives"][1] = copy.deepcopy(x["rejected_alternatives"][0])
+    x["planned_regressions"][1]["scenario"] = x["planned_regressions"][0]["scenario"]
+    x["planned_regressions"][2]["case_id"] = x["planned_regressions"][0]["case_id"]
+
+
+def relabel_protocol(x):
+    plans = x["planned_regressions"]
+    plans[1]["test_protocol"] = copy.deepcopy(plans[0]["test_protocol"])
+
+
+def detach_choice(x):
+    chosen = next(a for a in x["alternatives"] if a["id"] == x["selected_alternative"])
+    chosen["basis_refs"] = [x["recurrence_evidence"][0]["ref"]]
+
+
+for label, mutations, expected in (
+        ("DUPLICATE_DESIGN", [duplicate_design],
+         {"DESIGN_DISTINCT_VALUE_REQUIRED", "DESIGN_DISPOSITION_INCOMPLETE"}),
+        ("RELABELLED_TEST", [relabel_protocol], {"DESIGN_REPLAY_DUPLICATED"}),
+        ("RECOVERY_ONLY", [detach_choice], {"DESIGN_GUARD_UNLINKED", "DESIGN_DELTA_UNLINKED"}),
+        ("SIMULTANEOUS", [duplicate_design, detach_choice],
+         {"DESIGN_DISTINCT_VALUE_REQUIRED", "DESIGN_DISPOSITION_INCOMPLETE",
+          "DESIGN_GUARD_UNLINKED", "DESIGN_DELTA_UNLINKED"})):
+    candidate, manifest = v06_pair()
+    for mutate in mutations:
+        mutate(candidate)
+    res = runtime_validate.validate(candidate, manifest)
+    check(label, not res["valid"] and expected <= codes(res), codes(res))
+    if duplicate_design in mutations:
+        paths = {item["path"] for item in res["errors"] if item["code"] == "DESIGN_DISTINCT_VALUE_REQUIRED"}
+        check(label + "_ALL_PATHS", paths == {"$.alternatives[2].description",
+              "$.planned_regressions[1].scenario", "$.planned_regressions[2].case_id"}, paths)
+
 failed = [x for x in RESULTS if not x[1]]
 for label, ok, detail in RESULTS:
     print(("ok   " if ok else "FAIL ") + label + ("" if ok else f"  {detail}"))

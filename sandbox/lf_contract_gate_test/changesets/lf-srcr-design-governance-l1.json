@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-srcr-design-governance-l1",
+  "paths": {
+    "profiles/systemic_root_cause_repair_lf/validators/runtime_validate.py": "TRANSVERSAL_ASSETS",
+    "profiles/systemic_root_cause_repair_lf/SKILL.md": "TRANSVERSAL_ASSETS",
+    "profiles/systemic_root_cause_repair_lf/evals/v06_edge_closure_cases.py": "TRANSVERSAL_ASSETS",
+    "docs/harness/consumo/calidad_profesional.md": "TRANSVERSAL_ASSETS",
+    "docs/harness/PLAN_MAESTRO.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-srcr-design-governance-l1.json": "CHANGESET_MANIFEST"
+  }
+}
