@@ -191,6 +191,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             for ref_path, error, public in (
                 ("security_architect_lf/validators/runtime_output.py", "ACCESS_WITHOUT_RULE:PRIVATE-MARKER", "ACCESS_WITHOUT_RULE"),
                 ("process_architect/validators/runtime_output.py", "EMPTY_TEXT:$.PRIVATE-MARKER", "EMPTY_TEXT"),
+                ("process_architect/validators/runtime_output.py", "SIMULATION_RECEIPT_MISSING:73190486", "SIMULATION_RECEIPT_MISSING"),
                 ("ui_architect/validators/runtime_validate.py", "ACCEPTANCE_CHECK_MISSING", "ACCEPTANCE_CHECK_MISSING"),
             ):
                 found = {}
@@ -203,6 +204,17 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     g["_PRIVATE_NATIVE_DIAGNOSTIC"].reset(token)
                 with self.subTest(error=error):
                     self.assertEqual(found["blocking_codes"], [public])
+            # A server or transport failure is not a rejection of the submission.
+            def unavailable(request):
+                g["private_native_replay_diagnostic"]("OUTPUT_RECORD", 502, {"code":"PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED"})
+                return 1
+            with patch.dict(g, {"oidc":lambda:"fixture", "call_json":lambda *a:(200,reply),
+                                "main":unavailable}), patch.dict(os.environ, {"GITHUB_SHA":sha,"RUNNER_TEMP":self.tmp.name}):
+                self.assertEqual(g["run_private_native_reference"]({"execution_id":eid,"ref":ref}),1)
+            result = json.loads((root/"profile-native-continuation.json").read_text())
+            self.assertEqual(result["code"], "PRIVATE_NATIVE_REPLAY_BLOCKED")
+            self.assertNotIn("failed_step", result)
+            self.assertEqual(result["replay_diagnostic"]["code"], "PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED")
             # Synthetic equivalents of the four rejected private submissions.
             for stage, reason, step in (
                 ("OUTPUT_RECORD", "PROFILE_NATIVE_OUTPUT_RECORD_REJECTED", 50),

@@ -95,9 +95,9 @@ def private_native_replay_diagnostic(stage, status, reply, *, validator_ref=None
                 known.add(node.value.removesuffix(":"))
 
     def public_code(value):
-        match = re.fullmatch(r"([A-Z][A-Z0-9_]{2,79})(?::([0-9]+)|:.*)?", value, re.DOTALL) if isinstance(value, str) else None
+        match = re.fullmatch(r"([A-Z][A-Z0-9_]{2,79})(?::([0-9]{1,3})|:.*)?", value, re.DOTALL) if isinstance(value, str) else None
         if match and match[1] in known:
-            # Keep a numeric index; never publish any other suffix.
+            # Keep a list index; a longer number may be a private identifier.
             return value if match[2] or ":" not in value else match[1]
         return "PRIVATE_NATIVE_UNCLASSIFIED_FAILURE"
 
@@ -423,6 +423,9 @@ def run_private_native_reference(request):
                 receipt.update(code="PRIVATE_NATIVE_CONTINUATION_REQUIRED", next_step=diagnostic["next_step"])
             elif diagnostic.get("code") == "PRIVATE_NATIVE_NONTERMINAL":
                 receipt["code"] = "PRIVATE_NATIVE_NONTERMINAL"
+            elif diagnostic.get("http_status", 0) >= 500:
+                # The server or its transport failed: nobody judged the submission.
+                receipt.update(code="PRIVATE_NATIVE_REPLAY_BLOCKED", replay_diagnostic=diagnostic)
             else:
                 receipt["replay_diagnostic"] = diagnostic
                 step = {"SOURCE_BIND":30, "PREPARE":40, "OUTPUT_RECORD":50, "OUTPUT_VALIDATE":50,
