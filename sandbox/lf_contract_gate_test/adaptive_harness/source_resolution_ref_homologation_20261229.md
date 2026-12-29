@@ -4,3 +4,6 @@ Scope 11 P5 / 52 Home is intentional, not progress. P5 0 of 11 authorized REDES_
 
 ### Transport readback of prior head 3ad32e6642b157af4e006872ff67a79e4dc5405f
 PASE 52638372939 / job 162893670041 SUCCESS: LF 109/109 read, 109 unclassified, 2 crossed contracts + 2 crossed projects blocked, 24 negatives in common scope, R09_REFERENCE_ROLLBACK_PASS. Native carrier 52638372806 / job 162893672594 failed before admission NATIVE_ISSUE_EVENT_BINDING_INVALID; header must be LF_SANDBOX_TRACKING_ISSUE per existing GitHubIssueDispatchReceiver. Corrected PR metadata only; new exact revision must be judged, no transfer. LF positive uses same handler under manifest fixture, not LF R09 invocation. A05/A08/A10 operational receipts intentionally pending.
+
+### Second transport readback
+Head 7321dd28da674def57addc7531cc087bed35e23d PASE 52638860125 / 162895337716 SUCCESS; same 109 LF unclassified, four cross rejections and preserved P5/Home receipts. Native judge 52638859942 / job 162895340299 failed preadmission NATIVE_STEP_CONFIG_INVALID: criteria lengths 133,120,105 exceeded prepare_steps <=100. PR config corrected to lengths 92,82,96; no judge code change; new head requires fresh qualification.
