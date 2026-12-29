@@ -202,6 +202,17 @@ x["material_process_graph"]["edges"][0]["producer_evidence_refs"] = ["EV-NOT-OBS
 r = runtime_validate.validate(x, e)
 check("V06_EDGE_EVIDENCE_MUST_RESOLVE", "V06_EDGE_EVIDENCE_NOT_IN_MANIFEST" in codes(r), codes(r))
 
+# A deliberately misleading yet well-formed choice must never acquire
+# semantic authority from the structural validator. Step 70 replays the
+# missing reservation against this proposal under CAUSAL_CLOSURE.
+symptom_only, manifest = v06_pair()
+winner = next(a for a in symptom_only["alternatives"] if a["id"] == symptom_only["selected_alternative"])
+winner.update(description="Extend the timeout and retry without reserving source identity.",
+              prevention="The divergence can still recur on the next apply.")
+floor = runtime_validate.validate(symptom_only, manifest)
+check("STRUCTURE_NEVER_GRANTS_QUALITY", floor["canonical_quality_accepted"] is False
+      and not floor.get("effect_authority"), floor["blocking_codes"])
+
 # Same declared shape and counts can conceal a duplicate, a disconnected fix
 # and a missing transfer test. Exercise the real pack entry point, not a mock.
 def duplicate_design(x):
