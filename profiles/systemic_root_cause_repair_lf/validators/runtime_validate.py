@@ -481,6 +481,11 @@ def _design_trace_errors(payload):
                 errors.append(_error("DESIGN_REPLAY_DUPLICATED", f"$.planned_regressions[{i}].test_protocol",
                                      "Vary the setup, action or oracle to exercise a different escape path."))
             protocols.append(protocol)
+    changes = set().union(*(refs(row) for row in rows("implementation_delta")))
+    for i, finding in enumerate(rows("omission_discovery")):
+        if finding.get("disposition") == "REQUIRED_CHANGE" and not refs(finding).intersection(changes):
+            errors.append(_error("DESIGN_FINDING_UNLINKED", f"$.omission_discovery[{i}].evidence_refs",
+                                 "Trace the required change to an implementation item using shared evidence."))
     alternatives = {r["id"]: r for r in rows("alternatives") if _nonempty_string(r.get("id"))}
     chosen = payload.get("selected_alternative")
     rejected = [r["id"] for r in rows("rejected_alternatives") if _nonempty_string(r.get("id"))]
@@ -497,7 +502,7 @@ def _design_trace_errors(payload):
         if not isinstance(guard, dict) or not basis.intersection(refs(guard)):
             errors.append(_error("DESIGN_GUARD_UNLINKED", "$.hard_guard.evidence_refs",
                                  "Cite shared evidence for the chosen mechanism and its enforcement point."))
-        if not any(basis.intersection(refs(row)) for row in rows("implementation_delta")):
+        if not basis.intersection(changes):
             errors.append(_error("DESIGN_DELTA_UNLINKED", "$.implementation_delta",
                                  "Bind the change to evidence used by the selected alternative."))
     return errors

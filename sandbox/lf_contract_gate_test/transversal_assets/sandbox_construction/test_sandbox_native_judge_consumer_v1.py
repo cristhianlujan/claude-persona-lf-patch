@@ -72,6 +72,7 @@ class CognitiveHandoff(unittest.TestCase):
         sources = composition_fixture()[2]
         rows = x["trusted_evidence"]
         for field, key in (("alternatives", "basis_refs"), ("rejected_alternatives", "evidence_refs"),
+                           ("omission_discovery", "evidence_refs"), ("challenger_review", "evidence_refs"),
                            ("historical_regressions", "evidence_refs"), ("implementation_delta", "evidence_refs"),
                            ("hard_guard", "evidence_refs"), ("systemic_root_cause", "evidence_refs")):
             for row in output[field] if isinstance(output[field], list) else [output[field]]:
@@ -94,6 +95,15 @@ class CognitiveHandoff(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "SEMANTIC_EVIDENCE_UNATTESTED"):
             prepare_judgment(pin, x["trusted_output"], rows, sources)
         rows[-1]["subject_revision"] = rows[0]["subject_revision"]
+        # Same entry point for cost, contracts and architecture. A true hash
+        # of the output does not attest an invented measurement or readback.
+        for dimension in ("COST_PERFORMANCE", "POLICIES_CONTRACTS", "ARCHITECTURE"):
+            finding = next(r for r in output["omission_discovery"] if r["dimension"] == dimension)
+            saved = finding["evidence_refs"]
+            finding["evidence_refs"] = ["fixture:unknown:" + dimension]
+            bind()
+            self.assertEqual(check_judgment(**x)["code"], "REPAIR_EVIDENCE_REQUIRED")
+            finding["evidence_refs"] = saved
         output["alternatives"][0]["basis_refs"] = ["fixture:absent"]
         output["hard_guard"]["evidence_refs"] = ["fixture:hash-only"]
         output["systemic_root_cause"]["evidence_refs"] = []

@@ -211,6 +211,12 @@ def duplicate_design(x):
     x["planned_regressions"][2]["case_id"] = x["planned_regressions"][0]["case_id"]
 
 
+def ignore_required_dimension(x):
+    finding = next(r for r in x["omission_discovery"] if r["dimension"] == "COST_PERFORMANCE")
+    finding["disposition"] = "REQUIRED_CHANGE"
+    finding["evidence_refs"] = [x["recurrence_evidence"][0]["ref"]]
+
+
 def relabel_protocol(x):
     plans = x["planned_regressions"]
     plans[1]["test_protocol"] = copy.deepcopy(plans[0]["test_protocol"])
@@ -221,9 +227,18 @@ def detach_choice(x):
     chosen["basis_refs"] = [x["recurrence_evidence"][0]["ref"]]
 
 
+# The V06 base uses REUSE_AS_IS throughout. Isolate the additional
+# trace invariant from the separate materiality/proof-obligation validator.
+linked, _ = v06_pair()
+ignore_required_dimension(linked)
+cost = next(r for r in linked["omission_discovery"] if r["dimension"] == "COST_PERFORMANCE")
+cost["evidence_refs"] = linked["implementation_delta"][0]["evidence_refs"]
+check("REQUIRED_CHANGE_TRACED", not runtime_validate._design_trace_errors(linked))
+
 for label, mutations, expected in (
         ("DUPLICATE_DESIGN", [duplicate_design],
          {"DESIGN_DISTINCT_VALUE_REQUIRED", "DESIGN_DISPOSITION_INCOMPLETE"}),
+        ("IGNORED_COST", [ignore_required_dimension], {"DESIGN_FINDING_UNLINKED"}),
         ("RELABELLED_TEST", [relabel_protocol], {"DESIGN_REPLAY_DUPLICATED"}),
         ("RECOVERY_ONLY", [detach_choice], {"DESIGN_GUARD_UNLINKED", "DESIGN_DELTA_UNLINKED"}),
         ("SIMULTANEOUS", [duplicate_design, detach_choice],

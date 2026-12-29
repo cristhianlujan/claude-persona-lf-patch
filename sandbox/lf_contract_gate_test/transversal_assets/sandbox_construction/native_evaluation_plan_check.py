@@ -281,6 +281,8 @@ def repair_evidence_report(output, evidence):
             ("alternatives", "basis_refs", "choice"),
             ("rejected_alternatives", "evidence_refs", "choice"),
             ("historical_regressions", "evidence_refs", "origin"),
+            ("omission_discovery", "evidence_refs", "origin"),
+            ("challenger_review", "evidence_refs", "choice"),
             ("implementation_delta", "evidence_refs", "prevention")):
         items = rows(field)
         report.check(domain, bool(items) and len(items) == len(output[field]),

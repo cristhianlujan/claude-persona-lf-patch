@@ -74,7 +74,7 @@ los pines anteriores y el juicio del paso 70 en el mismo contexto. Sin promoció
    Consultar EKB por familia, contrato y frontera. En una recurrencia explicar qué dejó sin cubrir
    la reparación anterior. Registrar la evidencia o declarar que falta.
 2. En el Reparador usar el catálogo dinámico y la cápsula de SKILL.md. Justificar dimensiones
-   descartadas en challenger_review. Explicar en alternatives la prevención, alcance, costo,
+   descartadas en omission_discovery y contrastar objeciones en challenger_review. Explicar en alternatives la prevención, alcance, costo,
    reutilización, reversibilidad e idempotencia. Descartar alternativas inseguras antes de comparar
    las viables por prevención, crecimiento compatible, riesgo y costo medido. Si una incertidumbre
    puede invertir el resultado, usar NEEDS_MORE_EVIDENCE sin selección definitiva.
@@ -82,7 +82,8 @@ los pines anteriores y el juicio del paso 70 en el mismo contexto. Sin promoció
    comparte al menos una referencia con el control y una con el cambio. Planificar casos distintos
    de reproducción, transferencia y control negativo con oráculos observables.
 4. En el consumidor de construcción, entregar por referencia en trusted_evidence los soportes de
-   alternativas, descartes, causa, historial, control y cambio. El emisor competente resuelve las
+   alternativas, descartes, dimensiones, objeciones, causa, historial, control y cambio. Cada
+   REQUIRED_CHANGE comparte evidencia con al menos un elemento de implementation_delta. El emisor competente resuelve las
    referencias en la ejecución y revisión fijadas. Ante REPAIR_EVIDENCE_REQUIRED resolver los
    faltantes del informe y volver a preparar el mismo juicio. Nunca fabricar referencias comunes.
 5. G05 comprueba coherencia y referencias. El juez existente contrasta que las opciones sean
