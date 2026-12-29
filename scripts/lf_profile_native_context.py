@@ -99,6 +99,33 @@ def prepare_step50(execution, profile, read_authorized, descriptors, lesson, cou
     return rendered
 
 
+def profile_source_authority_projection_sql(profile_expression):
+    """Single bounded projection used by the authorized native selection reader.
+
+    The expression is supplied only by the fixed owning-query call site, not
+    by model input. Policy and source rows are read in the same DB snapshot.
+    """
+    if profile_expression not in ("e.target_code", "p_profile_code"):
+        raise ValueError("Recover the fixed source projection call site")
+    return f"""
+      SELECT jsonb_build_object(
+        'source_rows', coalesce((SELECT jsonb_agg(jsonb_build_object(
+          'codigo_activo', a.codigo_activo, 'tipo_activo', a.tipo_activo,
+          'estado_operativo', a.estado_operativo, 'runtime_estado', a.runtime_estado))
+          FROM public.v_lf_fuente_operativa a WHERE a.codigo_activo={profile_expression}), '[]'::jsonb),
+        'policy_rows', coalesce((SELECT jsonb_agg(jsonb_build_object(
+          'policy_code', p.policy_code, 'policy_version', p.policy_version,
+          'policy_sha', p.policy_sha,
+          'recomputed_sha', encode(sha256(convert_to(p.policy_payload::text,'UTF8')),'hex'),
+          'authority', p.policy_payload->'operational_authority_contract',
+          'rules', p.policy_payload->'rules',
+          'resolution_order', p.policy_payload->'resolution_order'))
+          FROM public.lf_policy_versions p
+          WHERE p.policy_code='POL-LF-SOURCE-RESOLUTION' AND p.status='ACTIVE'
+            AND p.superseded_at IS NULL), '[]'::jsonb))
+    """
+
+
 def current_selection_sql(execution, profile, required_runs):
     """For the authorized owner only, with IDs from the current admitted selection."""
     if (not isinstance(required_runs, list) or len(set(required_runs)) != len(required_runs)
@@ -154,7 +181,9 @@ def current_selection_sql(execution, profile, required_runs):
                    FROM public.lf_router_product_context_v1(
                      e.handoff->>'literal_request', e.handoff->'scope') AS r(resolution)))
            END AS module_resolution,
-           e.admission->'eligible' AS eligible, e.admission AS source_eligibility, '{ids}'::jsonb AS required_runs,
+           e.admission->'eligible' AS eligible, e.admission AS source_eligibility,
+           ({profile_source_authority_projection_sql('e.target_code')}) AS source_authority_projection,
+           '{ids}'::jsonb AS required_runs,
            coalesce((
              SELECT jsonb_agg(to_jsonb(i) ORDER BY selected.pos)
              FROM jsonb_array_elements_text('{ids}'::jsonb) WITH ORDINALITY selected(id,pos)
@@ -277,8 +306,9 @@ def _declared_source_context(prepared, binding, output_code, fact, expected_reso
     refs = obj(declaration.get("fact_resolver_refs"))
     resolver = declaration.get("resolver_id")
     material = obj(declaration.get("material_source"))
-    report.check("declaration", len(selected) == 1 and set(refs) == {fact}
-                 and isinstance(refs.get(fact), str) and bool(refs[fact].strip())
+    facts = (fact,) if isinstance(fact, str) else fact
+    report.check("declaration", len(selected) == 1 and set(refs) == set(facts)
+                 and all(isinstance(refs.get(f), str) and bool(refs[f].strip()) for f in facts)
                  and resolver == expected_resolver
                  and material.get("mode") == "VERIFIED_LEDGER_READBACK"
                  and all(isinstance(material.get(k), str) and bool(material[k].strip())
@@ -299,7 +329,8 @@ def _finish_declared_source(report, occurrence, binding, output_code, resolver, 
         "producer_digest": binding["producer_definition_sha256"],
         "resolver_id": resolver, "source_head_sha": rev,
         "fixture_only": False, "effect_authority": False,
-        "facts": {fact: {"resolver_ref": refs[fact], "value": True}},
+        "facts": {f: {"resolver_ref": refs[f], "value": True}
+                  for f in ((fact,) if isinstance(fact, str) else fact)},
     }}
 
 def declared_profile_source_readback(*, prepared, binding, output_code, source,
@@ -379,6 +410,69 @@ def declared_profile_canonical_source_readback(*, prepared, binding, output_code
                  and item is not None and expected_digest == "sha256:" + item["sha256"],
                  "SOURCE_READBACK_DIGEST_MISMATCH", "Recover the provider's independently pinned digest.")
     return _finish_declared_source(report, occurrence, binding, output_code, resolver, rev, fact, refs)
+
+
+def declared_profile_authority_source_readback(*, prepared, binding, output_code, source,
+                                               expected_digest, read_step):
+    """Project official registry authority and family for a profile, before hydration.
+
+    Only the carrier's occurrence-bound snapshot is accepted. This qualifies
+    the PERFIL family, not migration, image, other families or effect authority.
+    """
+    facts = ("source_authority_supabase", "source_family_classified")
+    report, occurrence, binding, refs, resolver, sealed, is_sha = _declared_source_context(
+        prepared, binding, output_code, facts, "LF_SUPABASE_READBACK_V1")
+    source = source if isinstance(source, dict) else {}
+    execution = occurrence.get("execution_id")
+    profile, rev = (source.get(k) for k in ("profile_code", "source_revision_required"))
+    source_ok = (source.get("execution_id") == execution and isinstance(execution, str)
+                 and isinstance(profile, str) and re.fullmatch(r"[A-Za-z0-9_-]+", profile)
+                 and source.get("target_type") == "PERFIL" and is_sha(rev, 40)
+                 and is_sha(source.get("policy_sha"), 64)
+                 and isinstance(source.get("policy_version"), str)
+                 and bool(source["policy_version"]))
+    report.check("source", source_ok, "SOURCE_AUTHORITY_BINDING_MISMATCH",
+                 "Recover the admitted profile, source revision and active policy pin.")
+    ref = f"supabase://public.v_lf_fuente_operativa/{profile}" if source_ok else None
+    item = resolved_evidence(execution, [ref], read_artifact=lambda *_: None,
+                             read_step=read_step, read_blob=lambda *_: None).get(ref) \
+        if source_ok and sealed and callable(read_step) else None
+    try:
+        result = json.loads(item["content"]) if item else {}
+    except (ValueError, TypeError):
+        result = {}
+    result = result if isinstance(result, dict) else {}
+    rows = result.get("source_rows")
+    policies = result.get("policy_rows")
+    row = rows[0] if isinstance(rows, list) and len(rows) == 1 and isinstance(rows[0], dict) else {}
+    policy = policies[0] if isinstance(policies, list) and len(policies) == 1 and isinstance(policies[0], dict) else {}
+    authority = policy.get("authority")
+    authority = authority if isinstance(authority, dict) else {}
+    report.check("source", policy.get("policy_code") == "POL-LF-SOURCE-RESOLUTION"
+                 and policy.get("policy_version") == source.get("policy_version")
+                 and policy.get("policy_sha") == source.get("policy_sha")
+                 and policy.get("recomputed_sha") == source.get("policy_sha")
+                 and authority.get("authority_system") == "SUPABASE"
+                 and authority.get("operational_source") == "public.v_lf_fuente_operativa"
+                 and all(isinstance(authority.get(k), dict) and authority[k].get("authority") is False
+                         for k in ("github", "google_drive", "google_docs_sheets")),
+                 "SOURCE_AUTHORITY_POLICY_UNPROVEN", "Use the exact active policy, never storage as authority.")
+    rules = policy.get("rules")
+    order = policy.get("resolution_order")
+    report.check("source", isinstance(rules, list)
+                 and "CLASSIFY_SOURCE_FAMILY_BEFORE_HYDRATION" in rules
+                 and isinstance(order, list)
+                 and order[:3] == ["ACT-0001", "public.v_lf_fuente_operativa", "CANONICAL_ID"]
+                 and row.get("codigo_activo") == profile
+                 and row.get("tipo_activo") == source.get("target_type") == "PERFIL"
+                 and isinstance(row.get("estado_operativo"), str)
+                 and row["estado_operativo"] not in ("ELIMINADO", "ARCHIVADO", "BLOQUEADO", ""),
+                 "SOURCE_FAMILY_NOT_CLASSIFIED", "Resolve one official profile row; do not infer from URL or similarity.")
+    report.check("digest", isinstance(expected_digest, str)
+                 and expected_digest.startswith("sha256:") and is_sha(expected_digest[7:], 64)
+                 and item is not None and expected_digest == "sha256:" + item["sha256"],
+                 "SOURCE_READBACK_DIGEST_MISMATCH", "Recover the provider's independently pinned digest.")
+    return _finish_declared_source(report, occurrence, binding, output_code, resolver, rev, facts, refs)
 
 
 def jit_ekb_refs(profile_output):
