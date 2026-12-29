@@ -95,8 +95,10 @@ def program_spec(config):
             if not report.check(domain, isinstance(item, dict), pred_code,
                                 {"action": "Supply a predecessor object."}):
                 continue
-            report.check(domain + ".keys", set(item) == {"exit_comment_id", "receipt_sha256"},
-                         pred_code, {"action": "Supply only exit_comment_id and receipt_sha256."})
+            report.check(domain + ".keys", set(item) in ({"exit_comment_id", "receipt_sha256"},
+                                                        {"exit_comment_id", "receipt_sha256", "legacy_terminal"})
+                         and ("legacy_terminal" not in item or item["legacy_terminal"] is True),
+                         pred_code, {"action": "Supply exit_comment_id, receipt_sha256 and optional explicit legacy_terminal=true."})
             cid = item.get("exit_comment_id")
             if report.check(domain + ".exit_comment_id", type(cid) is int and cid > 0, pred_code,
                             {"action": "Supply a positive integer comment ID."}):
@@ -195,6 +197,28 @@ def verify_predecessors(receiver, spec, stages, identity):
     for item in spec["predecessors"]:
         material = read_exit(receiver, item)
         prog = material.get("program")
+        if item.get("legacy_terminal") is True:
+            # Explicit evidence-only origin: no historical stage or authority
+            # is retroactively declared. Archive verification precedes claim.
+            producer = material.get("local_mandate") or {}
+            require(len(spec["predecessors"]) == 1 and not stage["depends_on"]
+                    and "program" not in material
+                    and producer.get("repository") == receiver.repo
+                    and producer.get("tracking_issue") == receiver.issue
+                    and producer.get("pr_number") == receiver.pr_number
+                    and producer.get("branch") == receiver.branch
+                    and producer.get("scope") == "PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+                    and isinstance(producer.get("mandate_sha256"), str)
+                    and HEX64.fullmatch(producer["mandate_sha256"])
+                    and material.get("next_action") == "RECOVER_CANONICAL_PARENT_CONTRACT"
+                    and type(material.get("contracts_consumed")) is int
+                    and material["contracts_consumed"] > 0
+                    and material.get("terminal_response_allowed") is False,
+                    "PROGRAM_LEGACY_TERMINAL_ORIGIN_INVALID")
+            verified.append({"exit_comment_id": item["exit_comment_id"],
+                             "receipt_sha256": item["receipt_sha256"], "stage_id": None,
+                             "legacy_terminal": True, "local_mandate": producer})
+            continue
         require(isinstance(prog, dict) and prog.get("program_sha256") == identity["program_sha256"],
                 "PROGRAM_PREDECESSOR_FOREIGN_PROGRAM")
         prev = prog.get("stage_id")
@@ -276,7 +300,11 @@ def _owner(admissions, exit_id):
 
 
 def stage_key(program_sha256, verified_item):
-    producer = (verified_item.get("local_mandate") or {}).get("pr_number")
+    local = verified_item.get("local_mandate") or {}
+    if verified_item.get("legacy_terminal") is True:
+        # Same legacy origin cannot fork by switching program identity or exit.
+        return "legacy-terminal:" + local["mandate_sha256"]
+    producer = local.get("pr_number")
     require(type(producer) is int and producer > 0, "PROGRAM_PREDECESSOR_NOT_AUTHENTICATED")
     return f"stage:{program_sha256}:{verified_item['stage_id']}:pr{producer}"
 
