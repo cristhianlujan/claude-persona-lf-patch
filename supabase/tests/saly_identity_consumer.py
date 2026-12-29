@@ -96,7 +96,8 @@ def contextual_home(readback):
         'receipt_ref':r['evidence_ref'],'policy_sha256':readback['policy_sha256'],
         'manifest_sha256':readback['manifest_sha256'],'context':ctx}
     boundary_path=ROOT/'profiles/ui_architect/validators/validate_composer_payload_boundary.py'
-    assert hashlib.sha1(b'blob '+str(len(boundary_path.read_bytes())).encode()+b'\\0'+boundary_path.read_bytes()).hexdigest()=='51683d3a7ba3d4aca86d6667d8951e32205461c3'
+    PINS[boundary_path]='51683d3a7ba3d4aca86d6667d8951e32205461c3'
+    checked(boundary_path)
     spec=importlib.util.spec_from_file_location('ui_v6_boundary',boundary_path)
     boundary=importlib.util.module_from_spec(spec);spec.loader.exec_module(boundary)
     candidate['composer_payload']=boundary.build_composer_payload(d)
