@@ -1,0 +1,9 @@
+{
+  "solution_ref": "saly-native-ci-evidence-reconciliation",
+  "paths": {
+    ".github/workflows/lf-edge-deploy-credential-readback.yml": "WORKFLOW",
+    "scripts/lf_native_ci_evidence_reconcile.py": "RUNTIME_TESTING",
+    "supabase/migrations/20261215223000_lf_saly_ci_receipt_scope_ekb_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-native-ci-evidence-reconciliation.json": "CHANGESET_MANIFEST"
+  }
+}
