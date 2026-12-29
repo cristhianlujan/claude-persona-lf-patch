@@ -1,0 +1,20 @@
+{
+  "source_candidate": {
+    "pr": 8056,
+    "revision": "056bf7afec213cccd3ec73415c3c694c494e67a2"
+  },
+  "stages": [
+    {
+      "id": "SRCR_L1_OPERATIONAL_RECONCILIATION",
+      "depends_on": [],
+      "acceptance": [
+        "Cadena histórica, alcance y recibo exactos autenticados; sin transferir PASS anterior.",
+        "Preservar presupuesto D07, contrato padre D06 y exclusividad de sucesión.",
+        "Negativos de cadena y etapa; no reabrir ejecución histórica ni conceder efectos.",
+        "Readback por ejecución y pin: rechazar ausencia, hash falso y fuente ajena.",
+        "G05 antecede al juicio y devuelve todos los fallos sin exponer referencias.",
+        "Delimitar fuentes no admitidas y autoridad; sin activar ni publicar."
+      ]
+    }
+  ]
+}

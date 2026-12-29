@@ -11,6 +11,10 @@
     "sandbox/lf_contract_gate_test/adaptive_harness/srcr_l1_behavior_qualification_8308.md": "RUNTIME_TESTING",
     "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/program_continuity.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_program_continuity.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/srcr_l1_operational_reconciliation_plan.json": "RUNTIME_TESTING"
   }
 }

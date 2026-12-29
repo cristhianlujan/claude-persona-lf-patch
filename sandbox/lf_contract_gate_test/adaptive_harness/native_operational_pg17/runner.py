@@ -2553,15 +2553,60 @@ def historical_transport_lines(load_source):
         return {}
 
 
-def native_setup_failure_before_admission(source,log,load_source=None):
+def historical_pre_admission_observations_only(log, current_run_id):
+    """Distinguish authenticated historical observations from current repair.
+    Every observation must match its paired exact bootstrap proof, in order.
+    Unpaired/current/authority-bearing incidents remain a hard blocker.
+    """
+    pending=None
+    for line in log.splitlines():
+        if "LF_RECOVERY_INCIDENT=" in line:
+            if pending is not None or not str(current_run_id or "").isdigit():
+                return False
+            try:
+                record=json.loads(line.split("LF_RECOVERY_INCIDENT=",1)[1])
+                incident=record["incident"]
+                obs=incident["observations"]
+                attempt=record["attempts_readback"]
+                if not (record.get("authority_verified") is False and record.get("effect_authority") is False
+                        and incident.get("effect_authority") is False and incident.get("origin")=="GitHub Actions"
+                        and obs.get("admission_started") is False and obs.get("attempts_charged") is False
+                        and type(obs.get("run_id")) is int and 0<obs["run_id"]<int(current_run_id)
+                        and type(obs.get("job_id")) is int and obs["job_id"]>0 and obs.get("run_attempt")==1
+                        and obs.get("conclusion")=="failure"
+                        and re.fullmatch(r"[0-9a-f]{40}",obs.get("head_sha",""))
+                        and re.fullmatch(r"[0-9a-f]{64}",obs.get("terminal_log_sha256",""))
+                        and incident.get("artifact_sha256")==obs["terminal_log_sha256"]
+                        and incident.get("mandate")=="unadmitted:"+obs["head_sha"]
+                        and attempt.get("mandate")==incident["mandate"] and attempt.get("verified") is False
+                        and attempt.get("reason")=="Pre-admission observation only"):
+                    return False
+                pending={k:obs[k] for k in ("run_id","job_id","head_sha","terminal_log_sha256",
+                                           "admission_started","attempts_charged")}
+            except (ValueError,KeyError,TypeError,AttributeError):
+                return False
+        elif "LF_NATIVE_PRE_ADMISSION_SETUP_FAILURE=" in line or "LF_PASE_PRE_ADMISSION_SETUP_FAILURE=" in line:
+            try:
+                proof=json.loads(line.split("SETUP_FAILURE=",1)[1])
+            except (ValueError,IndexError):
+                return False
+            if pending is None or proof!=pending:
+                return False
+            pending=None
+    return pending is None
+
+
+def native_setup_failure_before_admission(source,log,load_source=None,*,current_run_id=None):
     """Prove the old native runner failed before either parent or child admission."""
     import ast
     try:
         if any(marker in log for marker in (
                 "NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=",
                 "NATIVE_PG17_CONSUMED=", "NATIVE_CLAIM_TRANSPORT=",
-                "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=", "LF_RECOVERY_INCIDENT=",
+                "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=",
                 "NATIVE_PG17_PARENT_TERMINAL=")):
+            return False
+        if not historical_pre_admission_observations_only(log,current_run_id):
             return False
         lines=source.splitlines()
         try:
@@ -2990,7 +3035,7 @@ def verified_native_bootstrap_failure(receiver,run,job):
         fetched = subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
                                  capture_output=True,encoding="utf-8",timeout=30,check=False)
         return fetched.stdout if fetched.returncode==0 else None
-    if not (native_setup_failure_before_admission(source.stdout,decoded,historical_source)
+    if not (native_setup_failure_before_admission(source.stdout,decoded,historical_source,current_run_id=run['id'])
             or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)
             or native_tracking_bootstrap_failure(decoded,historical_source,run,job,receiver.pr_number)):
         return False
@@ -3251,8 +3296,13 @@ def read_ancestry(receiver,old):
         raise
 
 
-def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correction=None,config_correction=None):
-    """Read all prior eligible native/PASE archives for this exact mandate."""
+def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correction=None,config_correction=None,
+                              through_run=None):
+    """Read all prior eligible native/PASE archives for this exact mandate.
+
+    An explicit legacy predecessor is resolved under its original mandate
+    through the exact terminal run before a successor can consume it.
+    """
     import urllib.parse
     started=time.monotonic()
     root=f"repos/{receiver.repo}/actions"
@@ -3274,6 +3324,19 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
     require(pr.get("number")==receiver.pr_number and isinstance(pr.get("created_at"),str),code)
     older=sorted((r for r in prior_runs_of_current_pr(runs,pr["created_at"],receiver.run)
                   if recovery_channel(r) is not None),key=lambda r:r["id"])
+    if through_run is not None:
+        require(initial is None and tracking_correction is None and config_correction is None
+                and type(through_run) is int and through_run<int(receiver.run),code)
+        older=[r for r in older if r["id"]<=through_run]
+    elif initial is not None and initial.get("legacy_history_verified") is True:
+        # The prefix was authenticated under its producing mandate by
+        # read_program_predecessor; only the successor suffix remains.
+        transfer=initial.get("program_transfer",{})
+        require(transfer.get("target_mandate")==mandate
+                and transfer.get("predecessor",{}).get("legacy_terminal") is True
+                and transfer["predecessor"].get("local_mandate")==initial["proof"]["mandate"]
+                and initial.get("source_run_id")==initial["proof"]["source_run_id"],code)
+        older=[r for r in older if r["id"]>int(initial["source_run_id"])]
     archives=[]
     proven_pre_admission=0
     helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
@@ -3343,6 +3406,23 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
                 print("LF_NATIVE_TERMINAL_ARCHIVE_GAP="+compact(gap),flush=True)
                 continue
         require(len(found)==1 and type(found[0].get("id")) is int,code)
+        # The authenticated program seed was already read from the exact
+        # predecessor archive. In a same-PR successor it also appears in the
+        # history listing. Do not rebind it as current mandate or double-count.
+        if (initial is not None and initial.get("program_transfer")
+                and str(run["id"])==initial.get("source_run_id")):
+            transfer=initial["program_transfer"]
+            require(transfer.get("target_mandate")==mandate
+                    and transfer.get("predecessor",{}).get("local_mandate")==initial["proof"]["mandate"]
+                    and found[0]["id"]==initial.get("artifact_id")
+                    and found[0].get("digest")==initial.get("archive_digest")
+                    and old==initial.get("source_head_sha")
+                    and run.get("conclusion")=="success"
+                    and selected[0].get("conclusion")=="success",code)
+            print("LF_NATIVE_PROGRAM_PREDECESSOR_RECOGNIZED="+compact({
+                "source_run_id":str(run["id"]),"archive_digest":found[0]["digest"],
+                "attempts_used":initial["proof"]["attempts_used"],"effect_authority":False}),flush=True)
+            continue
         downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
             capture_output=True,check=False,timeout=30)
         require(downloaded.returncode==0,"NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:COMMAND_FAILED")
@@ -3379,12 +3459,14 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
                     and a.get("source_run_id")==config_correction["source_run_id"]
                     and a.get("archive_digest")==config_correction["archive_digest"] for a in archives),code)
     result=consolidate_recovery_archives(archives,initial)
+    if through_run is not None:
+        require(result is not None and result["source_run_id"]==str(through_run),code)
     print("LF_NATIVE_HISTORY_TIMING="+compact({
         "eligible_runs":len(older),"verified_archives":len(archives),
         "proven_pre_admission":proven_pre_admission,
         "elapsed_ms":round((time.monotonic()-started)*1000),
         "effect_authority":False}),flush=True)
-    return result
+    return archives if through_run is not None else result
 
 
 def program_prior_recovery(receiver,program,mandate):
@@ -3466,8 +3548,12 @@ def read_program_predecessor(receiver,program,mandate,predecessor,*,include_rece
     require(downloaded.returncode==0,code)
     helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
     try:
+        legacy_history=None
+        if predecessor.get("legacy_terminal") is True:
+            legacy_history=previous_recovery_receipt(receiver,predecessor["local_mandate"],through_run=int(run_id))
         prior=helper["read_program_recovery_archive"](downloaded.stdout,found[0],source,
-            material,predecessor,admitted_program_binding(program),mandate,include_receipt=include_receipt)
+            material,predecessor,admitted_program_binding(program),mandate,include_receipt=include_receipt,
+            verified_legacy_history=legacy_history)
     except (ValueError,KeyError,TypeError,OSError) as exc:
         raise RuntimeError(code) from exc
     require(receiver.gh(f"{root}/runs/{run_id}")==source
