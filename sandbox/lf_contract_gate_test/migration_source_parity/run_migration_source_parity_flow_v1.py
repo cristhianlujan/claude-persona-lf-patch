@@ -26,6 +26,19 @@ ROOT = Path(__file__).resolve().parents[3]
 CODE_ROOT = ROOT  # trusted code location; ROOT may be rebound to a data checkout
 PARITY_ADAPTER = ROOT / "sandbox/lf_contract_gate_test/lf_migration_source_parity.py"
 POSTGRES_IMAGE = "public.ecr.aws/docker/library/postgres:17.6"
+# La misma imagen, fijada por digest, en la copia de Docker Hub que publica Google.
+POSTGRES_FALLBACK_IMAGE = (
+    "mirror.gcr.io/library/postgres"
+    "@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929"
+)
+# (origen, segundos de espera si falla). El límite de Amazon es mensual y por IP:
+# esperar no lo resuelve, así que primero se cambia de origen.
+IMAGE_ATTEMPTS = (
+    (POSTGRES_IMAGE, 0),
+    (POSTGRES_FALLBACK_IMAGE, 5),
+    (POSTGRES_IMAGE, 15),
+    (POSTGRES_FALLBACK_IMAGE, None),
+)
 CUTOVER = "20260808031006"
 CLASSIFICATION_BASELINE_END = "20261005203801"
 CLASSIFICATION_BASELINE_GIT_SHA = "db2a8174b43ff034fa8004bebb4e7af965a0bf08"
@@ -135,14 +148,19 @@ def _pg_env() -> dict[str, str]:
     return env
 
 
+def _error_detail(proc: subprocess.CompletedProcess[str]) -> str:
+    lines = [line for line in proc.stderr.strip().splitlines() if "docker run --help" not in line and line.strip()]
+    return lines[-1] if lines else f"rc={proc.returncode}"
+
+
 def _psql(sql: str, *, env: dict[str, str]) -> str:
-    for wait in (5, 15, None):
+    for image, wait in IMAGE_ATTEMPTS:
         proc = subprocess.run(
             [
                 "docker", "run", "--rm",
                 "-e", "PGHOST", "-e", "PGPORT", "-e", "PGUSER",
                 "-e", "PGPASSWORD", "-e", "PGDATABASE", "-e", "PGSSLMODE",
-                POSTGRES_IMAGE,
+                image,
                 "psql", "-X", "-v", "ON_ERROR_STOP=1", "--csv", "-t", "-c", sql,
             ],
             cwd=ROOT,
@@ -157,10 +175,10 @@ def _psql(sql: str, *, env: dict[str, str]) -> str:
         # Un error de la consulta trae otro código y no se repite.
         if proc.returncode != 125 or wait is None:
             break
+        print(f"WARN_LF_MIGRATION_PARITY_IMAGE_UNAVAILABLE image={image} detail={_error_detail(proc)}", file=sys.stderr)
         time.sleep(wait)
     if proc.returncode != 0:
-        lines = [line for line in proc.stderr.strip().splitlines() if "docker run --help" not in line and line.strip()]
-        detail = lines[-1] if lines else f"rc={proc.returncode}"
+        detail = _error_detail(proc)
         raise RuntimeError(f"FAIL_LF_MIGRATION_PARITY_DB_QUERY:{detail}")
     return proc.stdout
 

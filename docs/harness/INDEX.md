@@ -13,6 +13,8 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 
 | Qué quiero hacer | Guía | Entrada a usar |
 |---|---|---|
+| Actualizar un perfil existente por Issue | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#camino-normal) | Issue con lf-profile-resume-governed (abrir) y lf-profile-update-governed (lotes) |
+| Corregir un envío de actualización de perfil | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) | Issue con lf-profile-update-governed |
 | Pedir la ficha para programar una pantalla | [analista_ficha.md](consumo/analista_ficha.md#llamada) | Desde el perfil Analista |
 | Cambiar la base de datos: función, tabla o datos | [cambiar_la_base.md](consumo/cambiar_la_base.md#camino-normal) | PR con migración y ready-to-merge |
 | Cargar o cambiar un valor de config_global | [cambiar_la_base.md](consumo/cambiar_la_base.md#ejemplo-cargar-un-valor) | PR con migración y ready-to-merge |
@@ -20,6 +22,11 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | Validar un paso y leer su decisión | [carril_harness.md](consumo/carril_harness.md#192-validar-y-decidir) | Automático |
 | Correr un perfil | [correr_un_perfil.md](consumo/correr_un_perfil.md#camino-normal-3-issues-y-3-lecturas) | Router (solo consulta) y luego Issue con lf-profile-resume-governed |
 | Resolver un error al correr un perfil | [correr_un_perfil.md](consumo/correr_un_perfil.md#errores-ya-vistos) | Issue sobre la misma ejecución |
+| Crear una skill nueva | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#camino-normal) | Issue con lf-profile-resume-governed |
+| Actualizar una skill existente | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#camino-normal) | Issue con lf-profile-resume-governed |
+| Corregir una creación o actualización de skill | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) | Issue con lf-profile-resume-governed |
+| Avanzar una creación de perfil por lotes | [crear_por_lotes.md](consumo/crear_por_lotes.md#camino-normal) | Issue con lf-profile-resume-governed |
+| Corregir un lote del Creator | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) | Issue con lf-profile-resume-governed |
 | Retomar un paso frenado | [d07_reparacion.md](consumo/d07_reparacion.md#recuperación) | Issue sobre la misma ejecución, según el freno |
 | Responder las dimensiones que toca a cada perfil | [dimensiones_por_perfil.md](consumo/dimensiones_por_perfil.md#cómo-se-contesta) | En el resultado del perfil |
 | Regenerar este índice | [indice_docx.md](consumo/indice_docx.md#regeneración-y-reversión) | PR |
@@ -29,8 +36,11 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | Crear un perfil | [motor_de_perfiles.md](consumo/motor_de_perfiles.md#create-definicionjson---out-carpeta) | Programa local y luego PR |
 | Revisar qué le falta a un perfil, skill o control nuevo | [motor_de_perfiles.md](consumo/motor_de_perfiles.md#birth---type-perfilskillcapacidadmetodocontrol---rows-filasjson---only-codigo-) | Programa local, solo lectura |
 | Reparar o actualizar todos los perfiles | [motor_de_perfiles.md](consumo/motor_de_perfiles.md#2-qué-repara-el-recorrido) | Programa local y luego PR |
+| Pedir una skill en una corrida existente | [pedir_una_skill.md](consumo/pedir_una_skill.md#camino-normal) | Issue con lf-profile-resume-governed |
+| Corregir una invocación de skill rechazada | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) | Issue con lf-profile-resume-governed |
 | Proponer una regla nueva o un cambio, sin publicarla | [proponer_una_regla.md](consumo/proponer_una_regla.md#camino-normal) | Issue con lf-profile-resume-governed |
 | Corregir una propuesta rechazada | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) | Issue con lf-profile-resume-governed |
+| Corregir una candidata devuelta de una regla ya publicada | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) | Issue con lf-profile-resume-governed |
 | Juzgar una regla candidata | [reglas_como_datos.md](consumo/reglas_como_datos.md#15-acción-juzgar) | Issue con lf-profile-resume-governed |
 | Publicar una regla | [reglas_como_datos.md](consumo/reglas_como_datos.md#16-acción-promover) | Issue con lf-profile-resume-governed |
 | Deprecar una regla | [reglas_como_datos.md](consumo/reglas_como_datos.md#17-acción-deprecar) | Issue con lf-profile-resume-governed |
@@ -42,14 +52,45 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 
 | Código | Sección |
 |---|---|
+| `BASIC_SKILL_OUTPUT_NOT_ACCEPTABLE` | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) |
+| `BLOCKED_PARENT_EXECUTION_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `BLOCK_EXPLICIT_TARGET_INTENT_ATTESTATION_REQUIRED` | [cambiar_la_base.md](consumo/cambiar_la_base.md#si-el-router-respondió-bloqueado) |
 | `BLOCK_SCOPE_SEMANTICS_UNATTESTED` | [cambiar_la_base.md](consumo/cambiar_la_base.md#si-el-router-respondió-bloqueado) |
 | `BLOCK_UNSTRUCTURED_MUTATION_INTENT_UNATTESTED` | [cambiar_la_base.md](consumo/cambiar_la_base.md#si-el-router-respondió-bloqueado) |
+| `CREATOR_CONTINUATION_CHECKPOINT_INVALID` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `CREATOR_NEXT_BATCH_CURSOR_MISMATCH_OR_AUTHORITY_BOUNDARY` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `CREATOR_STEP_BATCH_INVALID` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `CREATOR_STEP_BATCH_ITEM_UNSAFE` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `CREATOR_STEP_BATCH_OUT_OF_ORDER` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `CREATOR_STEP_BATCH_SCHEMA_INVALID` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `NUCLEO_DESCARTE_AUTORIDAD_NO_VIGENTE` | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) |
+| `NUCLEO_DESCARTE_SIN_MOTIVO` | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) |
 | `NUCLEO_OIDC_OWNER_REQUIRED` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
 | `NUCLEO_REQUEST_PIN_STALE` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
 | `NUCLEO_REQUEST_SCHEMA_INVALID` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
 | `POSITIVE_NEGATIVE_SCOPE_NOT_BOUND` | [cambiar_la_base.md](consumo/cambiar_la_base.md#si-el-router-respondió-bloqueado) |
 | `PROFILE_GOVERNED_ISSUE_BODY_JSON_INVALID` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
+| `PROFILE_GOVERNED_ISSUE_BODY_MARKDOWN_FORBIDDEN` | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) |
+| `PROFILE_HANDOFF_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
+| `PROFILE_SKILL_INVOKE_REQUEST_INVALID` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `PROFILE_SKILL_INVOKE_SCHEMA_INVALID` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `PROFILE_SKILL_INVOKE_SEMANTIC_INVALID` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `PROFILE_UPDATE_DESCRIPTOR_RESYNC_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
+| `REVISION_SOLO_REGLA_CANDIDATA` | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) |
+| `REVISION_TIENE_VERSION_PUBLICADA` | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) |
+| `SKILL_APPLICABILITY_NOT_ATTESTED` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `SKILL_BUSINESS_POLICY_NOT_AUTHORIZED` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `SKILL_CHILD_STEP_NOT_CLEAN` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `SKILL_NATIVE_RESULT_REQUIRED` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `SKILL_NOT_SELECTED_BY_DB_POLICY` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `SKILL_PARENT_RUN_NOT_ACTIVE` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `SKILL_SEMANTIC_DECISION_PENDING` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `SKILL_STEP_BATCH_INVALID` | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) |
+| `SKILL_STEP_BATCH_OUT_OF_ORDER` | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) |
+| `SKILL_UPDATE_PARENT_TERMINAL_RECEIPT_INVALID` | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) |
+| `UPDATE_ISSUE_PROOF_SAME_COMMIT` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
+| `UPDATE_ISSUE_SCHEMA_INVALID` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
+| `UPDATE_ISSUE_STEP_INVALID` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 <!-- tareas:fin -->
 
 ## Revisiones de componentes (14)
@@ -63,7 +104,7 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | public.lf_execution_facts_v1(text,text) | FACT_PRODUCER | rev · 95dc6bf68841 | Registrada | Sin vínculo | — |
 | ACTUALIZACION_PERFIL_LF | OPERATION | rev · 60e7cff7b42c | Registrada | [motor_de_perfiles.md](consumo/motor_de_perfiles.md#2-qué-repara-el-recorrido) | — |
 | ACTUALIZACION_PERFIL_LF | OPERATION | rev · 829479a3db76 | Registrada | [motor_de_perfiles.md](consumo/motor_de_perfiles.md#2-qué-repara-el-recorrido) | — |
-| ACTUALIZACION_SKILL_LF | OPERATION | rev · 9e21d9015d03 | Registrada | Sin vínculo | — |
+| ACTUALIZACION_SKILL_LF | OPERATION | rev · 9e21d9015d03 | Registrada | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#camino-normal) | — |
 | CREACION_PERFIL_LF | OPERATION | rev · 1d836d9cf734 | Registrada | [motor_de_perfiles.md](consumo/motor_de_perfiles.md#create-definicionjson---out-carpeta) | — |
 | CREACION_PERFIL_LF | OPERATION | rev · 992174964a40 | Registrada | [motor_de_perfiles.md](consumo/motor_de_perfiles.md#create-definicionjson---out-carpeta) | — |
 | EJECUCION_PERFIL_LF | OPERATION | rev · 2e23bd33ba04 | Registrada | [correr_un_perfil.md](consumo/correr_un_perfil.md#camino-normal-3-issues-y-3-lecturas) | — |

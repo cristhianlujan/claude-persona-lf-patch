@@ -2675,6 +2675,13 @@ INSERT INTO transversal.decision_log VALUES
                     print(probe.stderr, flush=True)
                     if probe.returncode or probe.stderr.count("PV_OK " + schema + " ") != 12:
                         raise RuntimeError("NUCLEO_PROGRAMADO_VIA_PG17 " + schema + ": corregir el caso indicado y repetir la prueba")
+            if path.name.endswith("_lf_nucleo_descartar_candidata_v1.sql"):
+                source = (ROOT / "supabase/tests/lf_nucleo_descartar_candidata_pg17.sql").read_text(encoding="utf-8")
+                for schema in ("lf_ops", "saly", "plataforma"):
+                    probe = psql(name, source.replace("@SCHEMA@", schema).replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(20), 1), check=False)
+                    print(probe.stderr, flush=True)
+                    if probe.returncode or probe.stderr.count("DS_OK " + schema + " ") != 11:
+                        raise RuntimeError("NUCLEO_DESCARTAR_PG17 " + schema + ": corregir el caso indicado y repetir la prueba")
             if r2_business or r2_event:
                 legacy = (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text()
                 old = psql(name, legacy.replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(), 1))
