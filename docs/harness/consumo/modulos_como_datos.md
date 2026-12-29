@@ -1,4 +1,5 @@
 # Módulos como datos · referencia de consumo
+<!-- indice: {"tarea": "Proponer un módulo", "seccion": "modulo_proponer-issue-lf_nucleo_rule_request_v1", "envio": "Issue con lf-profile-resume-governed"} -->
 
 - **Pieza:** registro de la arquitectura funcional de módulos en el Núcleo de cada negocio (`saly` y `lf_ops`).
 - **Versión del documento:** v1 · 23/12/2026.

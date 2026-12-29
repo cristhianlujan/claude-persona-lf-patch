@@ -1,4 +1,5 @@
 # Carril del Harness — referencia de consumo API
+<!-- indice: {"tarea": "Validar un paso y leer su decisión", "seccion": "192-validar-y-decidir", "envio": "Automático", "piezas": ["live_evidence_valid", "live_step_pin_valid", "live_transition_valid"]} -->
 
 ## 0. Encabezado
 

@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-guias-indice-v1",
+  "paths": {
+    "scripts/lf_guias_index.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-guias-indice-v1.json": "CHANGESET_MANIFEST"
+  }
+}
