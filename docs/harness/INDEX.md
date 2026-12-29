@@ -13,7 +13,7 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 
 | Qué quiero hacer | Guía | Entrada a usar |
 |---|---|---|
-| Actualizar un perfil existente por Issue | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#camino-normal) | Issue con lf-profile-update-governed |
+| Actualizar un perfil existente por Issue | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#camino-normal) | Issue con lf-profile-resume-governed (abrir) y lf-profile-update-governed (lotes) |
 | Corregir un envío de actualización de perfil | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) | Issue con lf-profile-update-governed |
 | Pedir la ficha para programar una pantalla | [analista_ficha.md](consumo/analista_ficha.md#llamada) | Desde el perfil Analista |
 | Cambiar la base de datos: función, tabla o datos | [cambiar_la_base.md](consumo/cambiar_la_base.md#camino-normal) | PR con migración y ready-to-merge |
@@ -53,7 +53,8 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | `NUCLEO_REQUEST_SCHEMA_INVALID` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
 | `POSITIVE_NEGATIVE_SCOPE_NOT_BOUND` | [cambiar_la_base.md](consumo/cambiar_la_base.md#si-el-router-respondió-bloqueado) |
 | `PROFILE_GOVERNED_ISSUE_BODY_JSON_INVALID` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
-| `UPDATE_ISSUE_BASELINE_CONTRACT_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
+| `PROFILE_HANDOFF_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
+| `PROFILE_UPDATE_DESCRIPTOR_RESYNC_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `UPDATE_ISSUE_PROOF_SAME_COMMIT` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `UPDATE_ISSUE_SCHEMA_INVALID` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `UPDATE_ISSUE_STEP_INVALID` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
