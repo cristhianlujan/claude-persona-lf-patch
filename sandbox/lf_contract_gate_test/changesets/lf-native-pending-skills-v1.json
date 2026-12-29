@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-native-pending-skills-v1",
+  "paths": {
+    "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-native-pending-skills-v1.json": "CHANGESET_MANIFEST"
+  }
+}

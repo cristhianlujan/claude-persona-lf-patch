@@ -1,4 +1,5 @@
 # Selector de perfiles: cómo entra un perfil nuevo
+<!-- indice: {"tarea": "Habilitar un perfil nuevo en el selector", "seccion": "selector-de-perfiles-cómo-entra-un-perfil-nuevo", "envio":"PR con migración y ready-to-merge"} -->
 
 Un perfil se elige por sus datos. Registrar uno nuevo no exige editar el selector, otro perfil ni una función.
 

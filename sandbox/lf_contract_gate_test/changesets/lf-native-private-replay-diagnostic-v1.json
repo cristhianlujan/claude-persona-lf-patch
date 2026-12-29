@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-native-private-replay-diagnostic-v1",
+  "paths": {
+    "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-native-private-replay-diagnostic-v1.json": "CHANGESET_MANIFEST"
+  }
+}

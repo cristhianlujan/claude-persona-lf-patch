@@ -38,6 +38,20 @@ FALLBACK_TRANSPORT_PATTERNS = tuple(re.compile(pattern, re.I) for pattern in (
 ))
 
 
+PSQL_ERROR_LINE_RE = re.compile(r"^psql:.*?:\d+: (?:ERROR|FATAL):\s+(?:([0-9A-Z]{5}):)?")
+
+
+def fallback_failure_detail(stderr: str, returncode: int) -> str:
+    """Start at the PostgreSQL error line, so a long statement cannot push it out."""
+    lines = stderr.strip().splitlines()
+    for index, line in enumerate(lines):
+        match = PSQL_ERROR_LINE_RE.match(line)
+        if match:
+            sqlstate = f"sqlstate={match.group(1)}:" if match.group(1) else ""
+            return sqlstate + "\n".join(lines[index:index + 18])
+    return "\n".join(lines[-18:]) or f"rc={returncode}"
+
+
 def postgres_sqlstate(message: str) -> str | None:
     match = SQLSTATE_RE.search(message or "")
     return match.group(1) if match else None
@@ -178,11 +192,11 @@ def read_ledger(db_url: str, version: str, *, cwd: Path) -> tuple[str | None, st
     if not _ledger_exists(db_url, cwd=cwd):
         return None, None, None
     sql = (
-        "select coalesce(to_jsonb(sm)->>'version',''),"
+        "select coalesce(sm.version::text,''),"
         "coalesce(to_jsonb(sm)->>'name',''),"
         "coalesce(to_jsonb(sm)->>'created_by','') "
         "from supabase_migrations.schema_migrations sm "
-        f"where to_jsonb(sm)->>'version'='{version}' limit 1;"
+        f"where sm.version='{version}' limit 1;"
     )
     raw = _psql(db_url, sql, cwd=cwd)
     if not raw:
@@ -198,7 +212,7 @@ def read_ledger_max(db_url: str, *, cwd: Path) -> str:
         return "00000000000000"
     raw = _psql(
         db_url,
-        "select coalesce(max(to_jsonb(sm)->>'version'),'00000000000000') from supabase_migrations.schema_migrations sm;",
+        "select coalesce(max(sm.version)::text,'00000000000000') from supabase_migrations.schema_migrations sm;",
         cwd=cwd,
     )
     if re.fullmatch(r"\d{14}", raw) is None:
@@ -308,7 +322,7 @@ def _fallback_apply(
     try:
         proc = _run(["psql", db_url, "-X", "-v", "VERBOSITY=verbose", "-v", "ON_ERROR_STOP=1", "-f", str(tmp)], cwd=project_root)
         if proc.returncode != 0:
-            detail = "\\n".join(proc.stderr.strip().splitlines()[-18:]) if proc.stderr.strip() else f"rc={proc.returncode}"
+            detail = fallback_failure_detail(proc.stderr, proc.returncode)
             raise RuntimeError(f"EXACT_APPLY_FALLBACK_FAILED:{detail}")
     finally:
         tmp.unlink(missing_ok=True)
@@ -434,9 +448,13 @@ def main() -> int:
         )
     except Exception as exc:
         sanitized = sanitize_message(exc, 4096)
-        message = ("…" + sanitized[-511:]) if len(sanitized) > 512 else sanitized
+        fallback_error = re.match(r"EXACT_APPLY_FALLBACK_FAILED:sqlstate=([0-9A-Z]{5}):", str(exc))
+        if len(sanitized) <= 512:
+            message = sanitized
+        else:
+            message = sanitized[:511] + "…" if fallback_error else "…" + sanitized[-511:]
         message = message or "EXACT_APPLY_FAILED"
-        sqlstate = postgres_sqlstate(str(exc))
+        sqlstate = fallback_error.group(1) if fallback_error else postgres_sqlstate(str(exc))
         code = str(exc).split(":", 1)[0][:96]
         dry_run_match = re.search(r"dry_run_exit_code=(-?\d+)", str(exc))
         failure = {"code": code,

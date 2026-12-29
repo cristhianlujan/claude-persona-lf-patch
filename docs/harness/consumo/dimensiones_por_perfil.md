@@ -1,4 +1,5 @@
 # Dimensiones por perfil
+<!-- indice: {"tarea": "Responder las dimensiones que toca a cada perfil", "seccion": "cómo-se-contesta", "envio": "En el resultado del perfil"} -->
 
 Cada tema que hay que revisar antes de programar (visual, accesibilidad, datos, etc.) tiene un responsable, y el perfil que lo recibe lo contesta. Un tema sin respuesta detiene la entrega.
 

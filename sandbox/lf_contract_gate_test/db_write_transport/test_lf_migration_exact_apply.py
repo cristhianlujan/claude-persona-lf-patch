@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 from pathlib import Path
 import sys
@@ -20,6 +21,27 @@ spec.loader.exec_module(module)
 
 def main() -> int:
     checks = 0
+
+    # Preserve optional metadata on legacy ledgers without converting each row for lookup.
+    version = "20261005235959"
+    with patch.object(module, "_psql", side_effect=["1", version + "||", "1", version]) as sql:
+        assert module.read_ledger("unused", version, cwd=HERE) == (version, "", "")
+        assert module.read_ledger_max("unused", cwd=HERE) == version
+        lookup, maximum = [sql.call_args_list[i].args[1] for i in (1, 3)]
+        assert f"where sm.version='{version}'" in lookup and "->>'version'" not in lookup
+        assert "max(sm.version)" in maximum and "to_jsonb" not in maximum
+    with patch.object(module, "_psql", side_effect=["0", "0"]):
+        assert module.read_ledger("unused", version, cwd=HERE) == (None, None, None)
+        assert module.read_ledger_max("unused", cwd=HERE) == "00000000000000"
+    with patch.object(module, "_psql", side_effect=["1", "", "1", "invalid"]):
+        assert module.read_ledger("unused", version, cwd=HERE) == (None, None, None)
+        try:
+            module.read_ledger_max("unused", cwd=HERE)
+        except RuntimeError as exc:
+            assert str(exc).startswith("EXACT_APPLY_LEDGER_MAX_INVALID")
+        else:
+            raise AssertionError("malformed maximum accepted")
+    checks += 1
 
     observed = module.pending_versions_from_dry_run(
         "DRY RUN\nWould push migration 20261005235959_local_probe_v1.sql\n"
@@ -178,8 +200,31 @@ def main() -> int:
     assert decision.fallback_executor == "SOURCE_FIRST_EXACT_VERSION_MANUAL_LEDGER_DML"
     checks += 1
 
+    # The recorded failure starts at the PostgreSQL error line even when psql echoes a long statement.
+    head = "psql:/tmp/x.sql:16: WARNING:  25001: there is already a transaction in progress\n"
+    unique = "psql:/tmp/x.sql:211: ERROR:  23505: duplicate key value violates unique constraint \"k\"\n"
+    for stderr, code, start in (
+        (head + unique + "CONTEXT:  SQL statement \"" + "INSERT INTO t VALUES(1)\n" * 120, "23505", "sqlstate=23505:psql:"),
+        (head + "psql:/tmp/x.sql:45: ERROR:  P0001: DRIFT:X:0\n", "P0001", "sqlstate=P0001:psql:"),
+        ("psql:/tmp/x.sql:9: WARNING:  01000: first\nERROR:  23505: quoted text\n"
+         "psql:/tmp/x.sql:12: ERROR:  22012: division by zero\n", "22012", "sqlstate=22012:psql:"),
+        ("could not connect to server", module.NOT_OBSERVED, "could not connect"),
+    ):
+        def failed_fallback(**_):
+            module._fallback_apply(project_root=HERE, db_url="unused", version="20261005235959", name="x",
+                                   source_sql="select 1;", source_blob="a" * 40)
+        with patch.object(module, "_run", return_value=SimpleNamespace(returncode=3, stdout="", stderr=stderr)), \
+                patch.object(module, "apply_exact", failed_fallback), patch.object(module, "build_db_url", return_value="unused"), \
+                patch.object(sys, "argv", ["x", "--project-root", str(HERE), "--migration-path", str(TARGET),
+                                           "--source-blob", "a" * 40]), patch("builtins.print") as printed:
+            assert module.main() == 1
+        failure = json.loads(printed.call_args.args[0])["failure"]
+        assert failure["code"] == "EXACT_APPLY_FALLBACK_FAILED" and failure["sqlstate"] == code
+        assert failure["message"].startswith("EXACT_APPLY_FALLBACK_FAILED:" + start)
+        assert len(failure["message"]) <= 512
+        assert code == module.NOT_OBSERVED or f"ERROR: {code}:" in failure["message"]
     checks += 1
-    print(f"PASS_MIGRATION_EXACT_APPLY_UNIT_TESTS={checks}/14")
+    print(f"PASS_MIGRATION_EXACT_APPLY_UNIT_TESTS={checks}/15")
     return 0
 
 
