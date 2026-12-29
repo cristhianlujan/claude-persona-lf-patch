@@ -350,7 +350,7 @@ CREATE OR REPLACE FUNCTION public.lf_record_profile_execution_step_v1(p_id text,
  SELECT public.lf_record_operation_step_core_v1(p_id,p_step,p_ref,p_payload,p_actor,'EJECUCION_PERFIL_LF','PERFIL','ACTIVE_ENFORCEMENT',
  'ACTIVE_ENFORCEMENT','ACTIVE_ENFORCEMENT',CASE WHEN p_step='semantic_judge' AND p_payload#>>'{semantic_judge_result,status}'='FAIL'
  THEN '{"valid":false,"code":"PROFILE_EXECUTION_SERVER_VALIDATION_FAILED","details":{"hard_fails":["semantic_judge_not_pass"]},"server_assertions":[],"server_hard_fails":["server_validation_failed"]}'::jsonb
- ELSE '{"valid":true,"server_assertions":[],"server_hard_fails":[]}'::jsonb END,false,'RS_PG17')
+ ELSE '{"valid":true,"server_assertions":[],"server_hard_fails":[]}'::jsonb END,p_step='report_output','RS_PG17')
 $$;
 INSERT INTO public.lf_operation_steps(operation_code,step_order,step_id,evidence_required,source_path,execution_order)
  VALUES('EJECUCION_PERFIL_LF',70,'semantic_judge','PG17 only','fixture',70);
@@ -402,5 +402,113 @@ BEGIN
  ASSERT prior=(SELECT jsonb_agg(to_jsonb(s) ORDER BY step_order) FROM public.lf_operation_execution_steps s WHERE execution_id=v_run AND step_id<>'semantic_judge');
  INSERT INTO rs VALUES('private_semantic_failure',jsonb_build_object('blocked',true,'claimed',true,'preserved_upstream',true,'duplicate_no_attempt',true));
 END $semantic$;
+
+-- SEMANTIC_RETRY_CANDIDATE
+-- Same eleven required steps, with the published enforcement trigger. Only
+-- the external reviewer and unrelated family inputs are fixture boundaries.
+INSERT INTO public.lf_operation_steps(operation_code,step_order,step_id,evidence_required,source_path,execution_order)
+ SELECT 'EJECUCION_PERFIL_LF',o,s,'PG17 only','fixture',o FROM (VALUES
+ (0,'init_execution'),(10,'router'),(20,'profile_resolve'),(30,'profile_source_read'),
+ (45,'context_admission'),(47,'research_baseline_freeze'),(80,'report_output')) x(o,s);
+INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,contract_code,purpose,blocking_code,mini_judge_code,output_payload,status)
+ SELECT operation_code,step_id,step_order,execution_order,'P4_STEP','PG17','STOP','FIXTURE','{}','ACTIVE_ENFORCEMENT'
+ FROM public.lf_operation_steps WHERE operation_code='EJECUCION_PERFIL_LF' AND step_order NOT IN (40,50,60,70);
+INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_order,step_id,judge_code,clean_result_value,blocked_result_value,return_result_value)
+ SELECT operation_code,step_order,step_id,'RS_JUDGE','STEP_PASS_WITH_EVIDENCE','FAIL','RETURN_TO_ROUTER'
+ FROM public.lf_operation_steps WHERE operation_code='EJECUCION_PERFIL_LF' AND step_order NOT IN (40,50,60,70);
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS updated_by_execution_id text;
+DO $ports$
+BEGIN
+ IF to_regprocedure('public.lf_ig_step70_functional_train_auto_v1(text)') IS NULL THEN
+  CREATE FUNCTION public.lf_ig_step70_functional_train_auto_v1(text) RETURNS jsonb LANGUAGE sql AS 'SELECT NULL::jsonb';
+ END IF;
+END $ports$;
+CREATE TRIGGER rs_return BEFORE UPDATE ON public.lf_operation_execution_steps
+ FOR EACH ROW WHEN (NEW.step_id IN ('execute_profile','output_validate'))
+ EXECUTE FUNCTION public.lf_prod_enforcement_step_gate_v01();
+CREATE OR REPLACE FUNCTION public.lf_profile_step70_clean_eval_context_verify_v1(p_execution_id text,p_semantic_judge_result jsonb)
+RETURNS jsonb LANGUAGE sql AS $$
+ SELECT jsonb_build_object('status',CASE WHEN $2->>'verdict'='PASS_REVIEWED_CURRENT_CONTEXT'
+ AND EXISTS(SELECT FROM public.lf_operation_execution_steps WHERE execution_id=$1 AND step_id='execute_profile'
+  AND status='STEP_PASS_WITH_EVIDENCE' AND evidence_payload->>'raw_output_sha256'=$2->>'candidate_sha256')
+ THEN 'CLEAN_CONTEXT_EVAL_VERIFIED' ELSE 'BLOCKED' END)
+$$;
+CREATE OR REPLACE FUNCTION public.lf_input_family_semantic_transfer_eval_for_run_v1(text,jsonb) RETURNS jsonb LANGUAGE sql
+ AS $$ SELECT '{"status":"NOT_REQUIRED"}'::jsonb $$;
+
+DO $retry$
+DECLARE id0 text; n integer; candidate text; ref text; old_ref text; r jsonb; review jsonb; ord jsonb; seq0 bigint;
+BEGIN
+ FOREACH id0 IN ARRAY ARRAY['ZZT-RS-RETRY','ZZT-RS-LIMIT','ZZT-RS-FIRST'] LOOP
+  PERFORM pg_temp.rs_open(id0);
+  INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload,created_by_execution_id)
+   SELECT id0,step_order,step_id,'STEP_PASS_WITH_EVIDENCE','fixture/'||step_id,'{}',id0
+   FROM public.lf_operation_steps WHERE operation_code='EJECUCION_PERFIL_LF' AND step_order<40;
+  r:=pg_temp.rs_record(id0,'input_validate',jsonb_build_object('skill_execution_receipts','[]'::jsonb,'scope_authority_packet_sha256','sha256:'||repeat('b',64)));
+  ASSERT r->>'outcome'='STEP_RECORDED',r::text;
+  INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload,created_by_execution_id)
+   SELECT id0,step_order,step_id,'STEP_PASS_WITH_EVIDENCE','fixture/'||step_id,'{}',id0
+   FROM public.lf_operation_steps WHERE operation_code='EJECUCION_PERFIL_LF' AND step_order IN (45,47);
+  FOR n IN 1..4 LOOP
+   r:=pg_temp.rs_bridge(id0,jsonb_build_object('profile_output','fixture-'||n));
+   ASSERT r->>'status'='NATIVE_PRODUCER_VALIDATED',r::text;
+   candidate:=r->>'raw_output_sha256';
+   ref:='github-private://fixture/private@'||repeat('a',40)||'/native-evidence/'||id0||'/profile-semantic-judge.json#sha256='||repeat(n::text,64);
+   review:=jsonb_build_object('review_mode','CURRENT_CONTEXT_REVIEW','candidate_sha256',candidate,'scope_packet_sha256',repeat('b',64));
+   IF id0='ZZT-RS-FIRST' OR (id0='ZZT-RS-RETRY' AND n=2) THEN
+    review:=review||'{"status":"PASS","validator_status":"PASS","verdict":"PASS_REVIEWED_CURRENT_CONTEXT","result":{"unsupported_claims":[],"blocking_codes":[]}}'::jsonb;
+    IF n=2 THEN
+     r:=public.lf_profile_native_bridge_record_semantic_v1(id0,review,old_ref,id0);
+     ASSERT r->>'step_recorded'='false',r::text;
+    END IF;
+    r:=public.lf_profile_native_bridge_record_semantic_v1(id0,review,ref,id0);
+    ASSERT r->>'status'='SEMANTIC_JUDGE_RECORDED',r::text;
+    ord:=private.lf_d07_recorded_step_latest_v1(id0,'semantic_judge')->'order';
+    IF n=2 THEN
+     ASSERT ord->>'state'='STEP_REVALIDATED',ord::text;
+     ASSERT (SELECT count(DISTINCT step_id) FROM private.lf_execution_transition_receipts_v1
+       WHERE execution_id=id0 AND event='RETRY' AND step_id IN ('execute_profile','output_validate','semantic_judge'))=3;
+    ELSE ASSERT ord IS NULL; END IF;
+    r:=public.lf_record_profile_execution_step_v1(id0,'report_output','fixture/report','{"next_gate":"END"}',id0);
+    ASSERT r->>'outcome'='STEP_RECORDED',r::text;
+    ASSERT (SELECT status FROM public.lf_operation_execution WHERE execution_id=id0)='COMPLETED';
+    ASSERT (SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id=id0 AND status='STEP_PASS_WITH_EVIDENCE')=11;
+    EXIT;
+   END IF;
+   review:=review||'{"status":"FAIL","verdict":"FAIL_FIXTURE","failed_checks":["source","coverage","scope","accuracy"]}'::jsonb;
+   r:=public.lf_profile_native_bridge_record_semantic_v1(id0,review,ref,id0);
+   ASSERT r->>'step_recorded'='true' AND r->'failed_checks'=review->'failed_checks',r::text;
+   ord:=private.lf_d07_recorded_step_latest_v1(id0,'semantic_judge')->'order';
+   ASSERT ord#>>'{budget,attempts_used}'=least(n,3)::text,ord::text;
+   IF n=4 THEN
+    ASSERT ord->>'code'='TIMEOUT_RETRY_D07_REPAIR_BUDGET_EXHAUSTED' AND r->>'next_step'='semantic_judge',ord::text;
+    ASSERT (SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id=id0 AND status='STEP_PASS_WITH_EVIDENCE')=9;
+   ELSE
+    ASSERT r->>'next_step'='execute_profile' AND ord->>'state'='DISPATCHED',r::text;
+    ASSERT (SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id=id0
+      AND step_id IN ('execute_profile','output_validate') AND status='RETURN_TO_ROUTER'
+      AND evidence_payload->>'raw_output_sha256'=candidate AND evidence_payload#>>'{attempt_history,-1,candidate_sha256}'=candidate
+      AND evidence_payload->>'manual_status_accepted_only_if_matches_derived'='true')=2;
+   END IF;
+   SELECT max(seq) INTO seq0 FROM private.lf_execution_transition_receipts_v1 WHERE execution_id=id0;
+   r:=public.lf_profile_native_bridge_record_semantic_v1(id0,review,ref,id0);
+   ASSERT r->>'blocking_code'='PROFILE_NATIVE_SEMANTIC_FAILURE_ALREADY_RECORDED',r::text;
+   r:=public.lf_profile_native_bridge_record_semantic_v1(id0,review||'{"status":"PASS","validator_status":"PASS","verdict":"PASS_REVIEWED_CURRENT_CONTEXT","result":{"unsupported_claims":[],"blocking_codes":[]}}'::jsonb,ref||'-other',id0);
+   ASSERT r->>'step_recorded'='false' AND (SELECT max(seq) FROM private.lf_execution_transition_receipts_v1 WHERE execution_id=id0)=seq0,r::text;
+   ASSERT (SELECT status FROM public.lf_operation_execution_steps WHERE execution_id=id0 AND step_id='semantic_judge')='BLOCKED_STEP_NOT_CLEAN';
+   IF id0='ZZT-RS-RETRY' THEN
+    r:=pg_temp.rs_bridge(id0,jsonb_build_object('profile_output','fixture-'||n));
+    ASSERT r->>'status'='NATIVE_PRODUCER_VALIDATED',r::text;
+    r:=public.lf_profile_native_bridge_record_semantic_v1(id0,review,ref,id0);
+    ASSERT r->>'next_step'='execute_profile' AND r->>'step_recorded'='false',r::text;
+    ASSERT private.lf_d07_recorded_step_latest_v1(id0,'semantic_judge')->'order'=ord;
+    ASSERT (SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id=id0
+     AND status='RETURN_TO_ROUTER' AND jsonb_array_length(evidence_payload->'attempt_history')=1)=2;
+   END IF;
+   old_ref:=ref;
+  END LOOP;
+  INSERT INTO rs VALUES(id0,private.lf_execution_cursor_v1(id0));
+ END LOOP;
+END $retry$;
 
 SELECT jsonb_object_agg(k,v) FROM rs;
