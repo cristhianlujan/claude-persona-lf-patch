@@ -8,6 +8,8 @@ on:
       - ".github/workflows/lf-migration-name-classification.yml"
       - "sandbox/lf_contract_gate_test/migration_source_parity/lf_migration_source_parity_ci_context.py"
       - "sandbox/lf_contract_gate_test/migration_source_parity/lf_migration_name_classification_check.py"
+      - "sandbox/lf_contract_gate_test/migration_source_parity/lf_migration_version_notice.py"
+      - "sandbox/lf_contract_gate_test/migration_source_parity/test_lf_migration_version_notice.py"
       - "sandbox/lf_contract_gate_test/migration_source_parity/test_migration_name_pre_apply.py"
       - "sandbox/lf_contract_gate_test/migration_source_parity/test_migration_name_family_classification.py"
       - "sandbox/lf_contract_gate_test/input_governance/test_pr_f_auth_params_source_v1.py"
@@ -144,6 +146,12 @@ jobs:
             --failure-code FAIL_UNCLASSIFIED_MIGRATION_PRE_APPLY \
             --allow-reconciliation-source \
             "${migration_paths[@]}"
+      # Advisory only: the Merge Train keeps assigning and checking the version.
+      - name: Notify if the Merge Train will change the migration version
+        continue-on-error: true
+        run: |
+          python3 sandbox/lf_contract_gate_test/migration_source_parity/test_lf_migration_version_notice.py
+          python3 sandbox/lf_contract_gate_test/migration_source_parity/lf_migration_version_notice.py --base "origin/$GITHUB_BASE_REF"
 
   # No protected credentials: the real PostgreSQL 17 service is ephemeral CI.
   # This is bound to this one PR and never writes to Supabase.

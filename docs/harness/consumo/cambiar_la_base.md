@@ -18,7 +18,7 @@ Versión 1 · 29/12/2026 · Para quien necesita escribir en Supabase desde un ch
 
 | # | Qué haces | Cómo sabes que quedó |
 |---|---|---|
-| 1 | Escribes **un** archivo `supabase/migrations/<14 dígitos>_lf_<nombre>.sql` | El nombre empieza por `lf_` |
+| 1 | Escribes **un** archivo `supabase/migrations/<14 dígitos>_lf_<nombre>.sql` | El nombre empieza por `lf_` y los 14 dígitos siguen [Qué versión usar](#qué-versión-usar) |
 | 2 | Lo pruebas en un PostgreSQL aislado, dos veces | La primera corrida carga. La segunda se detiene o no cambia nada |
 | 3 | Consultas el transporte (abajo) | Responde `"route":"MIGRATION_VIA_MERGE_TRAIN"` |
 | 4 | Abres el PR, sin borrador, con la [plantilla](../../pull_request_template.md) | Controles requeridos en verde sobre el HEAD exacto |
@@ -39,6 +39,18 @@ WHERE execution_id LIKE 'EXEC-DB-TRAIN-PR<número>-%';
 ```
 
 Salida correcta: una fila con `COMPLETED`.
+
+### Qué versión usar
+
+Los 14 dígitos son la hora UTC de tu último commit antes de la etiqueta: `date -u +%Y%m%d%H%M%S`. No uses una hora adelantada.
+
+El Train conserva la versión si es mayor que la última de `main` y de la base, y no está más de 15 minutos adelantada. Si no, la cambia y los controles corren otra vez.
+
+- Al subir tu último commit o actualizar la rama desde `main`, revisa la versión. Si ya no cumple, renombra el archivo en ese mismo commit y corrige dónde lo citas, como el manifiesto de cambios o las pruebas.
+- No subas un commit solo para renombrar: repite los controles igual que el Train.
+- No renombres una migración ya aplicada ni una fuente de reconciliación.
+
+El control `classify-migration-names` muestra un aviso cuando la versión no cumple. No bloquea y no consulta la base.
 
 ## Ejemplo: cargar un valor
 
