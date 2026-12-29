@@ -15,3 +15,11 @@ Estado: diagnóstico y candidato de prueba, sin activación. Referencias públic
 
 ## Calificación aislada y límites
 Pruebas existentes ampliadas en test_native_receipt_reader.py: ambos resolvedores rechazan URI no admitida, ausencia y contenido alterado; recuperan la huella del paso histórico sin afirmar su equivalencia con huella visual. Transporte D reconstruye dos recibos sintéticos distintos de contenido igual con una sola entrada y rechaza corrupción. La prueba no representa llamadas al proveedor, permisos reales, lectura entre ejecuciones o revisión vigente de Figma. Se requiere test positivo real con revisión y binding verificados, más negativos de revisión anterior, permiso revocado, negocio ajeno y manipulación antes de acreditar el cierre. Scope PUBLIC_SOURCE_SANDBOX_NON_EFFECT: ningún efecto ni permiso nuevo.
+
+## Criterios del juicio actual (contrato del carrier)
+- Ambos lectores rechazan fuente no admitida, ausente o alterada; GOV-037 intacto.
+- Recibo de paso no acredita captura visual; falta productor/revisión/huella/binding.
+- D reconstruye dos recibos con material admitido idéntico y rechaza corrupción; sin autoridad.
+- P1 en plan; regresión sintética, sin Router, publicación, perfiles ni intervención #8308.
+
+Los criterios se limitan a 100 caracteres según prepare_steps del portador actual. El juicio califica estos límites, no habilita el consumo ni sustituye la prueba autenticada del productor.
