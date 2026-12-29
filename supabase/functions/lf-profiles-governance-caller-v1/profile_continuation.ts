@@ -299,8 +299,17 @@ async function rpc(config: Config, fetchFn: Fetcher, name: string, parameters: P
     });
   } catch { return { error: blocked("PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED", 502) }; }
   const data = await parseResponse(response);
+  if (!response.ok) {
+    // PostgreSQL can reject with HTTP 500 too. Only project its SQLSTATE.
+    const code = (data as Payload | null)?.code;
+    if (typeof code === "string" && /^[A-Z0-9]{5}$/.test(code)) {
+      const phase = name === "lf_profile_native_bridge_record_report_v1" ? "REPORT_RECORD" : undefined;
+      return { error: respond({outcome:"BLOCKED", code, sqlstate:code, phase},409) };
+    }
+    if (response.status < 500) return { error: blocked("PROFILE_CONTINUATION_RPC_REJECTED") };
+  }
   if (!response.ok || !data || typeof data !== "object" || Array.isArray(data)) {
-    return { error: blocked("PROFILE_CONTINUATION_RPC_REJECTED", 502) };
+    return { error: blocked("PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED", 502) };
   }
   return { result: data as Payload };
 }
@@ -2147,9 +2156,11 @@ async function recordSkillChildSteps(
        p_server_context:proof!.context,
      });
    }
-   if(recorded.error)return respond({outcome:"BLOCKED",code:"SKILL_CHILD_STEP_RPC_DENIED",
-     execution_id:actorExecutionId,child_execution_id:childId,
-     failed_step:step.step_id,steps_recorded:completed},502);
+   if(recorded.error){
+     const refusal=await recorded.error.json();
+     return respond({outcome:"BLOCKED",code:refusal.code,execution_id:actorExecutionId,
+       child_execution_id:childId,failed_step:step.step_id,steps_recorded:completed},recorded.error.status);
+   }
    const result=recorded.result;
    // Adaptive Harness typed validation: decided by the leased admission against the contract fixed for the execution;
    // a malformed submission returns to the worker with typed errors and nothing is recorded.

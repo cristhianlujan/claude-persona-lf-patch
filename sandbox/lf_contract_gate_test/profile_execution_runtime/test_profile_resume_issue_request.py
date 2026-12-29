@@ -253,6 +253,18 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             self.assertEqual(result["code"], "PRIVATE_NATIVE_REPLAY_BLOCKED")
             self.assertNotIn("failed_step", result)
             self.assertEqual(result["replay_diagnostic"]["code"], "PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED")
+            def rpc_rejection(request):
+                g["private_native_replay_diagnostic"]("OUTPUT_RECORD", 409, {
+                    "outcome":"BLOCKED", "code":"23505", "sqlstate":"23505", "message":"PRIVATE-MARKER"})
+                return 1
+            with patch.dict(g, {"oidc":lambda:"fixture", "call_json":lambda *a:(200,reply),
+                                "main":rpc_rejection}), patch.dict(os.environ, {"GITHUB_SHA":sha,"RUNNER_TEMP":self.tmp.name}):
+                self.assertEqual(g["run_private_native_reference"]({"execution_id":eid,"ref":ref}),1)
+            raw = (root/"profile-native-continuation.json").read_text()
+            self.assertNotIn("PRIVATE-MARKER", raw)
+            result = json.loads(raw)
+            self.assertEqual((result["code"],result["failed_step"],result["replay_diagnostic"]["code"]),
+                             ("PRIVATE_NATIVE_REJECTED",50,"23505"))
             # Synthetic equivalents of the four rejected private submissions.
             for stage, reason, step in (
                 ("OUTPUT_RECORD", "PROFILE_NATIVE_OUTPUT_RECORD_REJECTED", 50),

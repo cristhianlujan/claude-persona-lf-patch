@@ -65,6 +65,28 @@ function network(overrides:Record<string,unknown>={},selectStatus="BOUND"){
   };
   return {fetchFn,calls};
 }
+Deno.test("CT08: preserve RPC rejection codes without database text or private details",async()=>{
+  for (const [http,code,status,expected] of [
+    [400,"P0001",409,"P0001"], [403,"42501",409,"42501"], [409,"23505",409,"23505"],
+    [500,"XX000",409,"XX000"], [400,"23505:PRIVATE-MARKER",409,"PROFILE_CONTINUATION_RPC_REJECTED"],
+    [503,null,502,"PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED"],
+    [0,null,502,"PROFILE_CONTINUATION_RPC_TRANSPORT_FAILED"],
+  ] as const) {
+    const n=network();
+    const out=await handleProfileContinuation(PROFILE_SOURCE_BIND_ACTION,{execution_id:id},config,async(url,init)=>{
+      if(!String(url).endsWith("/lf_profile_execution_plan_for_run_v1"))return n.fetchFn(url,init);
+      if(!http)throw Error("PRIVATE-MARKER");
+      return Response.json({code,message:"PRIVATE-MARKER",details:"PRIVATE-MARKER",hint:"PRIVATE-MARKER"},{status:http});
+    },sha);
+    eq(out.status,status);
+    const result=await out.json();
+    eq(result.code,expected);
+    eq(result.outcome,"BLOCKED");
+    eq(JSON.stringify(result).includes("PRIVATE-MARKER"),false);
+    if(code===expected)eq(result.sqlstate,code);
+  }
+});
+
 Deno.test("continuation: exact OIDC workflow only",()=>{
   eq(resolveOidcIdentity(oidc,config).scope,"PROFILE_NATIVE_CONTINUATION_ONLY");
   eq(resolveOidcIdentity({...oidc,event_name:"issues"},config).scope,"PROFILE_NATIVE_CONTINUATION_ONLY");
@@ -410,6 +432,16 @@ Deno.test("continuation: semantic review cannot self-assert PASS without V3 evid
   eq(out.status,409);eq(body.code,"PROFILE_NATIVE_SEMANTIC_V3_EVIDENCE_INVALID");
   eq(n.calls.some(c=>c.url.endsWith("/lf_profile_native_bridge_record_semantic_v1")),false);
 });
+Deno.test("CT08: distinguish report rejection from semantic rejection",async()=>{
+  const n=network();
+  const out=await handleProfileContinuation(PROFILE_CONTINUE_ACTION,{
+    execution_id:id,source_revision:sha,source_digest:digest,finalize_report:true,
+  },config,async(url,init)=>String(url).endsWith("/lf_profile_native_bridge_record_report_v1")
+    ? Response.json({code:"23503",details:"PRIVATE-MARKER"},{status:409}) : n.fetchFn(url,init),sha);
+  eq(out.status,409);
+  eq(await out.json(),{outcome:"BLOCKED",code:"23503",sqlstate:"23503",phase:"REPORT_RECORD"});
+});
+
 Deno.test("continuation: report-only finalization uses existing bridge",async()=>{
   const n=network();
   const out=await handleProfileContinuation(PROFILE_CONTINUE_ACTION,{
@@ -892,6 +924,17 @@ const stepItems=stepNames.map((step_id,i)=>({
 Deno.test("skill step: registered as existing native OIDC continuation action",()=>{
  eq((PROFILE_CONTINUATION_ACTIONS as readonly string[]).includes(
    PROFILE_SKILL_STEP_BATCH_ACTION),true);
+});
+
+Deno.test("CT08: child step retains the rejection code and recorded count",async()=>{
+ const n=stepNetwork();
+ const response=await handleProfileContinuation(PROFILE_SKILL_STEP_BATCH_ACTION,{
+   execution_id:id,child_execution_id:skillChildId,steps:stepItems,
+ },config,async(url,init)=>String(url).endsWith("/lf_skill_update_child_step_v1")
+    ? Response.json({code:"42501",message:"PRIVATE-MARKER"},{status:403}) : n.fetchFn(url,init),sha,callerId);
+ const b=await response.json();
+ eq(response.status,409);eq(b.code,"42501");eq(b.steps_recorded,0);
+ eq(JSON.stringify(b).includes("PRIVATE-MARKER"),false);
 });
 
 Deno.test("skill step: 6-step ordered batch records via exactly one canonical RPC per step",async()=>{
