@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-h03-no-match",
+  "paths": {
+    "supabase/migrations/20261229151400_lf_profile_context_no_match_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/catalog_policy_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-h03-no-match.json": "CHANGESET_MANIFEST"
+  }
+}
