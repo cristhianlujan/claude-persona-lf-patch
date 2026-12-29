@@ -391,9 +391,56 @@ class LegacyArchive(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
             verify(*args)
         # A closed archive with an older inherited lineage cannot simply skip it.
-        proof["prior_archive_digest"]="sha256:"+"f"*64
+        response=runpy.run_path(str(HERE/"native_response.py"))
+        ancestor_args=material()
+        ancestor=response["read_recovery_archive"](*ancestor_args[:3],producer)
+        proof.update(prior_archive_digest=ancestor["archive_digest"],source_run_id="11",
+                     attempts_used=2,
+                     ledger_readback={"scope_count":1,"total":0,"verified":0,"attempts_used":0,
+                                      "rejudges":0,"inherited_attempts_used":2})
+        # Make a distinct successor run, with the same original mandate.
+        head="f"*40
+        proof["source_head_sha"]=head
+        def terminal_material():
+            args=list(material())
+            # material() uses the original literal fixture run ID; reserialize
+            # the terminal as run 11 and recompute its authenticated delivery.
+            with zipfile.ZipFile(io.BytesIO(args[0])) as z:
+                receipt=json.loads(z.read("native-issue-dispatch-receipt.json"))
+            receipt.pop("continuation_handoff")
+            receipt["run_id"]="11"
+            digest=sha(pc["compact"](receipt)+"\n")
+            exit_material=dict(args[3],head_sha=head,run_id="11",receipt_sha256=digest)
+            receipt["continuation_handoff"]={"state":"DELIVERED_NOT_CONSUMED","comment_id":33,
+                "body_sha256":sha(pc["EXIT_PREFIX"]+pc["compact"](exit_material)),"material":exit_material}
+            raw=io.BytesIO()
+            with zipfile.ZipFile(raw,"w") as z:
+                z.writestr("native-issue-dispatch-receipt.json",pc["compact"](receipt)+"\n")
+            archive=raw.getvalue()
+            artifact=dict(args[1],id=5,digest="sha256:"+hashlib.sha256(archive).hexdigest(),
+                          workflow_run={"id":11,"head_sha":head})
+            run=dict(args[2],id=11,head_sha=head)
+            pred=dict(args[4],receipt_sha256=digest)
+            binding=dict(args[5],predecessors=[pred])
+            return archive,artifact,run,exit_material,pred,binding,target
+        args=terminal_material()
+        leaf=response["read_recovery_archive"](*args[:3],producer)
+        consolidate=runner["consolidate_recovery_archives"]
         with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
-            verify(*material())
+            verify(*args)
+        for incomplete in ([leaf],[leaf,ancestor]):
+            with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                consolidate(incomplete)
+        chain=[ancestor,leaf]
+        recovered=verify(*args,verified_legacy_history=chain)
+        self.assertTrue(recovered["legacy_history_verified"])
+        self.assertEqual(recovered["proof"]["attempts_used"],2)
+        self.assertFalse(recovered["effect_authority"])
+        self.assertFalse(recovered["proof"]["historical_approvals_transfer"])
+        for altered in ([ancestor],[leaf],[leaf,ancestor],
+                        [ancestor,dict(leaf,archive_digest="sha256:"+"f"*64)]):
+            with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                verify(*args,verified_legacy_history=altered)
 
 class ReusedBranchRecovery(unittest.TestCase):
     def test_runs_before_current_pr_are_not_its_attempts(self):

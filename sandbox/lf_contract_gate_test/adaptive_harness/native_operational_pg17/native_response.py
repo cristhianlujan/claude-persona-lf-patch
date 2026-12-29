@@ -150,7 +150,7 @@ def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=Fa
             "effect_authority":False, **({"receipt":receipt} if include_receipt else {})}
 
 
-def read_program_recovery_archive(archive,artifact,run,exit_material,predecessor,program_binding,mandate,*,include_receipt=False):
+def read_program_recovery_archive(archive,artifact,run,exit_material,predecessor,program_binding,mandate,*,include_receipt=False,verified_legacy_history=None):
     """Verify original archive, exact authenticated delivery and persisted program.
     Never rewrite the producing mandate or transfer its judgments.
     """
@@ -196,14 +196,29 @@ def read_program_recovery_archive(archive,artifact,run,exit_material,predecessor
          )
     if predecessor.get("legacy_terminal") is True:
         # A closed legacy carrier is prior evidence only, never a synthetic
-        # program stage. This narrow origin supports single-archive lineages.
+        # program stage. A linked archive requires the complete original
+        # lineage from the existing authenticated history consolidator.
+        expected_history={**verified, **({"verified_terminal_archive_gaps":proof["verified_terminal_archive_gaps"]}
+                          if proof.get("verified_terminal_archive_gaps") else {})}
+        legacy_history_verified=False
+        if verified_legacy_history is not None:
+            need(isinstance(verified_legacy_history,list) and bool(verified_legacy_history))
+            # Reuse the carrier's one cumulative chain validator; a terminal
+            # proof alone cannot stand in for its authenticated predecessors.
+            consolidate=runpy.run_path(str(Path(__file__).with_name("runner.py")))["consolidate_recovery_archives"]
+            try:
+                legacy_history_verified=consolidate(verified_legacy_history)==expected_history
+            except (RuntimeError,KeyError,TypeError,ValueError) as exc:
+                raise ValueError(code) from exc
         need("program_binding" not in proof and "program" not in exit_material
              and predecessor.get("stage_id") is None
              and len(program_binding["predecessors"])==1
              and producer.get("branch")==mandate.get("branch")
              and producer.get("pr_number")==mandate.get("pr_number")
-             and proof.get("prior_archive_digest") is None
-             and proof["ledger_readback"]["inherited_attempts_used"]==0
+             and (legacy_history_verified or (verified_legacy_history is None
+                  and proof.get("prior_archive_digest") is None
+                  and proof["ledger_readback"]["inherited_attempts_used"]==0
+                  and not proof.get("verified_terminal_archive_gaps")))
              and proof.get("last_failures")=={}
              and exit_material.get("next_action")=="RECOVER_CANONICAL_PARENT_CONTRACT"
              and type(exit_material.get("contracts_consumed")) is int
@@ -218,7 +233,11 @@ def read_program_recovery_archive(archive,artifact,run,exit_material,predecessor
          and source.get("plan_ref")==published.get("plan_ref")
          and published.get("stage_closed")==source.get("closes_stage")
          and (source["stage_id"]==program_binding["stage_id"] or published.get("stage_closed") is True))
-    return {**verified,"program_transfer":{"target_mandate":mandate,
+    return {**verified,**({"legacy_history_verified":True,
+         **({"verified_terminal_archive_gaps":proof["verified_terminal_archive_gaps"]}
+            if proof.get("verified_terminal_archive_gaps") else {})}
+         if predecessor.get("legacy_terminal") is True and legacy_history_verified else {}),
+         "program_transfer":{"target_mandate":mandate,
         "program_binding":program_binding,"predecessor":predecessor,"effect_authority":False},
         **({"receipt":receipt} if include_receipt else {})}
 
