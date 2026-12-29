@@ -4,10 +4,10 @@
       "id": "P5_CONTEXTUAL_CONSUMER",
       "depends_on": [],
       "acceptance": [
-        "Existing R06/R09 resolver output and exact persisted receipt consumed at actual P5 start/replay/official_identity boundary, exact context and policy pins.",
-        "Only selected contextual tokens enter P5 readback; CTA pair atomic, all 57 visible, omitted roles never filled from global snapshot.",
-        "Historical P5 replay remains unchanged; malformed, foreign, missing and stale receipt/context/pin denied before creative dispatch.",
-        "PASE PG17 exact-head pass and local contextual readback only; generation remains blocked, Home untouched, zero effect and no publication."
+        "P5 consumes the exact persisted R06/R09 receipt and pinned context at its existing entry.",
+        "P5 exposes all 57 tokens; only selected roles and atomic CTA enter readback; no snapshot fallback.",
+        "Historical replay preserved; missing, foreign, altered or stale receipt/context denied.",
+        "Exact PASE/PG17 passes, no generation or effect, Home unchanged and no publication."
       ]
     }
   ]
