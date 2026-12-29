@@ -40,6 +40,7 @@ _PRIVATE_NATIVE_REPLAY_CODES = frozenset({
     "PROFILE_BOUND_VALIDATOR_NON_JSON", "PROFILE_BOUND_VALIDATOR_NOT_PASS", "OUTPUT_SHAPE_INVALID",
     "CANONICAL_VALIDATOR_EXECUTION_FAILED", "CANONICAL_VALIDATOR_OUTPUT_INVALID",
     "CANONICAL_VALIDATOR_RESULT_UNEXPECTED", "TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING",
+    "PROFILE_NATIVE_SEMANTIC_FAILURE_RECORDED", "PROFILE_NATIVE_SEMANTIC_FAILURE_ALREADY_RECORDED",
     "PROFILE_NATIVE_SEMANTIC_FAILURE_UNRECORDED", "PROFILE_NATIVE_OUTPUT_PRECHECK_FAILED",
     "PRIVATE_NATIVE_TRAIN_ACTION_SCOPE_INVALID", "PRIVATE_NATIVE_REFERENCE_SUBMISSION_INVALID",
     "PRIVATE_NATIVE_OIDC_SCOPE_UNVERIFIED", "PRIVATE_NATIVE_SEMANTIC_REFERENCE_INVALID",
@@ -111,6 +112,8 @@ def private_native_replay_diagnostic(stage, status, reply, *, validator_ref=None
     else:
         diagnostic.update(stage=stage, code=public_code(reason))
     if isinstance(reply, dict):
+        if stage == "SEMANTIC_REVIEW" and status == 409 and reply.get("phase") == "SEMANTIC_REPAIR_REQUIRED":
+            diagnostic["semantic_repair"] = semantic_repair_fields(reply)
         codes = []
         for field in ("blocking_codes", "validator_errors"):
             values = reply.get(field)
@@ -435,6 +438,8 @@ def run_private_native_reference(request):
                 # The server or its transport failed: nobody judged the submission.
                 receipt.update(code="PRIVATE_NATIVE_REPLAY_BLOCKED", replay_diagnostic=diagnostic)
             else:
+                # A rejected 70 may direct a retry at 50. Keep it distinct from normal continuation.
+                receipt.update(diagnostic.pop("semantic_repair", {}))
                 receipt["replay_diagnostic"] = diagnostic
                 step = {"SOURCE_BIND":30, "PREPARE":40, "OUTPUT_RECORD":50, "OUTPUT_VALIDATE":50,
                         "SEMANTIC_REVIEW":70, "SEMANTIC_OR_REPORT_RECORD":70, "REPORT_RECORD":80}[diagnostic["stage"]]
@@ -2018,6 +2023,27 @@ SEMANTIC_CHECKS = (
 )
 
 
+def semantic_repair_fields(reply):
+    fields = {}
+    checks = reply.get("failed_checks")
+    if isinstance(checks, list):
+        fields["failed_checks"] = [key for key in checks if key in SEMANTIC_CHECKS]
+    if reply.get("next_step") in ("execute_profile", "semantic_judge"):
+        fields["next_step"] = reply["next_step"]
+    # Only the existing bridge and D07 actions may cross the private boundary.
+    if reply.get("next_action") in (
+        "RESUME_SAME_RUN_VIA_D07",
+        "Reconcile the recorded budget or deadline; do not restart or grant authority.",
+        "Recover the original authenticated carrier; do not transfer authority.",
+        "Reconcile the original repair deadline; do not restart.",
+        "Consume the existing CI order before claiming recorded evidence.",
+        "Reconsult the exact order when the current lease releases; preserve deadline and budget.",
+        "Reconcile the exact queue and order; no reservation committed.",
+    ):
+        fields["next_action"] = reply["next_action"]
+    return fields
+
+
 def validate_independent_semantic_review(review):
     mode = review.get("review_mode")
     if mode != "CURRENT_CONTEXT_REVIEW":
@@ -2149,8 +2175,9 @@ def complete_native_profile_semantic_and_report(execution_id, source, semantic_r
                 "private_material_ref": private_ref,
             }, headers)
             private_native_replay_diagnostic("SEMANTIC_REVIEW", code, reply)
+            repair = semantic_repair_fields(reply) if code == 409 and reply.get("phase") == "SEMANTIC_REPAIR_REQUIRED" else {}
             print(json.dumps({"phase": "SEMANTIC_REPAIR_REQUIRED", "status": code,
-                              "code": reply.get("code"), "execution_id": execution_id}))
+                              "code": reply.get("code"), "execution_id": execution_id, **repair}))
             return 1  # A durable BLOCK is never completion.
         print(json.dumps({
             "phase": feedback["phase"], "outcome": feedback["outcome"],

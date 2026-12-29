@@ -266,6 +266,22 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 result = json.loads(raw)
                 self.assertEqual((result["code"],result["failed_step"],result["replay_diagnostic"]["code"]),
                                  ("PRIVATE_NATIVE_REJECTED",50,reason))
+            def semantic_repair(request):
+                g["private_native_replay_diagnostic"]("SEMANTIC_REVIEW", 409, {
+                    "phase":"SEMANTIC_REPAIR_REQUIRED", "code":"PROFILE_NATIVE_SEMANTIC_FAILURE_RECORDED",
+                    "failed_checks":["evidence_supported","PRIVATE-MARKER",{"reason":"PRIVATE-MARKER"}],
+                    "next_step":"execute_profile", "next_action":"RESUME_SAME_RUN_VIA_D07",
+                    "source_refs":["PRIVATE-MARKER"]})
+                return 1
+            with patch.dict(g, {"oidc":lambda:"fixture", "call_json":lambda *a:(200,reply),
+                                "main":semantic_repair}), patch.dict(os.environ, {"GITHUB_SHA":sha,"RUNNER_TEMP":self.tmp.name}):
+                self.assertEqual(g["run_private_native_reference"]({"execution_id":eid,"ref":ref}),1)
+            raw = (root/"profile-native-continuation.json").read_text()
+            self.assertNotIn("PRIVATE-MARKER",raw)
+            result = json.loads(raw)
+            self.assertEqual((result["code"],result["failed_step"],result["failed_checks"],
+                              result["next_step"],result["next_action"]),
+                             ("PRIVATE_NATIVE_REJECTED",70,["evidence_supported"],"execute_profile","RESUME_SAME_RUN_VIA_D07"))
             # Synthetic equivalents of the four rejected private submissions.
             for stage, reason, step in (
                 ("OUTPUT_RECORD", "PROFILE_NATIVE_OUTPUT_RECORD_REJECTED", 50),
