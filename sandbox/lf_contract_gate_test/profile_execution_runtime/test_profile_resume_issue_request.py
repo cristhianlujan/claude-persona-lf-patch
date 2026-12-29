@@ -187,6 +187,22 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             self.assertEqual((result["code"], result["failed_step"]), ("PRIVATE_NATIVE_REJECTED", 50))
             self.assertIn("EVIDENCE_SOURCE_UNRESOLVED:0", result["replay_diagnostic"]["blocking_codes"])
             self.assertIn("PRIVATE_NATIVE_UNCLASSIFIED_FAILURE", result["replay_diagnostic"]["blocking_codes"])
+            # Row ids and paths follow most codes, and some packs keep codes in sibling validators.
+            for ref_path, error, public in (
+                ("security_architect_lf/validators/runtime_output.py", "ACCESS_WITHOUT_RULE:PRIVATE-MARKER", "ACCESS_WITHOUT_RULE"),
+                ("process_architect/validators/runtime_output.py", "EMPTY_TEXT:$.PRIVATE-MARKER", "EMPTY_TEXT"),
+                ("ui_architect/validators/runtime_validate.py", "ACCEPTANCE_CHECK_MISSING", "ACCEPTANCE_CHECK_MISSING"),
+            ):
+                found = {}
+                token = g["_PRIVATE_NATIVE_DIAGNOSTIC"].set(found)
+                try:
+                    g["private_native_replay_diagnostic"]("OUTPUT_VALIDATE", None, {
+                        "code":"PROFILE_BOUND_VALIDATOR_NOT_PASS", "validator_errors":[error],
+                    }, validator_ref="profiles/" + ref_path)
+                finally:
+                    g["_PRIVATE_NATIVE_DIAGNOSTIC"].reset(token)
+                with self.subTest(error=error):
+                    self.assertEqual(found["blocking_codes"], [public])
             # Synthetic equivalents of the four rejected private submissions.
             for stage, reason, step in (
                 ("OUTPUT_RECORD", "PROFILE_NATIVE_OUTPUT_RECORD_REJECTED", 50),

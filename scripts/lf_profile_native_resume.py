@@ -80,7 +80,7 @@ def private_native_replay_diagnostic(stage, status, reply, *, validator_ref=None
     if validator_ref is not None:
         root = _PRIVATE_REPLAY_SCRIPT.parents[1]
         adapter = root / validator_ref
-        for path in (adapter, adapter.with_name("validate_pack.py")):
+        for path in sorted(adapter.parent.glob("*.py")):
             if path.resolve().is_relative_to(adapter.parent.resolve()) and path.resolve().is_relative_to(root):
                 sources.append(path)
     known = set(_PRIVATE_NATIVE_REPLAY_CODES)
@@ -95,9 +95,10 @@ def private_native_replay_diagnostic(stage, status, reply, *, validator_ref=None
                 known.add(node.value.removesuffix(":"))
 
     def public_code(value):
-        match = re.fullmatch(r"([A-Z][A-Z0-9_]{2,79})(?::[0-9]+)?", value) if isinstance(value, str) else None
+        match = re.fullmatch(r"([A-Z][A-Z0-9_]{2,79})(?::([0-9]+)|:.*)?", value, re.DOTALL) if isinstance(value, str) else None
         if match and match[1] in known:
-            return value
+            # Keep a numeric index; never publish any other suffix.
+            return value if match[2] or ":" not in value else match[1]
         return "PRIVATE_NATIVE_UNCLASSIFIED_FAILURE"
 
     diagnostic.update(stage=stage, code=public_code(reply.get("code") if isinstance(reply, dict) else None))
