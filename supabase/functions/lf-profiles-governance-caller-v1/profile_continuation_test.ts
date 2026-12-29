@@ -2707,7 +2707,9 @@ Deno.test("private V3 FAIL uses the existing bridge, with only hashes and failed
         eq(payload.p_evidence_ref,evidence);eq(payload.p_semantic_judge_result.failed_checks,["evidence_supported"]);
         eq(JSON.stringify(payload).includes("PRIVATE_FIXTURE_REASON"),false);
         eq(payload.p_semantic_judge_result.status,"FAIL");
-        return Response.json({status:"BLOCKED",blocking_code:"PROFILE_NATIVE_SEMANTIC_FAILURE_RECORDED",step_recorded:true});
+        return Response.json({status:"BLOCKED",blocking_code:"PROFILE_NATIVE_SEMANTIC_FAILURE_RECORDED",step_recorded:true,
+          failed_checks:["evidence_supported","PRIVATE-MARKER",{reason:"PRIVATE-MARKER"}],
+          next_step:"execute_profile",next_action:"RESUME_SAME_RUN_VIA_D07",source_refs:["PRIVATE-MARKER"]});
       }
       return base.fetchFn(u,init);
     };
@@ -2719,5 +2721,11 @@ Deno.test("private V3 FAIL uses the existing bridge, with only hashes and failed
     eq(response.status,409);
     eq(calls,kind==="valid"?1:0);
     const body=await response.json();eq(body.step_recorded===true,kind==="valid");
+    if(kind==="valid"){
+      eq(body.failed_checks,["evidence_supported"]);
+      eq(body.next_step,"execute_profile");
+      eq(body.next_action,"RESUME_SAME_RUN_VIA_D07");
+      eq(JSON.stringify(body).includes("PRIVATE"),false);
+    }
   }
 });
