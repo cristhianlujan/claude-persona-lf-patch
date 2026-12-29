@@ -7,7 +7,9 @@ migration plus hostile modules, and proves none of them is executed.
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -254,23 +256,30 @@ def main() -> int:
         assert json.loads((t/"out"/"full-current-input-scope.json").read_text())["scope"]=="FULL_CURRENT_STATE"
     checks += 1
 
-    # Docker could not start the container (125): retry. A query error is never repeated.
+    # Docker could not start the container (125): retry, alternating
+    # the two origins of the same image. A query error is never repeated.
     spec = importlib.util.spec_from_file_location("lf_full_flow", Path(__file__).with_name("run_migration_source_parity_flow_v1.py"))
     flow = importlib.util.module_from_spec(spec); spec.loader.exec_module(flow)
     def attempt(codes):
         seen = []
         def run(cmd, **_):
-            seen.append(codes[len(seen)])
-            return subprocess.CompletedProcess(cmd, seen[-1], "rows", "pull access failed\n\nRun 'docker run --help' for more information\n")
-        with mock.patch.object(flow.subprocess, "run", run), mock.patch.object(flow.time, "sleep"):
+            seen.append(cmd[cmd.index("psql") - 1])
+            return subprocess.CompletedProcess(cmd, codes[len(seen) - 1], "rows", "pull access failed\n\nRun 'docker run --help' for more information\n")
+        with mock.patch.object(flow.subprocess, "run", run), mock.patch.object(flow.time, "sleep"), \
+                contextlib.redirect_stderr(io.StringIO()):
             try:
-                return flow._psql("select 1", env={}), len(seen)
+                return flow._psql("select 1", env={}), seen
             except RuntimeError as exc:
-                return str(exc), len(seen)
+                return str(exc), seen
     failed = "FAIL_LF_MIGRATION_PARITY_DB_QUERY:pull access failed"
-    assert attempt([125, 0]) == ("rows", 2)
-    assert attempt([125, 125, 125]) == (failed, 3)
-    assert attempt([3, 0]) == (failed, 1)
+    amazon, google = flow.POSTGRES_IMAGE, flow.POSTGRES_FALLBACK_IMAGE
+    assert re.fullmatch(r"mirror\.gcr\.io/library/postgres@sha256:[0-9a-f]{64}", google)
+    assert attempt([0]) == ("rows", [amazon])
+    assert attempt([125, 0]) == ("rows", [amazon, google])
+    assert attempt([125, 125, 0]) == ("rows", [amazon, google, amazon])
+    assert attempt([125, 125, 125, 125]) == (failed, [amazon, google, amazon, google])
+    assert attempt([3, 0]) == (failed, [amazon])
+    assert attempt([125, 3, 0]) == (failed, [amazon, google])
     checks += 1
 
     print(f"PASS_MIGRATION_SOURCE_PARITY_TRUSTED_RUNNER_V1 checks={checks}")
