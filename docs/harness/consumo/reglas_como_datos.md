@@ -579,6 +579,7 @@ Error — **respuesta real histórica de puerta anterior a #6032**, no envelope 
 | result.resultado | string | Éxito | JUICIO_REGISTRADO |
 | result.juicio_id,version | integer | Éxito | ID y versión |
 | result.calidad,semantica,coherencia | number | Éxito | Dimensiones 0..1 |
+| result.aviso | object | PASS sin aprobacion_perfil y perfil obligatorio | code PERFIL_APROBACION_FALTANTE, familia, perfiles que pueden aprobar y action. No bloquea: el juicio queda guardado |
 | result.code/action | string | Rechazo | Error y acción |
 
 **Errores**
@@ -1317,6 +1318,7 @@ Salida campo por campo §1.13. Ejemplo exacto PG17 de ocurrencia/observación y 
 2. El perfil escribe su dictamen como una línea propia de `risks` (`remaining_risks` en PERFIL-QUALITY-PACK): `nucleo://saly/<REGLA>@<VERSION>?paquete=<HASH_PAQUETE>&dictamen=APROBAR`, o `DEVOLVER`. Una línea por regla. Mencionar la regla no la aprueba.
 3. La ejecución debe ser EJECUCION_PERFIL_LF de ese perfil, para SALY, COMPLETED, con los pasos 50 y 70 aprobados y resultado READY_FOR_REVIEW o PASS_TO_COMPOSER.
 4. Registrar el juicio con `"aprobacion_perfil":{"perfil":"PERFIL-…","ejecucion":"EXEC-…"}`. Un rechazo devuelve todos los fallos en `validation_report`.
+   Un PASS sin `aprobacion_perfil` se guarda y devuelve `result.aviso` con los perfiles de la familia (§1.5).
 5. Otro contenido o versión exige otro dictamen. La publicación vuelve a comprobarlo.
 6. Con perfil y nota de 85 o más, `promover` publica. MOTOR_DISPONIBLE y las familias de tipo LEGAL esperan además la decisión del dueño (`FAMILIAS_SIEMPRE_MANUAL`, `TIPOS_SIEMPRE_MANUAL`).
 
