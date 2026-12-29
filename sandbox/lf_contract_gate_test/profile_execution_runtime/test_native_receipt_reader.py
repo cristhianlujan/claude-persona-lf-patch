@@ -241,6 +241,14 @@ class ReceiptReader(unittest.TestCase):
             shutil.copytree(ROOT / "profiles/ui_architect", pack, ignore=shutil.ignore_patterns("__pycache__"))
             subprocess.run(["git", "apply", "--no-index", "--check", str(patch)], cwd=work, check=True)
             subprocess.run(["git", "apply", "--no-index", str(patch)], cwd=work, check=True)
+            # Use the current runtime projection, not a second section parser.
+            from services.profile_runtime_api.profile_runtime_api.repository import RepositoryBindings
+            binding = json.loads((pack / "contracts/runtime_binding.json").read_text(encoding="utf-8"))
+            projection = binding["model_context"]["source_projection"]
+            selected = RepositoryBindings._markdown_section_projection(
+                (pack / "SKILL.md").read_text(encoding="utf-8"), projection["include_sections"])
+            self.assertLessEqual(len(selected), projection["max_chars"])
+            self.assertIn("prueba de revisión: contrato V6, sin recibo `FALTA`", selected)
             import runpy
             validator = runpy.run_path(str(pack / "validators/runtime_validate.py"))["validate"]
             boundary = runpy.run_path(str(pack / "validators/validate_composer_payload_boundary.py"))
