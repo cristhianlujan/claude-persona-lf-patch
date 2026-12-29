@@ -13,6 +13,44 @@ valid_gate2 = runpy.run_path(str(Path(__file__).with_name("test_lf_profile_begin
 
 
 class NativeProfileIssueRequestTest(unittest.TestCase):
+    def test_selected_native_skills_before_output(self):
+        root = Path(self.tmp.name)
+        target = root / "profiles/example/SKILL.md"
+        target.parent.mkdir(parents=True)
+        target.write_text("synthetic")
+        run = "EXEC-PROFILE-GATE2-EXAMPLE"
+        request = dict(kind="SKILL_SELECTION_CONTINUATION", execution_id=run,
+                       skill_selection_decision={"selected_skill_codes":["EXAMPLE_REVIEW"]})
+        source = dict(outcome="SOURCE_BINDING_REQUIRED", execution_id=run, profile_code="P",
+                      target_repo=self.env["GITHUB_REPOSITORY"], source_revision_required="a"*40,
+                      target_path="profiles/example/SKILL.md", operation_plan=dict(
+                          status="READY", operation_code="EJECUCION_PERFIL_LF",
+                          profile_code="P", steps=list(range(11)), skills=[]))
+        runner = self.get_request.__globals__["main"]
+        for codes in (["EXAMPLE_REVIEW"], ["EXAMPLE_REVIEW", "OTHER_REVIEW"], []):
+            findings = [dict(finding_code="SKILL_NATIVE_SPEC_REQUIRED", skill_code=c,
+                             native_spec_contract="PRIVATE-MARKER") for c in codes]
+            findings.append(dict(finding_code="SKILL_SELECTION_LATE", skill_code="DONE"))
+            def edge(url, body, headers):
+                if body["action"] == "profile_native_source_bind_v1":
+                    return 200, source
+                return 200, dict(phase="NATIVE_MODEL_INPUT_READY", execution_id=run,
+                                 result=dict(late_skill_findings=findings))
+            with self.subTest(codes=codes), patch.dict(os.environ, self.env, GITHUB_SHA="a"*40), \
+                    patch.dict(runner.__globals__, {"oidc":lambda:"fixture", "call_json":edge}), \
+                    patch.object(Path, "cwd", return_value=root), patch("builtins.print") as log:
+                self.assertEqual(runner(request), 1)
+                raw = (root / "profile-native-continuation.json").read_text()
+                self.assertNotIn("PRIVATE-MARKER", raw + str(log.call_args_list))
+                receipt = json.loads(raw)
+                if codes:
+                    self.assertEqual(receipt["required_skill_codes"], codes)
+                    self.assertEqual(receipt["request_schema_version"], "LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1")
+                    self.assertNotIn("owning_chat_continuation", receipt)
+                else:
+                    self.assertEqual(receipt["required_input"], "NATIVE_PROFILE_RAW_OUTPUT")
+                    self.assertNotIn("required_skill_codes", receipt)
+
     def test_owner_decision_checkpoint_preserves_subject_without_logging_question(self):
         with patch.dict(os.environ, self.env, clear=True):
             record = runpy.run_path(str(SCRIPT), run_name="owner_wait")["record_incomplete_continuation"]
