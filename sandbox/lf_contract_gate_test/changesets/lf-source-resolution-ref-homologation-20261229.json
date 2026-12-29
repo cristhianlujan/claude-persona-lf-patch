@@ -9,6 +9,7 @@
     "skills/source_resolution_ref/handler.sql": "RUNTIME_TESTING",
     "skills/source_resolution_ref/tests/lf_scope.mjs": "RUNTIME_TESTING",
     "skills/source_resolution_ref/write_plan.json": "TRANSVERSAL_ASSETS",
-    "docs/harness/consumo/source_resolution_ref.md": "DOCUMENTATION"
+    "docs/harness/consumo/source_resolution_ref.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/adaptive_harness/source_resolution_ref_continuation_plan.json": "RUNTIME_TESTING"
   }
 }

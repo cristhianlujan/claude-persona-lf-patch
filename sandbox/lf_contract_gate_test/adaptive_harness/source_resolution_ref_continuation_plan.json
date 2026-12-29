@@ -1,0 +1,17 @@
+{
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "objective": "Continue the authenticated local predecessor of #8490, qualify exact LF/SALY pack without effect or historical approval transfer",
+  "stages": [
+    {
+      "id": "source_resolution_ref_transversal_pack",
+      "depends_on": [],
+      "purpose": "Exact candidate pack: LF read-only and cross-negatives, SALY R06/R09, birth and reversible disabled plan"
+    }
+  ],
+  "legacy_origin": {
+    "run_id": "52632764163",
+    "exit_comment_id": 8202805656,
+    "receipt_sha256": "222be6454c958dfa32307b54da1503e435a81a73189cb060b91a899bec255dff",
+    "artifact_id": 18191047926
+  }
+}
