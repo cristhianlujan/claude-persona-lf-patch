@@ -82,6 +82,34 @@ class ProgramAdmission(unittest.TestCase):
     def admit(self, cfg, gh=None):
         return pc["admit_program_stage"]((gh or self.gh).receiver, cfg)
 
+    def test_exclusive_origin_recovery_is_single_and_original_reservation_survives(self):
+        receiver=self.gh.receiver
+        receiver.run="100"
+        cfg=config("S0")
+        mandate={"mandate_sha256":"a"*64}
+        origin=pc["enable_exclusive_stage"](receiver,pc["verify_program_stage"](receiver,cfg,mandate))
+        admitted=pc["claim_program_stage"](receiver,origin)
+        origin_id=admitted["admission_comment_id"]
+        receiver.run="101"
+        fresh=pc["enable_exclusive_stage"](receiver,pc["verify_program_stage"](receiver,cfg,mandate))
+        with self.assertRaisesRegex(RuntimeError,"PROGRAM_PREDECESSOR_ALREADY_CONSUMED"):
+            pc["claim_program_stage"](receiver,fresh)
+        proof={"origin_comment_id":origin_id,"source_run_id":"100","source_head_sha":"b"*40,
+               "archive_digest":"sha256:"+"c"*64,"artifact_id":123,"terminal_log_sha256":"d"*64,
+               "rollback_before_evaluate":True,"attempts_used":0,"effect_authority":False}
+        with self.assertRaisesRegex(RuntimeError,"PROGRAM_EXCLUSIVE_ORIGIN_RECOVERY_UNVERIFIED"):
+            pc["claim_origin_recovery"](receiver,fresh,{**proof,"attempts_used":1})
+        # Fixture only: the real runner must verify the archive before this call.
+        recovered=pc["claim_origin_recovery"](receiver,fresh,proof)
+        self.assertEqual(recovered["admission_comment_id"],origin_id)
+        self.assertEqual(pc["claim_origin_recovery"](receiver,fresh,proof),recovered)
+        self.assertEqual(self.gh.posts,2)
+        receiver.run="102"
+        competing=pc["enable_exclusive_stage"](receiver,pc["verify_program_stage"](receiver,cfg,mandate))
+        with self.assertRaisesRegex(RuntimeError,"PROGRAM_EXCLUSIVE_ORIGIN_RECOVERY_ALREADY_USED"):
+            pc["claim_origin_recovery"](receiver,competing,proof)
+        self.assertEqual(self.gh.posts,2)
+
     def test_legacy_config_is_noop(self):
         self.assertIsNone(self.admit({"scope": "x", "steps": []}))
         self.assertEqual(self.gh.posts, 0)
