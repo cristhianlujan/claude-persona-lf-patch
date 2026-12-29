@@ -8,6 +8,7 @@
     "supabase/tests/saly_typography_consumer.py": "RUNTIME_TESTING",
     "scripts/saly_p5_official_sources_v1.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/source_resolution_ref_candidate_20261229.md": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-source-resolution-ref-candidate-20261229.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-source-resolution-ref-candidate-20261229.json": "CHANGESET_MANIFEST",
+    "supabase/tests/fixtures/saly_design_family_admission_preflight_v1.json": "RUNTIME_TESTING"
   }
 }
