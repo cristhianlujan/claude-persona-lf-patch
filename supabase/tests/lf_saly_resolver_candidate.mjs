@@ -9,12 +9,13 @@ import {testPolicyRegistry} from './lf_saly_policy_registry_candidate.mjs';
 const js=JSON.stringify,hash=x=>createHash('sha256').update(x).digest('hex');
 const root=new URL('../../',import.meta.url);
 const paths={
+ sourcePolicy:['supabase/migrations/20261003041000_superadmin_source_resolution_capability_projection_v1.sql','ebcbdbeb51cb9174df2811f5b9776ab2d7995879'],
  resolver:['supabase/migrations/20261119012046_lf_saly_creative_identity_v02.sql','13d39720c8c2ff10d51d761fcf36dd3cdbb34ea5'],
  medium:['supabase/migrations/20261124040215_lf_saly_creative_owner_state_and_medium_v1.sql','df293eaef5d80a6b7cfc2ca4ee40e2b7ca4f5e61'],
  seed:['sandbox/creative_factory/f1_pg17/fixtures/saly_real_tokens_55_v1.sql','97bfb8823b7b4503aea9c254707940445c116d12'],
  snapshot:['sandbox_runs/saly_v04_final/saly_p5_official_sources_v1.json','58e5da95691833edd6764c89c9b9474cc6811171'],
  home:['skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json','8516c2fe5c25f92b18eab965a67d247d06c093d8'],
- p5:['scripts/saly_p5_official_sources_v1.py','ea7e0009a45b76a72b7541a2c729f633c1910066'],
+ p5:['scripts/saly_p5_official_sources_v1.py','d71606775e02047d9c5a9d2bde905b421b668521'],
  renderer:['scripts/saly_p5_chat_delivery_v1.py','ab8ec9d6fcc99d84cb822cbde27edf696705e856']
 };
 function source(key){
@@ -27,8 +28,9 @@ function definition(s,signature,ending){
  return s.slice(start,end+ending.length);
 }
 const current='2026-12-27T12:00:00Z',future='2026-12-29T12:00:00Z';
-const p5Req={project:'SALY-001',channel:'SOCIAL',audience:'B2C',as_of:current,medium:'REDES_SOCIALES',purpose:'PUBLICIDAD_CTA',target:'SALY_P5',operation_code:'EJECUCION_P5_SALY'};
-const homeReq={project:'SALY-001',channel:'WEB',audience:'B2B',as_of:current,medium:'WEB',purpose:'OPERACION_B2B',target:'PERFIL-UI-ARCHITECT',operation_code:'EJECUCION_PERFIL_LF'};
+const sourceRef='supabase://saly.resolve_identity';
+const p5Req={business:'SALY',source_ref:sourceRef,project:'SALY-001',channel:'SOCIAL',audience:'B2C',as_of:current,medium:'REDES_SOCIALES',purpose:'PUBLICIDAD_CTA',target:'SALY_P5',operation_code:'EJECUCION_P5_SALY'};
+const homeReq={business:'SALY',source_ref:sourceRef,project:'SALY-001',channel:'WEB',audience:'B2B',as_of:current,medium:'WEB',purpose:'OPERACION_B2B',target:'PERFIL-UI-ARCHITECT',operation_code:'EJECUCION_PERFIL_LF'};
 const rowsSql="SELECT coalesce(jsonb_agg(to_jsonb(r)||jsonb_build_object('version_number',iv.version_number,'metadata',jsonb_strip_nulls(jsonb_build_object('applies_to',iv.metadata->'applies_to','applies_to_proposed',iv.metadata->'applies_to_proposed','effective_use_state',iv.metadata->'effective_use_state','retired_from_selection',iv.metadata->'retired_from_selection','replaced_by_code',iv.metadata->'replaced_by_code','usage_rule',iv.metadata->'usage_rule','token_role',iv.metadata->'token_role','kind',iv.metadata->'kind','alias_target_code',iv.metadata->'alias_target_code','duplicate_of_code',iv.metadata->'duplicate_of_code'))) ORDER BY r.element_code),'[]'::jsonb) value FROM saly.resolve_identity($1,$2,$3,$4::timestamptz) r JOIN saly.identity_versions iv ON iv.id=r.version_id";
 export async function testSalyResolver(db,q,v){
  await q('SAVEPOINT saly_resolver_candidate');
@@ -90,10 +92,19 @@ INSERT INTO saly.proyecto VALUES(2,'SALY-001');
   assert.equal((await read({...homeReq,as_of:future})).length,59);
   assert.deepEqual(await read(p5Req),baseline);assert.deepEqual(await read(homeReq),baseline);
   // Bind one selected common capability. Existing medium selector consumes exact resolver version IDs.
-  const code='SALY_RESOLVE_IDENTITY_REF',profile='PERFIL-UI-ARCHITECT',op='EJECUCION_P5_SALY',profileOp='EJECUCION_PERFIL_LF',channel='PRODUCTO';
-  const manifest={code,version:'0.1.0',effect:'READ_ONLY',provider:'saly.resolve_identity',provider_blob:paths.resolver[1],medium_provider:'saly.creative_item_context_medium_v3',medium_blob:paths.medium[1],consumer_operations:[op,profileOp],source:'PINNED_PG17_FIXTURE'};
+  const code='SOURCE_RESOLUTION_REF',profile='PERFIL-UI-ARCHITECT',op='EJECUCION_P5_SALY',profileOp='EJECUCION_PERFIL_LF',channel='PRODUCTO';
+  // Load the canonical source policy projection, not a new policy.
+  const canonical=source('sourcePolicy').split('v_manifest := ')[1].split(';')[0].trim();
+  const sourceManifest=await v('SELECT '+canonical+' value');
+  const sourcePin=await v("SELECT encode(extensions.digest(convert_to($1::jsonb::text,'UTF8'),'sha256'),'hex') value",[js(sourceManifest)]);
+  assert.equal(sourcePin,'499cb12d3380bd7428efc18503179feaca4cd0a7d4da793757aa6e52eaa92566');
+  const sourcePolicy={capability_code:sourceManifest.capability_code,version:sourceManifest.version,manifest_sha256:sourcePin,policy_sha256:sourceManifest.contract.policy_sha256,authority:sourceManifest.contract.authority};
+  const sourceContract={source_ref:sourceRef,business:'SALY',provider:'saly.resolve_identity',source_policy:sourcePolicy};
+  await q('INSERT INTO public.lf_capability_current VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[sourcePolicy.capability_code,sourcePolicy.version,sourcePin]);
+  await q('INSERT INTO public.lf_capability_version_registry VALUES($1,$2,$3,$4::jsonb) ON CONFLICT DO NOTHING',[sourcePolicy.capability_code,sourcePolicy.version,sourcePin,js(sourceManifest)]);
+  const manifest={code,source_contract:sourceContract,version:'0.1.0',effect:'READ_ONLY',provider:'saly.resolve_identity',provider_blob:paths.resolver[1],medium_provider:'saly.creative_item_context_medium_v3',medium_blob:paths.medium[1],consumer_operations:[op,profileOp],source:'PINNED_PG17_FIXTURE'};
   const pin=hash(js(manifest)),rev='sha256:'+pin;
-  const desc={schema_version:'LF_SKILL_SELECTION_DESCRIPTOR_V1',domain:'CAPABILITY',tags:['UNIVERSAL'],description:'Resolve current identity at bound context; show restrictions without promoting values',selection_evidence:[{kind:'PURPOSE',value:'Resolve identical source and medium scope before generation',source_section:'contract'}],capability_reference:code+'@0',capability_manifest_sha256:pin,native_spec_preparation:{next_action:'PREPARE_AND_INVOKE_SELECTED_NATIVE_SKILL_SPEC_BEFORE_PROFILE_OUTPUT',request_schema:'LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1',required_input:['execution_id','request'],preparation_owner:'SELECTED_NATIVE_PROFILE',generic_auto_invoke:false}};
+  const desc={schema_version:'LF_SKILL_SELECTION_DESCRIPTOR_V1',domain:'CAPABILITY',tags:['UNIVERSAL'],description:'Resolve declared official source at bound context; preserve authority and restrictions',selection_evidence:[{kind:'PURPOSE',value:'Resolve identical source and medium scope before generation',source_section:'contract'}],capability_reference:code+'@0',capability_manifest_sha256:pin,native_spec_preparation:{next_action:'PREPARE_AND_INVOKE_SELECTED_NATIVE_SKILL_SPEC_BEFORE_PROFILE_OUTPUT',request_schema:'LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1',required_input:['execution_id','request'],preparation_owner:'SELECTED_NATIVE_PROFILE',generic_auto_invoke:false}};
   await q('INSERT INTO public.lf_capability_current VALUES($1,$2,$3)',[code,'0.1.0',pin]);
   await q('INSERT INTO public.lf_capability_version_registry VALUES($1,$2,$3,$4::jsonb)',[code,'0.1.0',pin,js(manifest)]);
   await q('INSERT INTO public.lf_skill_catalog_v1(skill_code,description,required_operation,handler_fn,effect,input_required,status) VALUES($1,$2,$3,$4,$5,$6,$7)',[code,desc.description,profileOp,'lf_skill_h_saly_resolver_candidate','READ_ONLY',['execution_id','request'],'READY']);
@@ -102,15 +113,19 @@ INSERT INTO saly.proyecto VALUES(2,'SALY-001');
 CREATE TEMP TABLE saly_identity_scope_binding(parent_id text PRIMARY KEY,request jsonb,item_id bigint,version_ids jsonb);
 CREATE FUNCTION public.lf_skill_h_saly_resolver_candidate(p_input jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path TO pg_catalog,public,private,pg_temp AS $f$
-DECLARE p text; x jsonb; b record; rows jsonb; ids jsonb; scope jsonb; denied text;
+DECLARE p text; source_binding jsonb; x jsonb; b record; rows jsonb; ids jsonb; scope jsonb; denied text;
 BEGIN
- SELECT cur.manifest_sha256 INTO p FROM public.lf_capability_current cur
+ SELECT cur.manifest_sha256,r.manifest->'source_contract' INTO p,source_binding FROM public.lf_capability_current cur
  JOIN public.lf_capability_version_registry r USING(capability_code,version,manifest_sha256)
  JOIN public.lf_skill_selection_registry_v1 d ON d.skill_code=cur.capability_code
- WHERE cur.capability_code='SALY_RESOLVE_IDENTITY_REF' AND d.descriptor_status='CURRENT' AND d.descriptor->>'capability_manifest_sha256'=cur.manifest_sha256;
+ JOIN public.lf_capability_current src ON src.capability_code=r.manifest->'source_contract'->'source_policy'->>'capability_code'
+ JOIN public.lf_capability_version_registry sr ON sr.capability_code=src.capability_code AND sr.version=src.version AND sr.manifest_sha256=src.manifest_sha256
+ WHERE src.version=r.manifest->'source_contract'->'source_policy'->>'version' AND src.manifest_sha256=r.manifest->'source_contract'->'source_policy'->>'manifest_sha256'
+ AND sr.manifest->'contract'->>'policy_sha256'=r.manifest->'source_contract'->'source_policy'->>'policy_sha256'
+ AND cur.capability_code='SOURCE_RESOLUTION_REF' AND d.descriptor_status='CURRENT' AND d.descriptor->>'capability_manifest_sha256'=cur.manifest_sha256;
  x:=p_input->'request';
  SELECT * INTO b FROM pg_temp.saly_identity_scope_binding WHERE parent_id=p_input->>'execution_id';
- IF p IS NULL OR b.parent_id IS NULL OR x IS DISTINCT FROM b.request THEN
+ IF p IS NULL OR b.parent_id IS NULL OR x IS DISTINCT FROM b.request OR x->>'source_ref' IS DISTINCT FROM source_binding->>'source_ref' OR x->>'business' IS DISTINCT FROM source_binding->>'business' THEN
   RETURN jsonb_build_object('status','BLOCKED','blocking_code','IDENTITY_CONTEXT_OR_PIN_MISMATCH'); END IF;
  SELECT coalesce(jsonb_agg(to_jsonb(r)||jsonb_build_object('version_number',iv.version_number,'metadata',jsonb_strip_nulls(jsonb_build_object('applies_to',iv.metadata->'applies_to','applies_to_proposed',iv.metadata->'applies_to_proposed','effective_use_state',iv.metadata->'effective_use_state','retired_from_selection',iv.metadata->'retired_from_selection','replaced_by_code',iv.metadata->'replaced_by_code','usage_rule',iv.metadata->'usage_rule','token_role',iv.metadata->'token_role','kind',iv.metadata->'kind','alias_target_code',iv.metadata->'alias_target_code','duplicate_of_code',iv.metadata->'duplicate_of_code'))) ORDER BY r.element_code),'[]'::jsonb),
         coalesce(jsonb_agg(r.version_id ORDER BY r.element_code),'[]'::jsonb)
@@ -125,7 +140,7 @@ BEGIN
  END;
  -- Completion is a read receipt, not permission to produce.
  RETURN jsonb_build_object('status','COMPLETED','resolved',rows,'medium_selection',scope,
-   'medium_error',denied,'manifest_sha256',p,'effect_authority',false,'generation_authorized',false);
+   'medium_error',denied,'manifest_sha256',p,'source_contract',source_binding,'effect_authority',false,'generation_authorized',false);
 END $f$;
 REVOKE ALL ON FUNCTION public.lf_skill_h_saly_resolver_candidate(jsonb) FROM PUBLIC,anon,authenticated,service_role;
 `);
@@ -153,14 +168,19 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_saly_resolver_candidate(jsonb) FROM PUB
   const invoke=(id,req)=>v('SELECT public.lf_profile_skill_invoke_selected_v1($1,$2,$3,$4::jsonb,NULL) value',[id,channel,code,js({execution_id:id,request:req})]);
   let negative=0;
   for(const [id,req,other] of [[p5,p5Req,homeReq],[home,homeReq,p5Req]]){
-   for(const bad of [other,{...req,as_of:future},{...req,medium:'PROTOTIPO_APP'},{...req,purpose:'OTHER'},{...req,target:'OTHER'},{...req,operation_code:'OTHER'}]){
+   for(const bad of [other,{...req,as_of:future},{...req,medium:'PROTOTIPO_APP'},{...req,purpose:'OTHER'},{...req,target:'OTHER'},{...req,operation_code:'OTHER'},{...req,source_ref:'drive://unadmitted'},{...req,business:'LF'}]){
     assert.equal((await invoke(id,bad)).status,'BLOCKED');negative++;
    }
   }
+  // Reject policy drift before either consumer receives a completed read.
+  await q("SAVEPOINT source_policy_drift");
+  await q("UPDATE public.lf_capability_current SET manifest_sha256=$2 WHERE capability_code=$1",[sourcePolicy.capability_code,'0'.repeat(64)]);
+  for(const [id,req] of [[p5,p5Req],[home,homeReq]]){assert.equal((await invoke(id,req)).status,'BLOCKED');negative++;}
+  await q("ROLLBACK TO SAVEPOINT source_policy_drift");
   const results=[],matrices=[],policies=[],readbacks={};
   for(const [id,req,lane] of [[p5,p5Req,'P5'],[home,homeReq,'HOME']]){
    const done=await invoke(id,req);assert.equal(done.status,'COMPLETED',js(done).slice(0,3000));
-   assert.deepEqual(done.output.resolved,baseline);assert.equal(done.output.generation_authorized,false);
+   assert.deepEqual(done.output.source_contract,sourceContract);assert.deepEqual(done.output.resolved,baseline);assert.equal(done.output.generation_authorized,false);
    const projection=spawnSync('python3',[fileURLToPath(new URL('./saly_identity_matrix_candidate.py',import.meta.url)),'--verify'],{input:js(done.output.resolved),encoding:'utf8',maxBuffer:2*1024*1024});
    assert.equal(projection.status,0,projection.stderr);const matrix=JSON.parse(projection.stdout);
    matrices.push(matrix);
@@ -192,6 +212,7 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_saly_resolver_candidate(jsonb) FROM PUB
   }
   assert.equal(new Set(results.map(x=>x.receipt)).size,2);
   await testPolicyRegistry(db,q,v,results,policies,matrices,[p5Req,homeReq],readbacks);
+  console.log('SOURCE_RESOLUTION_REF_CANDIDATE_PASS '+js({skill_code:code,sourceContract,receipts:results.map(x=>x.receipt),blocked_before_read:negative,fixture_only:true}));
   assert.deepEqual(matrices[0],matrices[1]);
   console.log('SALY_IDENTITY_APPLICABILITY_CANDIDATE_PASS '+js({policies,existing_medium_authority:true,policy_only_fixture:true,production_write:false}));
   const matrix=matrices[0];

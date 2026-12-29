@@ -85,7 +85,9 @@ export async function testPolicyRegistry(db,q,v,results,policies,matrices,reques
   // Bind all 57 versions to the decision. New versions remain discoverable and need reconciliation.
   const lanes=policies.map((p,i)=>({lane:p.lane,receipt:results.find(r=>r.lane===p.lane).receipt,
     request:requests[i],scope_review:joinScope(p.scope_review,matrices[i].rows)}));
-  const payload={...manifest.policy_payload,version_bound_scope:lanes};
+  const sourceContract=readbacks.P5.receipt.output.source_contract;
+  assert.ok(equalPin(sourceContract,readbacks.HOME.receipt.output.source_contract));
+  const payload={...manifest.policy_payload,source_contract:sourceContract,version_bound_scope:lanes};
   const ddl=readFileSync(new URL('../migrations/'+ddlPath,import.meta.url));
   assert.equal(createHash('sha1').update(Buffer.from('blob '+ddl.length+'\0')).update(ddl).digest('hex'),'9001fb9386ab9e173ac7e4dfa95ba049b8cb3397');
   // Existing fixture has projected LF tables. Isolate exact canonical policy DDL from those projections.
@@ -118,7 +120,7 @@ CREATE TABLE public.lf_operation_registry(operation_code text CONSTRAINT saly_po
   assert.ok(rows.every(r=>r.policy_sha===sha&&r.policy_payload.effect_authority===false));
   let negatives=0, scopeReadback=[];
   for(const c of payload.contexts){
-   const r=rows.find(x=>x.operation_code===c.operation_code),ctx={...c,business:'SALY',project:'SALY-001',as_of:lanes.find(x=>x.lane===(c.medium==='WEB'?'HOME':'P5')).request.as_of};
+   const r=rows.find(x=>x.operation_code===c.operation_code),ctx={...lanes.find(x=>x.lane===(c.medium==='WEB'?'HOME':'P5')).request,...c,business:'SALY',project:'SALY-001'};
    assert.ok(match(r,ctx));
    const lane=c.medium==='WEB'?'HOME':'P5',live=lanes.find(x=>x.lane===lane).scope_review;
    const selected=scopeProjection(r,ctx,live,sha);
@@ -151,6 +153,7 @@ assert set(e["colors"])=={"brand","cta","on_cta","ink","secondary","white"}
 assert len(e["omitted_roles"])==14 and e["font_family"] and not e["resources_verified"]
 assert not e["generation_authorized"] and not e["effect_authority"]
 assert e["receipt_ref"]==r["receipt"]["evidence_ref"]
+assert e["source_contract"]==r["receipt"]["output"]["source_contract"]
 assert replay(state,contextual_readback=r)==result
 def rejected(fn):
     try: fn()
