@@ -38,7 +38,7 @@ FALLBACK_TRANSPORT_PATTERNS = tuple(re.compile(pattern, re.I) for pattern in (
 ))
 
 
-PSQL_ERROR_LINE_RE = re.compile(r"^(?:psql:.*?:\d+: )?(?:ERROR|FATAL):\s+(?:([0-9A-Z]{5}):)?")
+PSQL_ERROR_LINE_RE = re.compile(r"^psql:.*?:\d+: (?:ERROR|FATAL):\s+(?:([0-9A-Z]{5}):)?")
 
 
 def fallback_failure_detail(stderr: str, returncode: int) -> str:

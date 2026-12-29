@@ -185,6 +185,8 @@ def main() -> int:
     for stderr, code, start in (
         (head + unique + "CONTEXT:  SQL statement \"" + "INSERT INTO t VALUES(1)\n" * 120, "23505", "sqlstate=23505:psql:"),
         (head + "psql:/tmp/x.sql:45: ERROR:  P0001: DRIFT:X:0\n", "P0001", "sqlstate=P0001:psql:"),
+        ("psql:/tmp/x.sql:9: WARNING:  01000: first\nERROR:  23505: quoted text\n"
+         "psql:/tmp/x.sql:12: ERROR:  22012: division by zero\n", "22012", "sqlstate=22012:psql:"),
         ("could not connect to server", module.NOT_OBSERVED, "could not connect"),
     ):
         def failed_fallback(**_):
