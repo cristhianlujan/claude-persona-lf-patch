@@ -22,6 +22,27 @@ spec.loader.exec_module(module)
 def main() -> int:
     checks = 0
 
+    # Preserve optional metadata on legacy ledgers without converting each row for lookup.
+    version = "20261005235959"
+    with patch.object(module, "_psql", side_effect=["1", version + "||", "1", version]) as sql:
+        assert module.read_ledger("unused", version, cwd=HERE) == (version, "", "")
+        assert module.read_ledger_max("unused", cwd=HERE) == version
+        lookup, maximum = [sql.call_args_list[i].args[1] for i in (1, 3)]
+        assert f"where sm.version='{version}'" in lookup and "->>'version'" not in lookup
+        assert "max(sm.version)" in maximum and "to_jsonb" not in maximum
+    with patch.object(module, "_psql", side_effect=["0", "0"]):
+        assert module.read_ledger("unused", version, cwd=HERE) == (None, None, None)
+        assert module.read_ledger_max("unused", cwd=HERE) == "00000000000000"
+    with patch.object(module, "_psql", side_effect=["1", "", "1", "invalid"]):
+        assert module.read_ledger("unused", version, cwd=HERE) == (None, None, None)
+        try:
+            module.read_ledger_max("unused", cwd=HERE)
+        except RuntimeError as exc:
+            assert str(exc).startswith("EXACT_APPLY_LEDGER_MAX_INVALID")
+        else:
+            raise AssertionError("malformed maximum accepted")
+    checks += 1
+
     observed = module.pending_versions_from_dry_run(
         "DRY RUN\nWould push migration 20261005235959_local_probe_v1.sql\n"
     )
@@ -203,7 +224,7 @@ def main() -> int:
         assert len(failure["message"]) <= 512
         assert code == module.NOT_OBSERVED or f"ERROR: {code}:" in failure["message"]
     checks += 1
-    print(f"PASS_MIGRATION_EXACT_APPLY_UNIT_TESTS={checks}/14")
+    print(f"PASS_MIGRATION_EXACT_APPLY_UNIT_TESTS={checks}/15")
     return 0
 
 
