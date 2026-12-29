@@ -27,7 +27,10 @@ DECLARE
   v_claim jsonb;
   v_candidate text:=p_semantic_judge_result->>'candidate_sha256';
   v_returned integer;
-  v_replay boolean:=false;
+  v_replay boolean;
+  v_return constant jsonb:=jsonb_build_object(
+        'return_to_worker_reasons',jsonb_build_array('PROFILE_NATIVE_SEMANTIC_FAILURE_RECORDED'),
+        'step_result','RETURN_TO_ROUTER','mini_judge_result','RETURN_TO_ROUTER','derived_result','RETURN_TO_ROUTER');
 BEGIN
   IF nullif(btrim(coalesce(p_execution_id,'')),'') IS NULL
      OR jsonb_typeof(p_semantic_judge_result)<>'object'
@@ -75,6 +78,13 @@ BEGIN
       SELECT FROM jsonb_array_elements(v_prior.evidence_payload->'attempt_history') h
       WHERE h->>'evidence_ref'=p_evidence_ref)
     THEN
+      -- A full replay can have revalidated the old bytes at 50 and 60.
+      -- Restore the existing return without appending or claiming twice.
+      IF v_replay AND private.lf_d07_recorded_step_latest_v1(p_execution_id,'semantic_judge')#>>'{order,state}'='DISPATCHED' THEN
+        UPDATE public.lf_operation_execution_steps s SET status='RETURN_TO_ROUTER',evidence_payload=s.evidence_payload||v_return
+        WHERE s.execution_id=p_execution_id AND s.step_id IN ('execute_profile','output_validate')
+          AND s.status='STEP_PASS_WITH_EVIDENCE' AND s.evidence_payload->>'raw_output_sha256'=v_candidate;
+      END IF;
       RETURN jsonb_build_object('status','BLOCKED','blocking_code','PROFILE_NATIVE_SEMANTIC_FAILURE_ALREADY_RECORDED',
         'step_recorded',false,'failed_checks',v_prior.evidence_payload#>'{semantic_judge_result,failed_checks}',
         'next_step',private.lf_execution_cursor_v1(p_execution_id)->>'next_step');
@@ -136,9 +146,7 @@ BEGIN
     END IF;
     IF v_claim->>'outcome'='CLAIMED' THEN
       UPDATE public.lf_operation_execution_steps s
-      SET status='RETURN_TO_ROUTER',evidence_payload=s.evidence_payload||jsonb_build_object(
-        'return_to_worker_reasons',jsonb_build_array('PROFILE_NATIVE_SEMANTIC_FAILURE_RECORDED'),
-        'step_result','RETURN_TO_ROUTER','mini_judge_result','RETURN_TO_ROUTER','derived_result','RETURN_TO_ROUTER',
+      SET status='RETURN_TO_ROUTER',evidence_payload=s.evidence_payload||v_return||jsonb_build_object(
         'attempt_history',coalesce(s.evidence_payload->'attempt_history','[]'::jsonb)||jsonb_build_array(
           jsonb_build_object('at',clock_timestamp(),'outcome','RETURN','code','PROFILE_NATIVE_SEMANTIC_FAILURE_RECORDED',
             'candidate_sha256',v_candidate,'evidence_ref',s.evidence_ref,'semantic_review_receipt_ref',p_evidence_ref)))

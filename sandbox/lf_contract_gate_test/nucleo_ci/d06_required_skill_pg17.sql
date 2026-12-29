@@ -496,6 +496,15 @@ BEGIN
    r:=public.lf_profile_native_bridge_record_semantic_v1(id0,review||'{"status":"PASS","validator_status":"PASS","verdict":"PASS_REVIEWED_CURRENT_CONTEXT","result":{"unsupported_claims":[],"blocking_codes":[]}}'::jsonb,ref||'-other',id0);
    ASSERT r->>'step_recorded'='false' AND (SELECT max(seq) FROM private.lf_execution_transition_receipts_v1 WHERE execution_id=id0)=seq0,r::text;
    ASSERT (SELECT status FROM public.lf_operation_execution_steps WHERE execution_id=id0 AND step_id='semantic_judge')='BLOCKED_STEP_NOT_CLEAN';
+   IF id0='ZZT-RS-RETRY' THEN
+    r:=pg_temp.rs_bridge(id0,jsonb_build_object('profile_output','fixture-'||n));
+    ASSERT r->>'status'='NATIVE_PRODUCER_VALIDATED',r::text;
+    r:=public.lf_profile_native_bridge_record_semantic_v1(id0,review,ref,id0);
+    ASSERT r->>'next_step'='execute_profile' AND r->>'step_recorded'='false',r::text;
+    ASSERT private.lf_d07_recorded_step_latest_v1(id0,'semantic_judge')->'order'=ord;
+    ASSERT (SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id=id0
+     AND status='RETURN_TO_ROUTER' AND jsonb_array_length(evidence_payload->'attempt_history')=1)=2;
+   END IF;
    old_ref:=ref;
   END LOOP;
   INSERT INTO rs VALUES(id0,private.lf_execution_cursor_v1(id0));
