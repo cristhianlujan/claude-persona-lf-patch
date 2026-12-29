@@ -1,4 +1,7 @@
 # Motor de perfiles
+<!-- indice: {"tarea": "Crear un perfil", "seccion": "create-definicionjson---out-carpeta", "envio": "Programa local y luego PR", "piezas": ["CREACION_PERFIL_LF"]} -->
+<!-- indice: {"tarea": "Revisar qué le falta a un perfil, skill o control nuevo", "seccion": "birth---type-perfilskillcapacidadmetodocontrol---rows-filasjson---only-codigo-", "envio": "Programa local, solo lectura"} -->
+<!-- indice: {"tarea": "Reparar o actualizar todos los perfiles", "seccion": "2-qué-repara-el-recorrido", "envio": "Programa local y luego PR", "piezas": ["ACTUALIZACION_PERFIL_LF"]} -->
 
 - **Versión:** 4 · 23/12/2026 · Código: `scripts/lf_profile_pack.py`, `scripts/lf_profile_create_run.py` y `skills/profile_creator/kit/`.
 - **Para quién es:** el Creador, que necesita un paquete completo desde una definición; y el Actualizador, que necesita llevar una mejora común a todos los perfiles.
