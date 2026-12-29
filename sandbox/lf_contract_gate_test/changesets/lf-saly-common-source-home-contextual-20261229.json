@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-saly-common-source-home-contextual-20261229",
+  "paths": {
+    "supabase/tests/lf_saly_resolver_candidate.mjs": "RUNTIME_TESTING",
+    "supabase/tests/lf_saly_policy_registry_candidate.mjs": "RUNTIME_TESTING",
+    "supabase/tests/saly_identity_consumer.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-saly-common-source-home-contextual-20261229.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -69,7 +69,7 @@ export function scopeProjection(record,ctx,live,expectedPin){
  return {visible:live.length,selected,blocked:live.length-selected.length,reason:'CANDIDATE_NOT_OPERATIONAL',generation_authorized:false};
 }
 
-export async function testPolicyRegistry(db,q,v,results,policies,matrices,requests,p5Readback){
+export async function testPolicyRegistry(db,q,v,results,policies,matrices,requests,readbacks){
  await q('SAVEPOINT saly_policy_registry_candidate');
  try{
   assert.equal(results.length,2);assert.ok(results.every(x=>x.visible===57&&x.generation==='BLOCKED'));
@@ -133,7 +133,7 @@ CREATE TABLE public.lf_operation_registry(operation_code text CONSTRAINT saly_po
     // The policy selector stays here (one implementation); Python only consumes
     // the selected contextual values. Actual generation remains prohibited.
     const policyText=await v("SELECT policy_payload::text value FROM public.lf_policy_versions WHERE policy_code=$1 AND policy_sha=$2",[code,sha]);
-    const readback={...p5Readback,projection:selected,policy_text:policyText,policy_sha256:sha};
+    const readback={...readbacks.P5,projection:selected,policy_text:policyText,policy_sha256:sha};
     const script=`
 import copy,json,sys
 sys.path.insert(0,sys.argv[1])
@@ -169,6 +169,13 @@ print(json.dumps({"receipt_ref":e["receipt_ref"],"visible":57,"selected":11,"rol
 `;
     const p=spawnSync('python3',['-c',script,fileURLToPath(new URL('../../scripts',import.meta.url))],{input:js(readback),encoding:'utf8',maxBuffer:2*1024*1024});
     assert.equal(p.status,0,p.stderr);console.log('SALY_P5_CONTEXTUAL_CONSUMER_PASS '+p.stdout.trim());
+   }else{
+    // Same exact persisted R09 carrier and policy selector. Home's existing
+    // candidate adapter delegates projection to the actual UI V6 boundary.
+    const policyText=await v("SELECT policy_payload::text value FROM public.lf_policy_versions WHERE policy_code=$1 AND policy_sha=$2",[code,sha]);
+    const readback={...readbacks.HOME,projection:selected,policy_text:policyText,policy_sha256:sha};
+    const p=spawnSync('python3',[fileURLToPath(new URL('./saly_identity_consumer.py',import.meta.url)),'Home-contextual'],{input:js(readback),encoding:'utf8',maxBuffer:2*1024*1024});
+    assert.equal(p.status,0,p.stderr);console.log('SALY_HOME_CONTEXTUAL_DESIGN_CANDIDATE_PASS '+p.stdout.trim());
    }
    const matrix=matrices.find((_,i)=>policies[i].lane===lane);
    const foreground=matrix.rows.find(x=>x.code===pair.text_code).hex,background=matrix.rows.find(x=>x.code===pair.background_code).hex;

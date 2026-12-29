@@ -69,9 +69,51 @@ def direction_regression():
     assert any('teclado' in x and 'sin probar' in x for x in d['risk_controls'])
     return {'checks':5,'legacy_unselected_preserved':True,'scope':'EXPLICIT_SELECTED_REQUIREMENT',
             'qualification':False,'home_runtime_gaps':{'C19':'NO_INTERACTION_ACCESSIBILITY_ATTESTATION','C20':'NO_RESPONSIVE_ATTESTATION'}}
+
+def contextual_home(readback):
+    """Consume the shared PG17 producer readback at the existing Home test adapter.
+    No provider call/authority here: upstream R09 reads exact persisted JSONB
+    and the existing policy selector supplies the candidate scope.
+    """
+    # The shared PG17 producer and policy selector already checked the exact
+    # R09 row, parent, input, output, context and version set in the same transaction.
+    # This fixture is not a trusted admission/receipt verifier or operational API.
+    r=readback['receipt']; output=r['output']
+    policy=json.loads(readback['policy_text']); ctx=json.loads(readback['input_text'])['request']
+    scope=readback['projection']; rows={x['element_code']:x for x in output['resolved']}
+    selected={x['code']:x for x in scope['selected']}
+    src=[{'code':c,'value':rows[c]['value_json']['value']} for c in selected]
+    values={c:official._resolve(c,src)[0] for c in selected}
+    # The existing V6 boundary is the actual deterministic design projection;
+    # the historical candidate is untouched and not promoted or rendered.
+    record=json.loads(checked(HOME)); assert record['attestation']=='NONE'
+    candidate=copy.deepcopy(record['output']); d=candidate['deliverable_created']
+    for role,c in {'brand':CODES[0],'action':CODES[1]}.items():
+        assert d['token_map']['canonical'][role][:7].upper()==values[c].upper()
+    d['token_map']['contextual_candidate_values']=values
+    candidate['governance_envelope']['context']['identity_readback']={
+        'source_ref':'supabase://saly.v_identity_current','provider':policy['resolver'],
+        'receipt_ref':r['evidence_ref'],'policy_sha256':readback['policy_sha256'],
+        'manifest_sha256':readback['manifest_sha256'],'context':ctx}
+    boundary_path=ROOT/'profiles/ui_architect/validators/validate_composer_payload_boundary.py'
+    assert hashlib.sha1(b'blob '+str(len(boundary_path.read_bytes())).encode()+b'\\0'+boundary_path.read_bytes()).hexdigest()=='51683d3a7ba3d4aca86d6667d8951e32205461c3'
+    spec=importlib.util.spec_from_file_location('ui_v6_boundary',boundary_path)
+    boundary=importlib.util.module_from_spec(spec);spec.loader.exec_module(boundary)
+    candidate['composer_payload']=boundary.build_composer_payload(d)
+    assert not boundary.validate(candidate)
+    assert candidate['composer_payload']['token_map']['contextual_candidate_values']==values
+    assert 'identity_readback' not in json.dumps(candidate['composer_payload'])
+    families=sorted({rows[c]['family'] for c in selected})
+    return {'receipt_ref':r['evidence_ref'],'visible':len(rows),'selected':len(selected),'families':families,
+            'same_official_provider':policy['resolver']=='saly.resolve_identity',
+            'effect_authority':False,'generation_authorized':False,'attestation':'NONE','scope':'V6_DESIGN_PROJECTION_FIXTURE_ONLY'}
+
 if __name__=='__main__':
-    checked(SRC);checked(SNAP)
-    if sys.argv[1]=='direction-regression':
+    checked(SRC)
+    if sys.argv[1]!='Home-contextual': checked(SNAP)
+    if sys.argv[1]=='Home-contextual':
+        emit(contextual_home(json.loads(sys.stdin.read())))
+    elif sys.argv[1]=='direction-regression':
         emit(direction_regression())
     elif sys.argv[1]=='provider':
         emit(provider(json.loads(sys.stdin.read())))
