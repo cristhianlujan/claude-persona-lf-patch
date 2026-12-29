@@ -22,6 +22,9 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | Validar un paso y leer su decisión | [carril_harness.md](consumo/carril_harness.md#192-validar-y-decidir) | Automático |
 | Correr un perfil | [correr_un_perfil.md](consumo/correr_un_perfil.md#camino-normal-3-issues-y-3-lecturas) | Router (solo consulta) y luego Issue con lf-profile-resume-governed |
 | Resolver un error al correr un perfil | [correr_un_perfil.md](consumo/correr_un_perfil.md#errores-ya-vistos) | Issue sobre la misma ejecución |
+| Crear una skill nueva | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#camino-normal) | Issue con lf-profile-resume-governed |
+| Actualizar una skill existente | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#camino-normal) | Issue con lf-profile-resume-governed |
+| Corregir una creación o actualización de skill | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) | Issue con lf-profile-resume-governed |
 | Avanzar una creación de perfil por lotes | [crear_por_lotes.md](consumo/crear_por_lotes.md#camino-normal) | Issue con lf-profile-resume-governed |
 | Corregir un lote del Creator | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) | Issue con lf-profile-resume-governed |
 | Retomar un paso frenado | [d07_reparacion.md](consumo/d07_reparacion.md#recuperación) | Issue sobre la misma ejecución, según el freno |
@@ -48,6 +51,7 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 
 | Código | Sección |
 |---|---|
+| `BASIC_SKILL_OUTPUT_NOT_ACCEPTABLE` | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) |
 | `BLOCKED_PARENT_EXECUTION_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `BLOCK_EXPLICIT_TARGET_INTENT_ATTESTATION_REQUIRED` | [cambiar_la_base.md](consumo/cambiar_la_base.md#si-el-router-respondió-bloqueado) |
 | `BLOCK_SCOPE_SEMANTICS_UNATTESTED` | [cambiar_la_base.md](consumo/cambiar_la_base.md#si-el-router-respondió-bloqueado) |
@@ -63,6 +67,7 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | `NUCLEO_REQUEST_SCHEMA_INVALID` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
 | `POSITIVE_NEGATIVE_SCOPE_NOT_BOUND` | [cambiar_la_base.md](consumo/cambiar_la_base.md#si-el-router-respondió-bloqueado) |
 | `PROFILE_GOVERNED_ISSUE_BODY_JSON_INVALID` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
+| `PROFILE_GOVERNED_ISSUE_BODY_MARKDOWN_FORBIDDEN` | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) |
 | `PROFILE_HANDOFF_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `PROFILE_SKILL_INVOKE_REQUEST_INVALID` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `PROFILE_SKILL_INVOKE_SCHEMA_INVALID` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
@@ -73,6 +78,9 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | `SKILL_NOT_SELECTED_BY_DB_POLICY` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_PARENT_RUN_NOT_ACTIVE` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_SEMANTIC_DECISION_PENDING` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `SKILL_STEP_BATCH_INVALID` | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) |
+| `SKILL_STEP_BATCH_OUT_OF_ORDER` | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) |
+| `SKILL_UPDATE_PARENT_TERMINAL_RECEIPT_INVALID` | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) |
 | `UPDATE_ISSUE_PROOF_SAME_COMMIT` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `UPDATE_ISSUE_SCHEMA_INVALID` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `UPDATE_ISSUE_STEP_INVALID` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
@@ -89,7 +97,7 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | public.lf_execution_facts_v1(text,text) | FACT_PRODUCER | rev · 95dc6bf68841 | Registrada | Sin vínculo | — |
 | ACTUALIZACION_PERFIL_LF | OPERATION | rev · 60e7cff7b42c | Registrada | [motor_de_perfiles.md](consumo/motor_de_perfiles.md#2-qué-repara-el-recorrido) | — |
 | ACTUALIZACION_PERFIL_LF | OPERATION | rev · 829479a3db76 | Registrada | [motor_de_perfiles.md](consumo/motor_de_perfiles.md#2-qué-repara-el-recorrido) | — |
-| ACTUALIZACION_SKILL_LF | OPERATION | rev · 9e21d9015d03 | Registrada | Sin vínculo | — |
+| ACTUALIZACION_SKILL_LF | OPERATION | rev · 9e21d9015d03 | Registrada | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#camino-normal) | — |
 | CREACION_PERFIL_LF | OPERATION | rev · 1d836d9cf734 | Registrada | [motor_de_perfiles.md](consumo/motor_de_perfiles.md#create-definicionjson---out-carpeta) | — |
 | CREACION_PERFIL_LF | OPERATION | rev · 992174964a40 | Registrada | [motor_de_perfiles.md](consumo/motor_de_perfiles.md#create-definicionjson---out-carpeta) | — |
 | EJECUCION_PERFIL_LF | OPERATION | rev · 2e23bd33ba04 | Registrada | [correr_un_perfil.md](consumo/correr_un_perfil.md#camino-normal-3-issues-y-3-lecturas) | — |
