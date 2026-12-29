@@ -24,6 +24,7 @@
     "contracts/runtime_binding.json",
     "evals/eval_matrix.json",
     "evals/lineage_adversarial.py",
+    "evals/test_runtime_output_lineage_v1.py",
     "examples/bad_output.json",
     "examples/good_output.json",
     "examples/self_repair_output.json",

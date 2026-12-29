@@ -46,7 +46,14 @@ The default resolver is `validators/trusted_ref_resolver.py`. It accepts immutab
 
 `github://owner/repo@<40-hex-commit>/<path>`
 
-It reads bytes from Git, recomputes SHA-256 and derives whether the revision equals the checked-out HEAD. A provider that cannot be resolved by this trusted boundary must return for readback or use a separately authorized independent resolver; candidate-provided flags cannot fill the gap.
+It reads bytes from Git, recomputes SHA-256 and derives whether the revision equals the checked-out HEAD.
+
+The same file resolves what the server read for this run. The server reads only the refs in `evidence_map`, so a receipt or artifact taken from here is also a source of the case:
+
+- `supabase://public.lf_operation_execution_steps/<EXEC-PROFILE-GATE2-…>#45`, `#50`, `#60` or `#70`: a completed execution named in the request. The digest of `#45` is its `context_receipt_digest` without `sha256:`; for the others, its `raw_output_sha256`.
+- `supabase://saly.nucleo_regla_versiones/<CODE>@<version>` or `lf_ops`: a rule of the business of the run. The digest is the `hash` of that version, and only the version in force is current.
+
+A provider that cannot be resolved by this trusted boundary must return for readback or use a separately authorized independent resolver; candidate-provided flags cannot fill the gap.
 
 The evaluator must distinguish and report at least:
 - `STRUCTURALLY_VALID`

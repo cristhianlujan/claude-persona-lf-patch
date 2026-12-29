@@ -76,9 +76,10 @@ For every evidence object that contributes to an applicable PASS:
 5. derive currentness from the resolved revision;
 6. when provenance is applicable, resolve the receipt as its own evidence object.
 
-Two sources are resolved:
+Three sources are resolved:
 - `github://owner/repo@<40-hex-commit>/<path>`: `validators/trusted_ref_resolver.py` reads the bytes from Git.
 - `supabase://public.lf_operation_execution_steps/<EXEC-PROFILE-GATE2-…>#50`, `#60` or `#70`: a completed profile execution named in the request. The server reads the step and hands it to the validator; the digest to declare is that execution's `raw_output_sha256` (step 60). Cite each ref also in `evidence_map`.
+- `supabase://saly.nucleo_regla_versiones/<CODE>@<version>` or `lf_ops`: a rule of the business of the run, read by the server. The digest to declare is the `hash` of that version. Only the version in force counts as current; a rule never replaces the reviewed execution or its receipt.
 
 Any other provider stays fail-closed. A positive verdict carries `quality_gate_bundle` with the five gates; `contracts/quality_gate_contract.md` shows it.
 
