@@ -3393,7 +3393,9 @@ def run_creator_flexible_r06(changed=None):
 def run_creator_flexible_r09(changed):
     migrations = [p for p in changed if re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r09_v1\.sql", p)]
     reference_test = {"supabase/tests/lf_r09_capability_reference_pg17.mjs", "supabase/tests/fixtures/lf_r09_capability_reference_v1.json", "supabase/tests/lf_creator_flexible_r09_pg17.mjs"}.intersection(changed)
-    if not migrations and not reference_test:
+    contextual_test = {"scripts/saly_p5_chain_v1.py", "scripts/saly_p5_official_sources_v1.py",
+        "supabase/tests/lf_saly_resolver_candidate.mjs", "supabase/tests/lf_saly_policy_registry_candidate.mjs"}.intersection(changed)
+    if not migrations and not reference_test and not contextual_test:
         return
     sources = list(MIG.glob("*_lf_creator_flexible_r09_v1.sql"))
     common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
@@ -3418,7 +3420,7 @@ def run_creator_flexible_r09(changed):
         for domain in ("carrier", *expected, "bridge_marker"):
             report.check(domain, False, "R09_SOURCE_UNAVAILABLE", {"action": "Restore the exact migration and rerun"})
     report.raise_if_failed()
-    if reference_test:
+    if reference_test or contextual_test:
         if sum(line.startswith("R09_REFERENCE_CANDIDATE_PASS ") for line in lines) != 1 or lines.count("R09_REFERENCE_ROLLBACK_PASS") != 1 or lines.count("R09_REFERENCE_BASELINE_BLOCK PASS two profiles, exact policy gate") != 1:
             raise RuntimeError("R09_REFERENCE_EVIDENCE_MISSING")
         incremental = common["ValidationReport"](("A_B", "C", "PERSISTENCE"), name="r09-incremental-homologation")
@@ -3426,6 +3428,11 @@ def run_creator_flexible_r09(changed):
             incremental.check(domain, sum(line.startswith(marker) for line in lines) == 1,
                               "R09_INCREMENTAL_EVIDENCE_MISSING", {"action": "Run the exact ordered cases and verify the receipt marker"})
         incremental.raise_if_failed()
+    if contextual_test:
+        report = common["ValidationReport"](("consumer_readback",), name="p5-contextual-r09-consumer")
+        report.check("consumer_readback", sum(line.startswith("SALY_P5_CONTEXTUAL_CONSUMER_PASS ") for line in lines) == 1,
+                     "P5_CONTEXTUAL_CONSUMER_READBACK_MISSING", {"action": "Run the exact existing R06/R09-to-P5 consumer regression"})
+        report.raise_if_failed()
     print("R09_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
 
 
