@@ -173,5 +173,64 @@ class ReceiptReader(unittest.TestCase):
             self.assertIn("EVIDENCE_SOURCE_UNRESOLVED:0", run(bad)[1])
 
 
+    def test_visual_source_boundary_in_both_existing_resolvers(self):
+        """A historical step receipt is not a provider-bound visual artifact."""
+        import runpy
+
+        source = "EXEC-PROFILE-GATE2-" + "B" * 24
+        step = f"supabase://public.lf_operation_execution_steps/{source}#50"
+        direct = "figma://synthetic-file/version-2/node-1"
+        old_digest = "a" * 64
+        material = {"schema": "LF_REVIEWED_EXECUTION_STEP_V1", "execution_id": source,
+                    "operation_code": "EJECUCION_PERFIL_LF", "execution_status": "COMPLETED",
+                    "step_order": 50, "step_status": "STEP_PASS_WITH_EVIDENCE",
+                    "candidate_sha256": old_digest}
+        none = lambda *_: None  # noqa: E731
+        # A caller-supplied reference does not make a new provider available.
+        read = receipt_reader(None, {step: material, direct: {"content": "untrusted"}})
+        sources = resolved_evidence("CONSUMER", [step, direct, step], read_step=read,
+                                    read_artifact=none, read_blob=none)
+        self.assertEqual(set(sources), {step})
+        for profile in ("quality_pack", "evidence_lineage_reviewer_lf"):
+            with self.subTest(profile=profile):
+                api = runpy.run_path(str(ROOT / "profiles" / profile / "validators/trusted_ref_resolver.py"))
+                # Unsupported schemes fail before touching the local Git reader.
+                fallback = api["TrustedRefResolver"].__new__(api["TrustedRefResolver"])
+                make = api["ServerEvidenceResolver"]
+                error = api["ResolutionError"]
+                observed = make(sources, fallback).resolve(step)
+                self.assertEqual(observed["sha256"], old_digest)
+                self.assertNotIn("source_image_sha256", observed["record"])
+                self.assertNotIn("source_dimensions", observed["record"])
+                with self.assertRaisesRegex(error, "UNSUPPORTED_REF_SCHEME"):
+                    make(sources, fallback).resolve(direct)
+                with self.assertRaisesRegex(error, "SERVER_EVIDENCE_NOT_SUPPLIED"):
+                    make({}, fallback).resolve(step)
+                tampered = copy.deepcopy(sources)
+                tampered[step]["content"] += " "
+                with self.assertRaisesRegex(error, "SERVER_EVIDENCE_DIGEST_MISMATCH"):
+                    make(tampered, fallback).resolve(step)
+
+    def test_visual_material_transport_d_preserves_receipts_not_authority(self):
+        """Deduplication is lossless for already admitted material only."""
+        from scripts.lf_profile_evidence_transport import TAG, expand, pack
+
+        # Synthetic, not an authenticated external capture. Two distinct
+        # admitted receipt identities share exactly the same material.
+        output = {"source_ref": "synthetic-fixture", "visual_bytes": "abc" * 2048}
+        original = {"receipts": [{"receipt_id": "R1", "output": output},
+                                 {"receipt_id": "R2", "output": output}]}
+        packet = pack(original, "receipts")
+        self.assertEqual(packet["transport"], TAG)
+        self.assertEqual(len(packet["pool"]), 1)
+        restored = expand(packet)
+        self.assertEqual(restored, original)
+        self.assertIsNot(restored["receipts"][0]["output"], restored["receipts"][1]["output"])
+        damaged = copy.deepcopy(packet)
+        next(iter(damaged["pool"].values()))["visual_bytes"] = "modified"
+        with self.assertRaisesRegex(ValueError, "Invalid D evidence"):
+            expand(damaged)
+
+
 if __name__ == "__main__":
     unittest.main()
