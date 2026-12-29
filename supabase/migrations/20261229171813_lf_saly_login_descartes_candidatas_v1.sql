@@ -1,6 +1,10 @@
 BEGIN;
 
--- Solo las tres candidatas devueltas por los juicios 905, 906 y 907.
+-- Autorizacion del dueno comunicada por Claude: 29/12/2026 12:19 Lima.
+-- A13 v5, juicio 905 DEVOLVER: paridad con/sin cuenta y retencion HMAC no expresadas en hechos/pruebas.
+-- A27 v3, juicio 906 DEVOLVER: alcance de repeticion y separacion de ciclo OTP y cuotas.
+-- A29 v4, juicio 907 DEVOLVER: aplicabilidad y cuota en reemision, repeticion limitada a cuota.
+-- Se conserva el historial y las publicadas; la puerta no persiste el motivo.
 -- La puerta de descarte existente es la unica escritura funcional.
 DO $discard$
 DECLARE
@@ -43,6 +47,12 @@ BEGIN
           IS DISTINCT FROM p.paquete_candidata
     THEN
       RAISE EXCEPTION 'SALY_LOGIN_DESCARTES_CANDIDATE_DRIFT: % v%',p.regla,p.candidata;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM saly.nucleo_juicios j
+                   WHERE j.id=p.juicio AND j.regla=p.regla AND j.version=p.candidata
+                     AND j.veredicto='DEVOLVER' AND j.hash_evaluado=p.paquete_candidata)
+    THEN
+      RAISE EXCEPTION 'SALY_LOGIN_DESCARTES_JUDGEMENT_DRIFT: % v% juicio %',p.regla,p.candidata,p.juicio;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM saly.nucleo_regla_versiones
                    WHERE regla=p.regla AND version=p.publicada
