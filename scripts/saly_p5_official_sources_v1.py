@@ -376,7 +376,7 @@ def contextual_identity(readback):
     output, request, policy = (json.loads(x) for x in (output_text, input_text, policy_text))
     request_context = request["request"]
     scope = readback["projection"]
-    require(r["status"] == "COMPLETED" and r["skill_code"] == "SALY_RESOLVE_IDENTITY_REF"
+    require(r["status"] == "COMPLETED" and r["skill_code"] in ("SALY_RESOLVE_IDENTITY_REF", "SOURCE_RESOLUTION_REF")
             and r["parent_execution_id"] == readback["parent_execution_id"] == request["execution_id"]
             and r["input_sha256"] == sha256(input_text.encode()).hexdigest()
             and r["evidence_ref"] == "SKILLRUN:" + r["skill_run_id"] + ":" + sha256(output_text.encode()).hexdigest()
@@ -389,6 +389,15 @@ def contextual_identity(readback):
             and policy["project"] == request_context["project"] == PROJECT
             and policy["business"] == "SALY",
             "OFFICIAL_CONTEXT_POLICY_MISMATCH")
+    if r["skill_code"] == "SOURCE_RESOLUTION_REF":
+        binding = output["source_contract"]
+        require(binding == policy["source_contract"]
+                and binding["source_ref"] == request_context["source_ref"]
+                and binding["business"] == request_context["business"] == policy["business"]
+                and binding["provider"] == policy["resolver"]
+                and binding["source_policy"]["capability_code"] == "SOURCE_RESOLUTION_POLICY"
+                and binding["source_policy"]["authority"] == "SUPABASE_POLICY_AUTHORITY",
+                "OFFICIAL_CONTEXT_SOURCE_BINDING_MISMATCH")
     lanes = [x for x in policy["version_bound_scope"] if x["lane"] == "P5"
              and x["receipt"] == r["skill_run_id"] and x["request"] == request_context]
     require(len(lanes) == 1 and any(c["operation_code"] == "EJECUCION_P5_SALY"
@@ -431,6 +440,7 @@ def contextual_identity(readback):
     return {"source": "R06_R09_CONTEXTUAL_CANDIDATE", "receipt_ref": r["evidence_ref"],
             "parent_execution_id": r["parent_execution_id"], "manifest_sha256": readback["manifest_sha256"],
             "policy_sha256": readback["policy_sha256"], "context": deepcopy(request_context),
+            **({"source_contract": deepcopy(output["source_contract"])} if r["skill_code"] == "SOURCE_RESOLUTION_REF" else {}),
             "visible_codes": sorted(rows), "selected_codes": sorted(selected),
             "colors": colors, "omitted_roles": sorted(set(ROLE_MAP) - set(colors)),
             "font_family": font_family, "resources_verified": False,

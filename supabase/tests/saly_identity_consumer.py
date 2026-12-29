@@ -10,7 +10,7 @@ SRC=ROOT/'scripts/saly_p5_official_sources_v1.py'
 HOME=ROOT/'skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json'
 SNAP=ROOT/official.SNAPSHOT_PATH
 VIS=ROOT/'skills/visual_direction/runtime/revisar.py'
-PINS={VIS:'045782a1b2239871d9ca6afa17203ff65fd67cfb',SRC:'ea7e0009a45b76a72b7541a2c729f633c1910066',HOME:'8516c2fe5c25f92b18eab965a67d247d06c093d8',SNAP:'58e5da95691833edd6764c89c9b9474cc6811171'}
+PINS={VIS:'045782a1b2239871d9ca6afa17203ff65fd67cfb',SRC:'d71606775e02047d9c5a9d2bde905b421b668521',HOME:'8516c2fe5c25f92b18eab965a67d247d06c093d8',SNAP:'58e5da95691833edd6764c89c9b9474cc6811171'}
 SHA='babe4d97daca645f69c928e9972ab15ac7f59f29e287494243f100d707555a31'
 CODES=['color.brand.primary','color.action.primary.bg']
 def checked(path):
@@ -80,6 +80,8 @@ def contextual_home(readback):
     # This fixture is not a trusted admission/receipt verifier or operational API.
     r=readback['receipt']; output=r['output']
     policy=json.loads(readback['policy_text']); ctx=json.loads(readback['input_text'])['request']
+    assert r['skill_code']=='SOURCE_RESOLUTION_REF' and output['source_contract']==policy['source_contract']
+    assert output['source_contract']['source_ref']==ctx['source_ref']
     scope=readback['projection']; rows={x['element_code']:x for x in output['resolved']}
     selected={x['code']:x for x in scope['selected']}
     src=[{'code':c,'value':rows[c]['value_json']['value']} for c in selected]
@@ -92,7 +94,7 @@ def contextual_home(readback):
         assert d['token_map']['canonical'][role][:7].upper()==values[c].upper()
     d['token_map']['contextual_candidate_values']=values
     candidate['governance_envelope']['context']['identity_readback']={
-        'source_ref':'supabase://saly.v_identity_current','provider':policy['resolver'],
+        'source_ref':ctx['source_ref'],'provider':policy['resolver'],'source_contract':output['source_contract'],
         'receipt_ref':r['evidence_ref'],'policy_sha256':readback['policy_sha256'],
         'manifest_sha256':readback['manifest_sha256'],'context':ctx}
     boundary_path=ROOT/'profiles/ui_architect/validators/validate_composer_payload_boundary.py'
