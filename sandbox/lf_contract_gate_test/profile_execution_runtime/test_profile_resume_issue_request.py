@@ -1697,6 +1697,54 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.assertIsNone(verifier({**ready, "status":"NEEDS_MORE_EVIDENCE"},
                                    {"evidence":[fake]}, run, source, blob, bridge))
 
+    def test_srcr_manifest_cannot_bypass_reader_at_step50(self):
+        """Regression at the actual consumer boundary, not only the helper."""
+        import hashlib
+        run = "EXEC-PROFILE-GATE2-" + "A" * 24
+        profile = "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF"
+        target = "profiles/systemic_root_cause_repair_lf/SKILL.md"
+        root = Path(self.tmp.name)
+        path = root / target
+        path.parent.mkdir(parents=True)
+        source_bytes = b"exact frozen source"
+        path.write_bytes(source_bytes)
+        source = dict(outcome="SOURCE_BINDING_REQUIRED", execution_id=run,
+                      profile_code=profile, target_repo=self.env["GITHUB_REPOSITORY"],
+                      source_revision_required="a"*40, target_path=target,
+                      operation_plan=self._mock_operation_plan(profile))
+        uri = f"github://{source['target_repo']}@{'a'*40}/{target}"
+        ready = dict(status="SYSTEMIC_REPAIR_SPEC", profile_pack_id="SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6")
+        runner = self.get_request.__globals__["main"]
+        for ref, material, expected in ((uri, source_bytes, True),
+                                        (uri+"/missing", source_bytes, False),
+                                        (uri, b"forged", False)):
+            row = dict(state="CURRENT", source_locator=ref,
+                       digest="sha256:"+hashlib.sha256(material).hexdigest())
+            manifest = dict(manifest_version="SRCR_EVIDENCE_MANIFEST_V1", evidence=[row])
+            self.event["issue"]["body"] = json.dumps(dict(schema_version=SCHEMA, execution_id=run,
+                profile_output=dict(candidate=ready, evidence_manifest=manifest)))
+            self.event_path.write_text(json.dumps(self.event), encoding="utf-8")
+            calls = []
+            def edge(_url, body, _headers):
+                calls.append(body)
+                if body["action"] == "profile_native_source_bind_v1":
+                    return 200, source
+                if "profile_output" in body:
+                    return 200, dict(phase="PROFILE_EXECUTION_COMPLETED", profile_code=profile)
+                return 200, dict(phase="NATIVE_MODEL_INPUT_READY", execution_id=run,
+                                 profile_code=profile, result=dict(execution_id=run, execution_write_mode="READ_ONLY"))
+            def validate(*args, **kwargs):
+                return {"schema":"PROFILE_OUTPUT_VALIDATION_RESULT_V1"}, "actions://raw", "actions://validator"
+            with self.subTest(ref=ref, material=material), patch.dict(os.environ, self.env, GITHUB_SHA="a"*40), \
+                    patch.dict(runner.__globals__, {"oidc":lambda:"fixture", "call_json":edge,
+                                                   "run_bound_validator":validate}), \
+                    patch.object(Path, "cwd", return_value=root), patch("builtins.print") as log:
+                runner()
+            writes = [body for body in calls if "profile_output" in body]
+            self.assertEqual(bool(writes), expected, str(log.call_args_list))
+            if not expected:
+                self.assertIn("SRCR_EVIDENCE_READBACK_REQUIRED", str(log.call_args_list))
+
     def test_v06_missing_or_malformed_manifest_fails_closed(self):
         profile = "profiles/systemic_root_cause_repair_lf/SKILL.md"
         candidate = {"status": "NEEDS_MORE_EVIDENCE"}
