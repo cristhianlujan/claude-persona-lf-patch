@@ -16,7 +16,7 @@ Required:
 
 Candidate-declared `read=true`, `current=true`, `artifact_verified=true`, `receipt_valid=true`, `sha_match=true`, or matching declared hashes are assertions only; none can substitute for independent resolution.
 
-The default deterministic GitHub resolver is `validators/trusted_ref_resolver.py` and accepts only immutable same-repository refs `github://owner/repo@<40-hex-commit>/<path>`. Other providers require a separately authorized independent resolver and remain fail-closed until resolved.
+The default deterministic GitHub resolver is `validators/trusted_ref_resolver.py` and accepts only immutable same-repository refs `github://owner/repo@<40-hex-commit>/<path>`. The same file resolves the execution steps and rules that the server read for the run. Other providers require a separately authorized independent resolver and remain fail-closed until resolved.
 
 ## Routing semantics
 This existing profile has two governed activation routes:
