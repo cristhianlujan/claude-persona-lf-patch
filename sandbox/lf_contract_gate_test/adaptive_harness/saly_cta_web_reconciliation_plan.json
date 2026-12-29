@@ -1,0 +1,22 @@
+{
+  "source_candidate": {
+    "pr": 8056,
+    "revision": "056bf7afec213cccd3ec73415c3c694c494e67a2"
+  },
+  "stages": [
+    {
+      "id": "CTA_WEB_RECONCILIATION",
+      "depends_on": [],
+      "acceptance": [
+        "Original archive chain exact, complete, ordered and authenticated; no old PASS transferred.",
+        "D07 cumulative repair budget and D06 successor scope preserved, with no effect authority.",
+        "New parent and child contracts pinned before dispatch; no reopening historical local execution.",
+        "Negative chain and exclusive successor tests PASS; same existing native judge only.",
+        "P5 CTA candidate exact pair and WEB functional roles; all 57 remain visible.",
+        "R06 context/version pins and atomic CTA denial; C06 contrast does not grant permission.",
+        "P5 official_order binding and Paulo V6 contract prepared; real consumers remain blocked.",
+        "Exact PASE PG17 rollback, inactive policy and no token or Router changes."
+      ]
+    }
+  ]
+}

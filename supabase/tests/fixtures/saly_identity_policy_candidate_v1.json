@@ -1,0 +1,181 @@
+{
+  "policy_code": "POL-SALY-IDENTITY-APPLICABILITY",
+  "policy_version": "0.4.0",
+  "status": "CANDIDATE",
+  "policy_role": "SALY_IDENTITY_APPLICABILITY",
+  "binding_status": "INACTIVE",
+  "source_ref": "github:cristhianlujan/claude-persona-lf-patch#8154",
+  "policy_payload": {
+    "project": "SALY-001",
+    "business": "SALY",
+    "resolver": "saly.resolve_identity",
+    "medium_authority": "saly.creative_item_context_medium_v3",
+    "visibility": "ALL_RESOLVED_CURRENT_AS_OF",
+    "applicability": "EXISTING_MEDIUM_RESTRICTIONS_UNTIL_EXPLICIT_GOVERNED_ACTIVATION",
+    "common_role_candidates": [
+      "MARCA",
+      "TIPOGRAFIA_FAMILIA",
+      "TEXTO",
+      "SUPERFICIE_BASE"
+    ],
+    "contexts": [
+      {
+        "operation_code": "EJECUCION_P5_SALY",
+        "target": "SALY_P5",
+        "channel": "SOCIAL",
+        "audience": "B2C",
+        "medium": "REDES_SOCIALES",
+        "purpose": "PUBLICIDAD_CTA"
+      },
+      {
+        "operation_code": "EJECUCION_PERFIL_LF",
+        "target": "PERFIL-UI-ARCHITECT",
+        "channel": "WEB",
+        "audience": "B2B",
+        "medium": "WEB",
+        "purpose": "OPERACION_B2B"
+      }
+    ],
+    "restrictions": [
+      "RETIRED_OR_ALIAS_CONFLICT",
+      "CAMPAIGN_SCOPE_AND_COMPOSITION",
+      "MEDIUM_RESTRICTIONS",
+      "FONT_VARIANT_WEIGHT_RESOURCE_PIN"
+    ],
+    "resource_producer": "EXISTING_V3_CI_OTF",
+    "resource_contract": [
+      "family",
+      "variant",
+      "weight",
+      "sha256",
+      "resource_status",
+      "consumer_readback"
+    ],
+    "activation_requires": [
+      "EXPLICIT_OWNER_AUTHORITY",
+      "ACTUALIZACION_DB_LF",
+      "TRAIN",
+      "SCOPE_RECONCILIATION",
+      "JUDGE_PASS"
+    ],
+    "effect_authority": false,
+    "scope_reconciliation": {
+      "visibility": "ALL_RESOLVED_CURRENT_AS_OF_NO_ALLOWLIST",
+      "P5": {
+        "scope": "REDES_SOCIALES",
+        "positive_candidate": "COMMON_PROPOSED_MEDIA_PLUS_EXACT_VISUAL_CTA_PAIR_ONLY",
+        "authority": "OWNER_DECISION_REQUIRED"
+      },
+      "HOME": {
+        "scope": "WEB",
+        "positive_candidate": "WEB_FUNCTIONAL_UI_EXTENSION_FROM_CONFIRMED_APP_ROLES_NOT_MEDIUM_RELABEL",
+        "authority": "NEW_MEDIUM_AND_OWNER_DECISION_REQUIRED"
+      },
+      "never_grant": [
+        "PENDING",
+        "RETIRED_OR_ALIAS_CONFLICT",
+        "CAMPAIGN_CONTEXT_MISMATCH",
+        "SPECIALIZATION_WITHOUT_MEDIUM_AUTHORITY"
+      ],
+      "newcomers": "DISCOVER_FROM_CURRENT_RESOLVER; NEVER_AUTO_GRANT",
+      "resource_available_is_not_medium_authority": true,
+      "candidate_decision_contract": {
+        "mode": "EXACT_CONTEXT_AND_CURRENT_RESOLVER_VERSION_SET",
+        "candidate_selection": "DERIVE_FROM_EXACT_R06_CONTEXT_AND_POLICY_ROLE_USE",
+        "decision_source": "OWNER_APPROVAL_REQUIRED_FOR_OPERATIONAL_ACTIVATION",
+        "medium_web": "RECOGNIZED_IN_CANDIDATE_POLICY_NOT_IN_LIVE_MEDIUM_SELECTOR",
+        "specializations": "EXPLICIT_POLICY_USE_ONLY_FAIL_CLOSED",
+        "effect_authority": false
+      }
+    },
+    "contextual_use": {
+      "registered_medium_candidates": [
+        "REDES_SOCIALES",
+        "WEB"
+      ],
+      "source_medium_evidence": "PROTOTIPO_APP",
+      "cta_pair": {
+        "background_code": "color.action.primary.bg",
+        "text_code": "candidate.saly_ds_v1.semantic.color.action.primary.text",
+        "atomic": true,
+        "required_role": "CTA",
+        "required_family": "COLOR",
+        "p5_use": "VISUAL_ADVERTISING_ONLY",
+        "home_use": "FUNCTIONAL_UI",
+        "no_hex_substitution": true,
+        "contrast": "EXISTING_C06_FOR_ACTUAL_PAIR_AND_RENDER_CONTEXT"
+      },
+      "web_ui_roles": [
+        "MARCA",
+        "TEXTO",
+        "SUPERFICIE_BASE",
+        "SUPERFICIE_UI",
+        "TIPOGRAFIA_FAMILIA",
+        "TIPOGRAFIA_ESTILO_UI",
+        "ACCESIBILIDAD_UI",
+        "GEOMETRIA_UI",
+        "NAVEGACION_ESTADO_UI",
+        "ACENTO_MODULO",
+        "CTA"
+      ],
+      "source_restrictions_preserved": [
+        "RETIRED_OR_ALIAS_CONFLICT",
+        "CAMPAIGN_SCOPE_AND_COMPOSITION",
+        "MISSING_APPROVED_VERSION",
+        "UNKNOWN_ROLE",
+        "CONTEXT_OR_VERSION_DRIFT",
+        "FONT_RESOURCE_NOT_ATTESTED"
+      ],
+      "selection_is_not_generation_authority": true
+    },
+    "consumer_binding_candidate": {
+      "shared": {
+        "resolver": "saly.resolve_identity",
+        "request_fields": [
+          "project",
+          "channel",
+          "audience",
+          "as_of",
+          "medium"
+        ],
+        "admission": "R06",
+        "transport": "R09",
+        "require_exact_context_version_set_and_policy_pin": true,
+        "require_actual_resource_readback": true,
+        "no_fallback": true,
+        "backend_authority_required": true,
+        "effect_authority": false
+      },
+      "P5": {
+        "carrier": "EJECUCION_P5_SALY",
+        "callsite": "scripts/saly_p5_chain_v1.py:official_order -> official_identity",
+        "source": "scripts/saly_p5_official_sources_v1.py:ROLE_MAP",
+        "visibility": "full resolved approved inventory",
+        "selection": "only contextual roles used by actual brief/layer; unadmitted optional roles are visible but unavailable",
+        "legacy_palette_note": "existing palette() iterates all mapped roles; do not pass partial subset as full snapshot or silently preserve pending roles",
+        "preserve_historical_replay": true,
+        "real_consumer_status": "BLOCKED_AUTHORITY_AND_CONSUMER_EVOLUTION"
+      },
+      "HOME": {
+        "carrier": "EJECUCION_PERFIL_LF/PERFIL-UI-ARCHITECT",
+        "target_repository": "paulozterra/saly-main",
+        "consumer_contract": "UI_PRODUCTION_SPEC_V6 composer_payload",
+        "fields": [
+          "token_map",
+          "spacing_typography"
+        ],
+        "evidence_outside_payload": "governance_envelope.context",
+        "backend_only": true,
+        "never_grant_browser_sql": true,
+        "real_consumer_status": "BLOCKED_FRONTEND_NOT_IMPLEMENTED"
+      },
+      "acceptance": [
+        "exact candidate source pin and context",
+        "atomic CTA pair or both denied",
+        "explicit web UI extension without relabeling APP",
+        "retired campaign and unresolved resources never promoted",
+        "separate P5 and Home actual receipts with current judge"
+      ]
+    }
+  }
+}
