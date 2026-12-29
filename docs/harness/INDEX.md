@@ -22,6 +22,8 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | Validar un paso y leer su decisión | [carril_harness.md](consumo/carril_harness.md#192-validar-y-decidir) | Automático |
 | Correr un perfil | [correr_un_perfil.md](consumo/correr_un_perfil.md#camino-normal-3-issues-y-3-lecturas) | Router (solo consulta) y luego Issue con lf-profile-resume-governed |
 | Resolver un error al correr un perfil | [correr_un_perfil.md](consumo/correr_un_perfil.md#errores-ya-vistos) | Issue sobre la misma ejecución |
+| Avanzar una creación de perfil por lotes | [crear_por_lotes.md](consumo/crear_por_lotes.md#camino-normal) | Issue con lf-profile-resume-governed |
+| Corregir un lote del Creator | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) | Issue con lf-profile-resume-governed |
 | Retomar un paso frenado | [d07_reparacion.md](consumo/d07_reparacion.md#recuperación) | Issue sobre la misma ejecución, según el freno |
 | Responder las dimensiones que toca a cada perfil | [dimensiones_por_perfil.md](consumo/dimensiones_por_perfil.md#cómo-se-contesta) | En el resultado del perfil |
 | Regenerar este índice | [indice_docx.md](consumo/indice_docx.md#regeneración-y-reversión) | PR |
@@ -50,6 +52,12 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | `BLOCK_EXPLICIT_TARGET_INTENT_ATTESTATION_REQUIRED` | [cambiar_la_base.md](consumo/cambiar_la_base.md#si-el-router-respondió-bloqueado) |
 | `BLOCK_SCOPE_SEMANTICS_UNATTESTED` | [cambiar_la_base.md](consumo/cambiar_la_base.md#si-el-router-respondió-bloqueado) |
 | `BLOCK_UNSTRUCTURED_MUTATION_INTENT_UNATTESTED` | [cambiar_la_base.md](consumo/cambiar_la_base.md#si-el-router-respondió-bloqueado) |
+| `CREATOR_CONTINUATION_CHECKPOINT_INVALID` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `CREATOR_NEXT_BATCH_CURSOR_MISMATCH_OR_AUTHORITY_BOUNDARY` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `CREATOR_STEP_BATCH_INVALID` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `CREATOR_STEP_BATCH_ITEM_UNSAFE` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `CREATOR_STEP_BATCH_OUT_OF_ORDER` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `CREATOR_STEP_BATCH_SCHEMA_INVALID` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
 | `NUCLEO_OIDC_OWNER_REQUIRED` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
 | `NUCLEO_REQUEST_PIN_STALE` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
 | `NUCLEO_REQUEST_SCHEMA_INVALID` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
@@ -61,6 +69,7 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | `PROFILE_SKILL_INVOKE_SEMANTIC_INVALID` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `PROFILE_UPDATE_DESCRIPTOR_RESYNC_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `SKILL_APPLICABILITY_NOT_ATTESTED` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `SKILL_CHILD_STEP_NOT_CLEAN` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
 | `SKILL_NOT_SELECTED_BY_DB_POLICY` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_PARENT_RUN_NOT_ACTIVE` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_SEMANTIC_DECISION_PENDING` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
