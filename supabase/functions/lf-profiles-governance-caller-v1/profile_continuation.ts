@@ -2806,7 +2806,10 @@ export async function handleProfileContinuation(
         p_evidence_ref:read.result.evidence_ref,p_actor_execution_id:e.execution_id,
       });
       if (rejected.error) return rejected.error;
+      const failed = rejected.result?.failed_checks;
       return respond({outcome:"BLOCKED",phase:"SEMANTIC_REPAIR_REQUIRED",
+        failed_checks:Array.isArray(failed) ? failed.filter(key=>semanticKeys.includes(key)) : undefined,
+        next_step:rejected.result?.next_step,next_action:rejected.result?.next_action,
         code:rejected.result?.blocking_code ?? "PROFILE_NATIVE_SEMANTIC_FAILURE_UNRECORDED",
         execution_id:e.execution_id,step_recorded:rejected.result?.step_recorded === true},409);
     }
