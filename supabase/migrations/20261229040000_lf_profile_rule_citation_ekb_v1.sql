@@ -38,7 +38,7 @@ BEGIN
  END LOOP;
  -- La receta anterior no decía cómo citar una regla y dejaba la cita interna como salida.
  UPDATE public.lf_error_knowledge SET updated_at=clock_timestamp(),prevencion=prevencion||' '||mark||
-  ' Una regla del núcleo se cita igual en todos los perfiles: supabase://saly.nucleo_regla_versiones/CODIGO@VERSION, o lf_ops para LF. La lee el servidor, con o sin skill y también por la vía privada, si la ejecución sigue en curso, es de solo lectura y la regla es del mismo negocio. No reemplazarla por una cita interna. Si queda sin resolver, comprobar código, versión y negocio.'
+  ' Una regla del núcleo se cita igual en todos los perfiles: por su dirección CODIGO@VERSION, con la forma exacta de docs/harness/consumo/correr_un_perfil.md. La lee el servidor, con o sin skill y también por la vía privada, si la ejecución sigue en curso, es de solo lectura y la regla es del mismo negocio. No reemplazarla por una cita interna. Si queda sin resolver, comprobar código, versión y negocio.'
   WHERE codigo='HARNESS-PROFILE-BOUND-EVIDENCE-RESOLUTION-001' AND strpos(prevencion,mark)=0;
  SELECT count(*) INTO n FROM public.lf_error_knowledge WHERE codigo='HARNESS-PROFILE-BOUND-EVIDENCE-RESOLUTION-001' AND strpos(prevencion,mark)>0;
  IF n<>1 THEN RAISE EXCEPTION 'API_DATA_CONTRACT_EKB_RECIPE_READBACK_FAILED:%',n USING HINT='La ficha debe existir una sola vez con la receta nueva.'; END IF;
