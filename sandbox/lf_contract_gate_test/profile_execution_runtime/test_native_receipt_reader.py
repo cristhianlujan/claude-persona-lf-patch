@@ -232,6 +232,45 @@ class ReceiptReader(unittest.TestCase):
             expand(damaged)
 
 
+    def test_visual_transport_read_once_per_admission_not_global_cache(self):
+        """Count actual reader invocations; a context receipt is not a visual receipt."""
+        from collections import Counter
+        import base64
+
+        owners = ("EXEC-PROFILE-GATE2-" + "A" * 24,
+                  "EXEC-PROFILE-GATE2-" + "B" * 24)
+        asset = "supabase://public.v_lf_fuente_operativa/SYNTHETIC-IMAGE-ASSET"
+        stored = "github://example/example@" + "a" * 40 + "/synthetic.png"
+        # An ordinary UTF-8 context projection may cite an asset but cannot
+        # by itself prove that asset, its bytes, or its provider revision.
+        events = [f"supabase://public.lf_eventos/{n}#context_receipt" for n in (123, 124)]
+        reviewed = {event: {"schema": "LF_ADMITTED_PROFILE_CONTEXT_V1",
+                            "consumer_execution_id": owner,
+                            "context_receipt": {"execution_id": owner, "source_refs": [asset]}}
+                    for owner, event in zip(owners, events)}
+        reviewed[asset] = {"content": "not a registered reader projection"}
+        read = receipt_reader(None, reviewed)
+        calls = Counter()
+        def counted(execution, ref):
+            calls[execution, ref] += 1
+            return read(execution, ref)
+
+        png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp+0AAAAASUVORK5CYII=")
+        def binary(execution, ref):
+            calls[execution, ref] += 1
+            return png
+        none = lambda *_: None  # noqa: E731
+        for owner, event in zip(owners, events):
+            found = resolved_evidence(owner, [event, event, asset, asset, stored, stored],
+                                      read_step=counted, read_artifact=none, read_blob=binary)
+            self.assertEqual(set(found), {event})
+            self.assertEqual(json.loads(found[event]["content"])["consumer_execution_id"], owner)
+            self.assertEqual([calls[owner, ref] for ref in (event, asset, stored)], [1, 1, 1])
+        # Reading the same receipt in another execution must be authorized again.
+        self.assertEqual(resolved_evidence(owners[1], [events[0], events[0]],
+                                           read_step=counted, read_artifact=none, read_blob=binary), {})
+        self.assertEqual(calls[owners[1], events[0]], 1)
+
     def test_ui_origin_candidate_uses_existing_contract_and_boundary(self):
         """Non-effect candidate only: apply patch to an isolated copy of the real pack."""
         patch = ROOT / "sandbox/lf_contract_gate_test/adaptive_harness/ui_architect_origin_evidence_candidate.patch"
