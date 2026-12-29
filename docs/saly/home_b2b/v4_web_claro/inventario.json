@@ -1,0 +1,300 @@
+{
+ "title": "Home B2B v4, web claro",
+ "status": "CANDIDATA",
+ "date": "2026-12-29",
+ "figma": {
+  "file": "Wq9HhTDwIxw0XrfNmJtPL0",
+  "page": "02 Home",
+  "section": "397:7001",
+  "components_section": "397:6901"
+ },
+ "scope": {
+  "covered": [
+   "web claro 1440 px"
+  ],
+  "not_covered": [
+   "móvil",
+   "noche",
+   "tablet",
+   "prototipo navegable",
+   "teclado y lector de pantalla probados"
+  ]
+ },
+ "layout": {
+  "order": [
+   "cabecera con menú superior",
+   "saludo",
+   "tarjeta de situación con una acción",
+   "estado operativo de la empresa",
+   "operaciones recientes"
+  ],
+  "quick_access": "sin accesos directos, por decisión del dueño"
+ },
+ "measured_in_figma": {
+  "visible_texts": 381,
+  "texts_without_color_variable": 0,
+  "min_text_px": 14,
+  "text_sizes_px": [
+   14,
+   16,
+   18,
+   20,
+   22,
+   24,
+   28,
+   40,
+   104
+  ],
+  "main_button_height_px": 56,
+  "secondary_button_height_px": 54,
+  "link_height_px": 44,
+  "table_row_height_px": 64,
+  "company_option_height_px": 63,
+  "measured": "2026-12-29, con la consola de Figma"
+ },
+ "button_states": [
+  "Normal",
+  "Sobre",
+  "Foco",
+  "Deshabilitado"
+ ],
+ "operation_states": [
+  "Validando",
+  "Pendiente",
+  "Procesando",
+  "Completada",
+  "Completada con observaciones",
+  "Fallida",
+  "Rechazada",
+  "Expirada",
+  "Cancelada"
+ ],
+ "state_colors": {
+  "verde": {
+   "background": "#EAF9EE",
+   "text": "#008200",
+   "use": "Al día, Completada, menú activo",
+   "contrast": 4.6
+  },
+  "ambar": {
+   "background": "#FFF9E9",
+   "text": "#976300",
+   "use": "Pendiente, por vencer, Completada con observaciones, vencida, sin autorizador",
+   "contrast": 4.87
+  },
+  "rojo": {
+   "background": "#FFF1F2",
+   "text": "#C92636",
+   "use": "Error, Fallida, Rechazada",
+   "contrast": 5.01
+  },
+  "gris": {
+   "background": "#F5F7F7",
+   "text": "#5C6577",
+   "use": "Esperando, sin operaciones, Expirada, Cancelada",
+   "contrast": 5.45
+  },
+  "azul": {
+   "background": "#EFF8FF",
+   "text": "#0369A1",
+   "use": "Validando, Procesando",
+   "contrast": 5.52
+  }
+ },
+ "button_contrast_white_on_008200": 5.01,
+ "secondary_text_on_white": 5.86,
+ "owner_decisions": [
+  "Menú superior en web y barra inferior en móvil",
+  "Fondo blanco y sin accesos directos",
+  "No todo puede ser verde; azul para Validando y Procesando",
+  "Arco de Saly como trama de las tarjetas",
+  "Aprobó la pantalla base (solicitudes pendientes)"
+ ],
+ "corrected_in_this_review": [
+  "Empresa Sur aparecía en la vista conjunta y no en la lista de empresas",
+  "El contador del menú pasó de 12 a 14 px",
+  "Los enlaces pasaron de 42 a 44 px de alto"
+ ],
+ "open_points": [
+  "De qué fuente salen colaboradores habilitados y próximo corte, y cuándo el fondeo operativo es Disponible",
+  "Canal al que lleva Contactar a Saly",
+  "Móvil, noche y tablet",
+  "Prueba con teclado y lector de pantalla"
+ ],
+ "screens": [
+  {
+   "id": "solicitudes-pendientes",
+   "figma_node": "397:7002",
+   "size": [
+    1440,
+    862
+   ],
+   "situation": "Autorizador con solicitudes por revisar",
+   "message": "2 solicitudes pendientes de autorización. 1 vence pronto: quedan 5 h 20 min",
+   "main_action": "Revisar solicitudes",
+   "rules": [
+    "SALY-CMO-033@1",
+    "SALY-CMO-021@2"
+   ],
+   "image": "pantallas/01-solicitudes-pendientes.jpg",
+   "image_sha256": "cfd0114b3c41919c5180594afd0e4e50c89c75dcabd48ea7d56992b330259d5f"
+  },
+  {
+   "id": "esperando-autorizacion",
+   "figma_node": "407:7181",
+   "size": [
+    1440,
+    862
+   ],
+   "situation": "Quien registró y espera a un autorizador",
+   "message": "Tu solicitud espera autorización. Un autorizador de tu empresa debe revisarla. Vence en 41 h.",
+   "main_action": "Ver mi solicitud",
+   "rules": [
+    "SALY-CMO-021@2",
+    "SALY-CMO-023@2"
+   ],
+   "image": "pantallas/02-esperando-autorizacion.jpg",
+   "image_sha256": "64ddd0b5e0bf40fb5d4d06a93085d87f81e7c6b09e621ee9f54fa43eb3cdbf77"
+  },
+  {
+   "id": "al-dia",
+   "figma_node": "407:7296",
+   "size": [
+    1440,
+    862
+   ],
+   "situation": "Autorizador sin solicitudes",
+   "message": "Todo al día. No tienes solicitudes por revisar.",
+   "main_action": null,
+   "rules": [
+    "SALY-CMO-033@1"
+   ],
+   "image": "pantallas/03-al-dia.jpg",
+   "image_sha256": "f0ec7b8fe5694773d9bbebab0eca568bbbe35d808c6c054a62ed26cb451431d5"
+  },
+  {
+   "id": "empresa-sin-autorizador",
+   "figma_node": "407:7409",
+   "size": [
+    1440,
+    862
+   ],
+   "situation": "Solicitud pendiente en una empresa sin autorizador",
+   "message": "Tu empresa no tiene un autorizador. Tu solicitud queda pendiente. Contacta a Saly para asignar uno.",
+   "main_action": "Contactar a Saly",
+   "rules": [
+    "SALY-CMO-020@2",
+    "SALY-CMO-022@2"
+   ],
+   "image": "pantallas/04-empresa-sin-autorizador.jpg",
+   "image_sha256": "71f34e262722327a81c82028e252b66ee9c18371bfefb4c26da704800c6faf68"
+  },
+  {
+   "id": "sin-operaciones",
+   "figma_node": "407:7526",
+   "size": [
+    1440,
+    790
+   ],
+   "situation": "Empresa en uso, sin operaciones en 7 días",
+   "message": "Sin operaciones recientes. No registraste cambios en los últimos 7 días.",
+   "main_action": "Iniciar carga masiva",
+   "rules": [],
+   "image": "pantallas/05-sin-operaciones.jpg",
+   "image_sha256": "2beab8141d6ab3541c7b8af75c213983b32cf7ff42294fc27affdd4ecc957dcc"
+  },
+  {
+   "id": "error",
+   "figma_node": "407:7644",
+   "size": [
+    1440,
+    790
+   ],
+   "situation": "La consulta falló",
+   "message": "No pudimos cargar tus solicitudes. Revisa tu conexión e inténtalo otra vez.",
+   "main_action": "Reintentar",
+   "rules": [],
+   "image": "pantallas/06-error.jpg",
+   "image_sha256": "c995f01882bab82c3b1e4c0d871f52ff95779a2d746941bb6e51836c6f41c2b5"
+  },
+  {
+   "id": "primer-ingreso",
+   "figma_node": "407:7782",
+   "size": [
+    1440,
+    822
+   ],
+   "situation": "Primera vez en el portal",
+   "message": "Registra a tus colaboradores. Súbelos todos juntos desde un archivo.",
+   "main_action": "Iniciar carga masiva (segunda opción: Registrar uno)",
+   "rules": [],
+   "image": "pantallas/07-primer-ingreso.jpg",
+   "image_sha256": "94f266085a5c8340ab435f1edcf698244bb4f4cfb386ada239aebecdb8c31d10"
+  },
+  {
+   "id": "cargando",
+   "figma_node": "407:7888",
+   "size": [
+    1440,
+    806
+   ],
+   "situation": "Mientras llegan los datos",
+   "message": "Bloques grises, sin cifras ni acciones",
+   "main_action": null,
+   "rules": [],
+   "image": "pantallas/08-cargando.jpg",
+   "image_sha256": "c47a02fec7d9f981cb63af1889b9acafa26234f2ca65d7284675b28a40b16136"
+  },
+  {
+   "id": "cambiar-empresa",
+   "figma_node": "407:8039",
+   "size": [
+    1440,
+    862
+   ],
+   "situation": "Persona con varias empresas; lista abierta",
+   "message": "Empresa Demo, Comercial Demo, Empresa Sur, Todas mis empresas",
+   "main_action": "Elegir una empresa",
+   "rules": [
+    "SALY-ADM-011@1",
+    "SALY-ADM-012@1"
+   ],
+   "image": "pantallas/09-cambiar-empresa.jpg",
+   "image_sha256": "2381d12f287ce0bd4f3bc19dda898249294a24f797d002b67ccd976c46900211"
+  },
+  {
+   "id": "solicitud-vencida",
+   "figma_node": "411:9184",
+   "size": [
+    1440,
+    862
+   ],
+   "situation": "La solicitud pasó 48 h sin decisión",
+   "message": "Tu solicitud venció. Nadie la revisó en 48 h y ya no se puede autorizar. Vuelve a cargarla.",
+   "main_action": "Iniciar nueva carga",
+   "rules": [
+    "SALY-CMO-023@2",
+    "SALY-CMO-033@1"
+   ],
+   "image": "pantallas/10-solicitud-vencida.jpg",
+   "image_sha256": "3e22aad8312455483ed036882a16895606634ec122fb5884c515ca69bb4f9115"
+  },
+  {
+   "id": "todas-mis-empresas",
+   "figma_node": "411:9318",
+   "size": [
+    1440,
+    962
+   ],
+   "situation": "Vista conjunta, una empresa no respondió",
+   "message": "No pudimos consultar Comercial Demo. Los totales no la incluyen. 2 solicitudes pendientes de autorización",
+   "main_action": "Revisar solicitudes (en el aviso: Reintentar)",
+   "rules": [
+    "SALY-ADM-011@1",
+    "SALY-CMO-033@1"
+   ],
+   "image": "pantallas/11-todas-mis-empresas.jpg",
+   "image_sha256": "ff973f597186ad378ee26aa0066c0582ad46521fda6869e1d904f0386248a785"
+  }
+ ]
+}
