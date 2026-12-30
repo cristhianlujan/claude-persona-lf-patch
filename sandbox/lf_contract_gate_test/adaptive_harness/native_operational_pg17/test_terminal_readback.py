@@ -68,6 +68,38 @@ class NativePreAdmissionProof(unittest.TestCase):
         line=next(i for i in range(f.lineno,f.end_lineno+1) if lines[i-1].strip()==statement)
         return f'File "{self.path}", line {line}, in {fn}\n    {statement}\n'
 
+    def test_divergent_ancestry_pre_admission_requires_exact_checkpoint_and_stack(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import Mock
+        receiver=Mock(repo="owner/repo",head="a"*40,run="21",pr_number=17)
+        receiver.gh.return_value={"status":"diverged","behind_by":2,"merge_base_commit":{"sha":"c"*40}}
+        output=StringIO()
+        with redirect_stdout(output), self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            m["read_ancestry"](receiver,"b"*40)
+        marker=output.getvalue()
+        path="sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"
+        helper=(Path(__file__).resolve().parents[4]/path).read_text(encoding="utf-8")
+        line=helper.splitlines().index("            raise ValidationFailed(failures)")+1
+        trace=("Traceback (most recent call last):\n"
+               +self.frame("run","return _run(receiver,native_dispatch)")
+               +self.frame("_run","prior=previous_recovery_receipt(receiver,mandate)")
+               +self.frame("previous_recovery_receipt","compare=read_ancestry(receiver,old)")
+               +self.frame("read_ancestry","validation.raise_if_failed()")
+               +f'File "/fixture/{path}", line {line}, in raise_if_failed\n    raise ValidationFailed(failures)\n'
+               +"<run_path>.ValidationFailed: ARTIFACT_CARRIER_SCOPE_UNATTESTED\n"
+               +"##[error]Process completed with exit code 1.\n")
+        identity={"repository":receiver.repo,"pr_number":17,"head_sha":receiver.head,"run_id":"21"}
+        def check(log):
+            return self.check(self.source,log,lambda p:helper if p==path else None,identity=identity)
+        self.assertTrue(check(marker+trace))
+        for invalid in (trace,marker+marker+trace,marker+trace.replace("read_ancestry","read_other"),
+                        marker+trace.replace("raise ValidationFailed(failures)","raise ValueError()"),
+                        "NATIVE_PG17_CLAIMED={}\n"+marker+trace,marker.replace('"run_id":"21"','"run_id":"22"')+trace,
+                        marker.replace('"execution_id":null','"execution_id":"active"')+trace,
+                        marker.replace('"repair_attempts_charged":0','"repair_attempts_charged":1')+trace):
+            self.assertFalse(check(invalid))
+
     def trace(self,prior=False):
         prefix="Traceback (most recent call last):\n"+self.frame("run","return _run(receiver,native_dispatch)")
         if prior:
@@ -100,6 +132,21 @@ class NativePreAdmissionProof(unittest.TestCase):
             "in prepare_steps","in foreign")))
         self.assertFalse(self.check(self.source,"RuntimeError: NATIVE_SOURCE_WORKTREE_MISMATCH"))
         self.assertFalse(self.check(self.source,trace+"RuntimeError: OTHER_FAILURE\n"))
+
+    def test_missing_config_requires_exact_pre_admission_guard(self):
+        guard='require(len(matches)==1,"NATIVE_OPERATION_CONFIG_REQUIRED")'
+        trace=("Traceback (most recent call last):\n"
+               +self.frame("run","return _run(receiver,native_dispatch)")
+               +self.frame("_run",guard)+self.frame("require","raise RuntimeError(code)")
+               +"RuntimeError: NATIVE_OPERATION_CONFIG_REQUIRED\n"
+               +"##[error]Process completed with exit code 1.\n")
+        self.assertTrue(self.check(self.source,trace))
+        for invalid in (trace.replace(guard,'require(False,"NATIVE_OPERATION_CONFIG_REQUIRED")'),
+                        trace.replace("in _run","in consume_operation"),trace+trace,
+                        trace.replace("exit code 1","exit code 0"),
+                        "LF_NATIVE_PROGRAM_STAGE_ADMITTED={}\n"+trace,
+                        "NATIVE_PG17_CLAIMED={}\n"+trace):
+            self.assertFalse(self.check(self.source,invalid))
 
     def test_exact_native_pre_admission_head_failure(self):
         self.assertTrue(self.check(self.source,self.trace()))
@@ -2312,7 +2359,7 @@ class MandateExitDelivery(unittest.TestCase):
             comments=lambda:list(self.rows),gh=self.gh)
         self.save()
     def save(self):
-        self.path.write_text(m["compact"](self.receipt)+"\n",encoding="utf-8")
+        self.path.write_bytes((m["compact"](self.receipt)+"\n").encode("utf-8"))
     def gh(self,path,*args):
         if path=="repos/fixture/repo":
             return {"owner":{"id":7}}
@@ -3071,7 +3118,7 @@ class BoundedRecoveryLoop(unittest.TestCase):
                 runner(receiver,dispatch,consumer,"fixture-owner","fixture-execution",
                        steps,init,output,prior_child=prior)
         self.assertIsNone(next(pending,None),"Unused settlement: runner did not follow expected path")
-        record=json.loads(output.write_text.call_args.args[0])
+        record=json.loads(output.write_bytes.call_args.args[0])
         self.assertFalse(record.get("effect_authority",False))
         return claims,repairs,successors,observed,record
 

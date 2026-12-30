@@ -14,6 +14,9 @@ from pathlib import Path
 def compact(v):
     return json.dumps(v,ensure_ascii=False,sort_keys=True,separators=(",",":"))
 
+def receipt_bytes(receipt):
+    return (compact(receipt)+"\n").encode("utf-8")
+
 def require(ok,code):
     if not ok:
         raise RuntimeError(code)
@@ -1807,10 +1810,10 @@ def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate, pr
     archived_handoff=receipt.get("continuation_handoff")
     require(not archived or isinstance(archived_handoff,dict),
             "NATIVE_EXIT_CONTINUATION_RECEIPT_INVALID")
-    require(receipt_path.read_bytes()==(compact(receipt)+"\n").encode("utf-8"),
+    require(receipt_path.read_bytes()==receipt_bytes(receipt),
             "NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT")
     original={k:v for k,v in receipt.items() if k!="continuation_handoff"}
-    raw=(compact(original)+"\n").encode("utf-8")
+    raw=receipt_bytes(original)
     require_current(receiver,"NATIVE_HEAD_CHANGED")
     owner=receiver.gh(f"repos/{receiver.repo}")["owner"]["id"]
     issue=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}")
@@ -1878,8 +1881,8 @@ def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate, pr
         require(archived_handoff==handoff,"NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT")
     else:
         receipt["continuation_handoff"]=handoff
-        receipt_path.write_text(compact(receipt)+"\n",encoding="utf-8")
-    require(receipt_path.read_bytes()==(compact(receipt)+"\n").encode("utf-8"),
+        receipt_path.write_bytes(receipt_bytes(receipt))
+        require(receipt_path.read_bytes()==receipt_bytes(receipt),
             "NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT")
     print("LF_NATIVE_EXIT_CONTINUATION="+compact(handoff),flush=True)
     return handoff
@@ -2553,7 +2556,49 @@ def historical_transport_lines(load_source):
         return {}
 
 
-def native_setup_failure_before_admission(source,log,load_source=None):
+def verified_ancestry_checkpoint(log, identity):
+    """Only a pinned, unadmitted comparison can explain a missing archive."""
+    marker="LF_NATIVE_PRE_ADMISSION_CHECKPOINT="
+    records=[line[len(marker):] for line in log.splitlines() if line.startswith(marker)]
+    if len(records)!=1 or log.count(marker)!=1:
+        return False
+    checkpoint=json.loads(records[0])
+    if type(checkpoint) is not dict or compact(checkpoint)!=records[0]:
+        return False
+    wait=checkpoint["wait_readback"]
+    binding=wait["binding"]
+    old=binding["base_sha"]
+    head=identity["head_sha"]
+    if (binding!={**identity,"base_sha":old} or not re.fullmatch("[0-9a-f]{40}",old)
+            or old==head):
+        return False
+    path=f"repos/{identity['repository']}/compare/{old}...{head}"
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    gate=checkpoint["exit_gate"]
+    report=checkpoint["validation_report"]
+    failure=report["failures"][0]
+    return (checkpoint["state"]=="NATIVE_OPERATION_NOT_COMPLETED"
+            and checkpoint["reason"]==gate["reason"]==failure["code"]==code
+            and checkpoint["run_id"]==identity["run_id"] and checkpoint["head_sha"]==head
+            and checkpoint["execution_id"] is None and checkpoint["history"]==[]
+            and checkpoint["effect_authority"] is wait["effect_authority"] is False
+            and gate["state"]=="NONTERMINAL_OR_UNVERIFIED"
+            and gate["canonical_readback"] is gate["last_observed_offer"] is None
+            and gate["durable_resume_attested"] is gate["parent_completion_attested"] is False
+            and gate["terminal_response_allowed"] is wait["terminal_response_allowed"] is False
+            and wait["method"]=="GET" and wait["failed_operation"]=="compare"
+            and wait["planned_path"]==wait["path"]==path
+            and wait["failure_kind"]=="DIVERGENT_ANCESTRY" and wait["response_error"] is None
+            and wait["automatic_retry"] is False and wait["remaining_repair_budget"] is None
+            and type(wait["repair_attempts_charged"]) is int and wait["repair_attempts_charged"]==0
+            and report["verdict"]=="FAIL" and report["domains_not_run"]==[]
+            and report["failure_count"]==len(report["failures"])==1
+            and failure["domain"]=="ancestry" and failure["detail"]["status"] in ("behind","diverged")
+            and report["domains"]["ancestry"]=="FAIL"
+            and all(v=="PASS" for k,v in report["domains"].items() if k!="ancestry"))
+
+
+def native_setup_failure_before_admission(source,log,load_source=None,*,identity=None):
     """Prove the old native runner failed before either parent or child admission."""
     import ast
     try:
@@ -2561,7 +2606,8 @@ def native_setup_failure_before_admission(source,log,load_source=None):
                 "NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=",
                 "NATIVE_PG17_CONSUMED=", "NATIVE_CLAIM_TRANSPORT=",
                 "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=", "LF_RECOVERY_INCIDENT=",
-                "NATIVE_PG17_PARENT_TERMINAL=")):
+                "NATIVE_PG17_PARENT_TERMINAL=", "LF_NATIVE_PROGRAM_STAGE_ADMITTED=",
+                "NATIVE_OPERATIONAL_PUBLISHED=")):
             return False
         lines=source.splitlines()
         try:
@@ -2595,6 +2641,31 @@ def native_setup_failure_before_admission(source,log,load_source=None):
                     and isinstance(n.func,ast.Name) and n.func.id=="admit_operation"]
         if not admissions or not frame("run","return _run(receiver,native_dispatch)"):
             return False
+        normalized=re.sub(r'(?m)^\S+Z[ \t]+','',log)
+        traceback="Traceback (most recent call last):"
+        if re.search(r'(?m)^RuntimeError: NATIVE_OPERATION_CONFIG_REQUIRED$',normalized):
+            # The missing or ambiguous config stops _run before any lookup or admission.
+            if normalized.count(traceback)!=1 or "LF_NATIVE_PRE_ADMISSION_CHECKPOINT=" in normalized:
+                return False
+            stack=normalized.split(traceback)[1]
+            guard='require(len(matches)==1,"NATIVE_OPERATION_CONFIG_REQUIRED")'
+            line=frame("_run",guard)
+            if line is None or line>=min(admissions):
+                return False
+            entry=[node for node in runner.body if node.lineno==line]
+            if len(entry)!=1 or not isinstance(entry[0],ast.Expr):
+                return False
+            if any(isinstance(node,ast.Call) and isinstance(node.func,ast.Name)
+                   and node.func.id in {"ensure_active_parent","admit_operation","previous_recovery_receipt"}
+                   and node.lineno<line for node in ast.walk(runner)):
+                return False
+            frames=re.findall(r'(?m)^[ \t]*File "[^"\n]+", line (\d+), in (\w+)[ \t]*\n[ \t]*([^\n]+)',stack)
+            expected=[("run","return _run(receiver,native_dispatch)"),("_run",guard),
+                      ("require","raise RuntimeError(code)")]
+            return (len(frames)>=3 and all(fn==name and stmt==source_line and frame(fn,stmt)==int(number)
+                    for (fn,stmt),(number,name,source_line) in zip(expected,frames[-3:]))
+                    and re.search(r'(?m)^RuntimeError: NATIVE_OPERATION_CONFIG_REQUIRED\n'
+                                  r'##\[error\]Process completed with exit code 1\.[ \t]*$',stack) is not None)
         # Bind the multiline historical guard to exact terminal source proof.
         # Only the two known pre-admission prepare_steps call sites qualify.
         prepare_codes=("NATIVE_STEP_CONFIG_INVALID","NATIVE_SOURCE_WORKTREE_MISMATCH")
@@ -2653,9 +2724,34 @@ def native_setup_failure_before_admission(source,log,load_source=None):
         # A successor HEAD may arrive while the old run is still reading
         # predecessor archives. Prove the exact call chain before admission;
         # a head-change raised after admission must retain its archive.
-        normalized=re.sub(r'(?m)^\S+Z[ \t]+','',log)
         if "Traceback (most recent call last):" in normalized:
             final_stack=normalized.rsplit("Traceback (most recent call last):",1)[-1]
+            if re.search(r'(?m)^<run_path>\.ValidationFailed: ARTIFACT_CARRIER_SCOPE_UNATTESTED$',final_stack):
+                if (identity is None or load_source is None or normalized.count(traceback)!=1
+                        or not verified_ancestry_checkpoint(normalized,identity)):
+                    return False
+                records=re.findall(r'(?m)^\s*File "([^"\n]+)", line (\d+), in (\w+)[ \t]*\n[ \t]*([^\n]+)',final_stack)
+                expected=["run","_run","previous_recovery_receipt","read_ancestry","raise_if_failed"]
+                if [r[2] for r in records[-5:]]!=expected:
+                    return False
+                prior=records[-4][3]
+                if prior not in ("prior=previous_recovery_receipt(receiver,mandate)",
+                                 "prior=previous_recovery_receipt(receiver,mandate,config_correction=config_correction)"):
+                    return False
+                statements=["return _run(receiver,native_dispatch)",prior,
+                            "compare=read_ancestry(receiver,old)","validation.raise_if_failed()"]
+                if not all(frame(fn,stmt)==int(record[1]) and record[3]==stmt
+                           for fn,stmt,record in zip(expected,statements,records[-5:])):
+                    return False
+                path="sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"
+                helper=load_source(path)
+                filename,line,_,statement=records[-1]
+                return (int(records[-4][1])<min(admissions) and filename.endswith("/"+path)
+                        and statement=="raise ValidationFailed(failures)" and bool(helper)
+                        and 0<int(line)<=len(helper.splitlines())
+                        and helper.splitlines()[int(line)-1].strip()==statement
+                        and re.search(r'(?m)^<run_path>\.ValidationFailed: ARTIFACT_CARRIER_SCOPE_UNATTESTED\n'
+                                      r'##\[error\]Process completed with exit code 1\.[ \t]*$',final_stack) is not None)
             # Only the pinned ancestry GET before admission may explain a missing
             # archive. Neither a generic HTTP error nor a failed mutation qualifies.
             transport=re.search(r'(?m)^RuntimeError: NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:(500|502|503|504)[ \t]*\n##\[error\]Process completed with exit code 1\.[ \t]*$',final_stack)
@@ -2775,7 +2871,7 @@ def native_setup_failure_before_admission(source,log,load_source=None):
                               r'(?:[ \t]*[~^]+[ \t]*\n)*RuntimeError: '+re.escape(code)+r'[ \t]*$',last,re.M)
             return chained is not None
         return False
-    except (SyntaxError,KeyError,ValueError,TypeError):
+    except (SyntaxError,KeyError,ValueError,TypeError,IndexError,AttributeError):
         return False
 
 
@@ -2988,7 +3084,9 @@ def verified_native_bootstrap_failure(receiver,run,job):
         fetched = subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
                                  capture_output=True,encoding="utf-8",timeout=30,check=False)
         return fetched.stdout if fetched.returncode==0 else None
-    if not (native_setup_failure_before_admission(source.stdout,decoded,historical_source)
+    identity={"repository":receiver.repo,"pr_number":receiver.pr_number,
+              "head_sha":run["head_sha"],"run_id":str(run["id"])}
+    if not (native_setup_failure_before_admission(source.stdout,decoded,historical_source,identity=identity)
             or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)
             or native_tracking_bootstrap_failure(decoded,historical_source,run,job,receiver.pr_number)):
         return False
@@ -3944,7 +4042,7 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         continuity=recovery_continuity_checkpoint(receiver,eid,history,prior_child,init)
         if continuity is not None:
             receipt["recovery_continuity"]=continuity
-        receipt_path.write_text(compact(receipt)+"\n")
+        receipt_path.write_bytes(receipt_bytes(receipt))
         print("LF_HARNESS_NATIVE_OPERATIONAL_RECEIPT="+compact(receipt),flush=True)
         return receipt
     except Exception as exc:
@@ -3975,11 +4073,11 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
             checkpoint["child_receipt"]=prior_child
         # A failing continuity readback must not erase the actual observed
         # checkpoint. This provisional archive never claims verified recovery.
-        receipt_path.write_text(compact(checkpoint)+"\n")
+        receipt_path.write_bytes(receipt_bytes(checkpoint))
         continuity=recovery_continuity_checkpoint(receiver,eid,history,prior_child,init)
         if continuity is not None:
             checkpoint["recovery_continuity"]=continuity
-        receipt_path.write_text(compact(checkpoint)+"\n")
+        receipt_path.write_bytes(receipt_bytes(checkpoint))
         print("LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE="+compact(checkpoint["exit_gate"]),flush=True)
         raise
 
@@ -4178,7 +4276,7 @@ def _run(receiver,native_dispatch):
             "parent_completion_attested":True,"terminal_response_allowed":False,
             "mandate_contracts_consumed":child["exit_gate"]["contracts_consumed"]+result["exit_gate"]["contracts_consumed"],
             "next_action":"RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT"})
-        receipt_path.write_text(compact(result)+"\n")
+        receipt_path.write_bytes(receipt_bytes(result))
         print("NATIVE_PG17_PARENT_TERMINAL="+compact(result["exit_gate"]),flush=True)
         publish_exit_continuation(receiver,result,receipt_path,local_mandate,program_box[0])
         return 0
@@ -4193,7 +4291,7 @@ def _run(receiver,native_dispatch):
         if not parent_started or result is not None:
             c=failure_checkpoint(receiver,parent,result["history"] if result else [],parent_offer,str(exc))
             c["child_receipt"]=child
-            receipt_path.write_text(compact(c)+"\n")
+            receipt_path.write_bytes(receipt_bytes(c))
         raise
 
 
@@ -4247,6 +4345,6 @@ def run(receiver,native_dispatch):
                       "production_write":False,"paid_model_api_calls":0,
                       "next_action":"RECOVER_CANONICAL_PARENT_CONTRACT"})
         path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
-        path.write_text(compact(proof)+"\n")
+        path.write_bytes(receipt_bytes(proof))
         print("NATIVE_PG17_SUPERSEDED_BY_MERGE="+compact(proof),flush=True)
         return 0

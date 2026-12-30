@@ -1052,6 +1052,12 @@ El carrier real anterior acreditó dos contratos GPT Native con entrega autentic
 
 ## 5. Historial
 
+### Candidato de recuperación de preadmisión · #6045
+
+El receptor comprueba el ancestro antes de clasificar un antecedente sin ZIP. El candidato reconoce dos fallos terminales anteriores a la admisión. La configuración ausente o ambigua exige el guard exacto de `_run` y la traza del job. La comparación divergente exige además el checkpoint vinculado a repositorio, PR, run y HEAD, el informe de ancestría y la fuente histórica del validador. En ambos casos la presencia de marcadores de admisión o consumo bloquea la excepción. Se conserva el presupuesto acumulado y se rechazan los ancestros incompatibles.
+
+El escritor de recibos utiliza UTF-8 con LF para que la lectura, el digest y la entrega compartan los mismos bytes. La calificación aislada debe cubrir el rechazo de trazas ajenas, el reintento sin doble consumo y la lectura de archivos admitidos. Evidencia de origen en [#8583](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/8583), corridas 52704720074 y 52704882714.
+
 | Versión | PR | Cambio |
 |---|---|---|
 | 0.1 | #6026 | Referencia candidata del carril y P3; conserva v0.4.0 como evidencia histórica |
