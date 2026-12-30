@@ -46,6 +46,7 @@ ISOLATED_CASES = {
     "_lf_harness_brake_ekb_registration_v1.sql": ("ekb_brake_registration_pg17.py", "EKB_BRAKE_REGISTRATION_PG17"),
     "_lf_profile_rule_sources_read_v1.sql": ("profile_rule_sources_pg17.py", "PROFILE_RULE_SOURCES_PG17"),
     "_lf_common_reader_digest_currentness_v1.sql": ("common_reader_digest_pg17.py", "COMMON_READER_DIGEST_PG17"),
+    "_lf_ci_migration_parity_snapshot_normalization_v1.sql": ("migration_parity_normalization_pg17.py", "PG05_PARITY_PG17"),
 }
 
 # lf_ops comparte motor con saly: solo pueden cambiar las piezas del control, apagado allí. plataforma, ninguna.
