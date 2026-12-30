@@ -9,7 +9,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from scripts.lf_profile_native_context import (
-    declared_saly_identity_source_readback, declared_visual_catalog_source_readback)
+    declared_saly_identity_source_readback, declared_visual_catalog_source_readback,
+    declared_programming_spec_source_readback)
 
 def identity_definition():
     path = ROOT / "supabase/migrations/20261119012046_lf_saly_creative_identity_v02.sql"
@@ -33,8 +34,10 @@ def pg17():
     assert source["source_revision_required"] == subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     visual = c["kind"] == "VISUAL"
-    func = declared_visual_catalog_source_readback if visual else declared_saly_identity_source_readback
-    ref = ("supabase://public.v_lf_fuente_operativa/" + source["asset_code"]) if visual else "supabase://saly.resolve_identity"
+    document = c["kind"] == "DOCUMENT"
+    func = (declared_programming_spec_source_readback if document else
+            declared_visual_catalog_source_readback if visual else declared_saly_identity_source_readback)
+    ref = ("supabase://public.v_lf_fuente_operativa/" + source["asset_code"]) if visual or document else "supabase://saly.resolve_identity"
     raw = c["readback"].encode()
     def reader(execution, locator):
         return raw if (execution, locator) == (source["execution_id"], ref) else None
@@ -42,10 +45,15 @@ def pg17():
                 source=source, expected_digest=c["digest"], read_step=reader)
     positive = func(**base)
     assert positive["validation"]["verdict"] == "PASS", positive
-    expected = {"source_family_classified", "source_authority_supabase"} if visual else {"source_family_classified"}
+    expected = {"source_family_classified", "source_authority_supabase"} if visual or document else {"source_family_classified"}
     assert set(positive["producer_readback"]["facts"]) == expected
     assert positive["producer_readback"]["source_readback"]["scope"] == (
+        "PROGRAMMING_SPEC_CANDIDATE_CATALOGUE_ONLY" if document else
         "CATALOGUE_METADATA_ONLY" if visual else "DECLARED_IDENTITY_FAMILY_ONLY")
+    if document:
+        readback = positive["producer_readback"]["source_readback"]
+        assert readback["document_ref"] == f"github://{source['target_repo']}@{source['source_revision_required']}/{source['target_path']}"
+        assert readback["bytes_attested"] is False and readback["programming_authorized"] is False
     # No earlier source, receipt or declared family can be substituted.
     cases = [
         {"read_step": lambda *_: None},
@@ -64,7 +72,24 @@ def pg17():
         b = json.loads(json.dumps(c["binding"]))
         b["normative_outputs"][0]["fact_resolver_refs"][fact] = "fixture/unauthorized"
         return {"binding": b}
-    if visual:
+    if document:
+        cases += [
+            {"source": {**source, "asset_code": "FOREIGN"}},
+            {"source": {**source, "target_type": "PERFIL"}},
+            {"source": {**source, "source_use": "PROGRAMMING"}},
+            {"source": {**source, "target_repo": "foreign/repo"}},
+            {"source": {**source, "source_revision_required": "0"*40}},
+            {"source": {**source, "target_path": "../INDEX.json"}},
+            {"source": {**source, "target_path": "OTHER.json"}},
+            mutant(lambda r:r["source_rows"][0].update(url="github://foreign/repo@"+source["source_revision_required"]+"/INDEX.json")),
+            mutant(lambda r:r["source_rows"][0].update(estado_operativo="APROBADO")),
+            mutant(lambda r:r["source_rows"][0].update(estado_documental="APROBADO")),
+            mutant(lambda r:r["source_rows"][0].update(subtipo_activo="OTHER")),
+            mutant(lambda r:r["source_rows"].append(dict(r["source_rows"][0]))),
+            mutant(lambda r:r["policy_rows"][0]["authority"]["github"].update(requires_supabase_binding=False)),
+            extra_fact("source_repository_binding_valid"),
+        ]
+    elif visual:
         cases += [
             {"source": {**source, "asset_code": "FOREIGN"}},
             {"source": {**source, "target_type": "PERFIL"}},

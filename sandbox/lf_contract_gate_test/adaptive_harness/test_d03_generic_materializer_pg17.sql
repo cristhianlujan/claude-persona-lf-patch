@@ -638,7 +638,7 @@ BEGIN
  m:=private.lf_harness_prepare_fact_material_candidate_v1(f.e,'init_execution','ADMIT',f.prepared->>'receipt_sha256',f.output_code);
  PERFORM pg_temp.ok(m->>'state'='MATERIAL_PREPARED' AND m#>'{material,facts,source_family_classified,value}'='true'::jsonb
  AND ((m#>'{material,facts,source_authority_supabase,value}'='true'::jsonb) IS NOT DISTINCT FROM
- CASE WHEN f.kind='VISUAL' THEN true ELSE NULL END)
+ CASE WHEN f.kind IN ('VISUAL','DOCUMENT') THEN true ELSE NULL END)
  AND NOT ((m#>'{material,facts}') ? 'source_visual_support_valid')
  AND m->>'persisted'='false' AND m->>'effect_authority'='false','D03 exact fact coverage '||m::text);
  nr:=public.fn_lf_evidence_ledger_anchor_v1(f.e,cap,'ADMIT','NORMATIVE_FACT_MATERIAL',subject0,rb#>>'{occurrence,event_id}',
@@ -701,5 +701,22 @@ SELECT jsonb_build_object('kind',kind,'output_code',output_code,'prepared',prepa
 UPDATE multifamily_fixtures SET result=:'lf_multi_result'::jsonb WHERE label='HOME';
 \setenv LF_MULTIFAMILY_INPUT
 SELECT pg_temp.consume_multifamily('HOME',14);
-SELECT pg_temp.ok((SELECT count(DISTINCT e)=3 AND count(DISTINCT le)=3 AND count(DISTINCT digest)=3 FROM multifamily_fixtures),
- 'all three new fixture occurrences, Ledger actors and readbacks separate');
+-- Candidate technical document binding, synthetic private repository and no bytes.
+INSERT INTO public.lf_activos(codigo_activo,tipo_activo,subtipo_activo,nombre_canonico,estado_documental,
+ estado_operativo,runtime_estado,url,metadata,migration_batch_id)
+VALUES('FIXTURE-PROGRAMMING-SPEC','DOC','PROGRAMMING_SPEC','Fixture candidate index','CANDIDATO',
+ 'READ_ONLY','CANDIDATE_READ_ONLY','github://fixture/private-specs@'||:'lf_multifamily_head'||'/INDEX.json','{}',gen_random_uuid());
+SELECT pg_temp.prepare_multifamily('DOC','DOCUMENT','PROGRAMMING_SPEC_CATALOG_SOURCE','public.fixture_profile_authority_projection_v1(text)',
+ '{"source_authority_supabase":"fixture/catalogue/authority","source_family_classified":"fixture/catalogue/family"}',
+ jsonb_build_object('asset_code','FIXTURE-PROGRAMMING-SPEC','target_type','DOC','source_use','PROGRAMMING_SPEC_REVIEW',
+ 'target_repo','fixture/private-specs','target_path','INDEX.json','source_revision_required',:'lf_multifamily_head'),
+ public.fixture_profile_authority_projection_v1('FIXTURE-PROGRAMMING-SPEC'));
+SELECT jsonb_build_object('kind',kind,'output_code',output_code,'prepared',prepared,'binding',binding,'source',source,'readback',raw,'digest',digest)::text AS lf_multi_input
+ FROM multifamily_fixtures WHERE label='DOC' \gset
+\setenv LF_MULTIFAMILY_INPUT :lf_multi_input
+\set lf_multi_result `python3 sandbox/lf_contract_gate_test/profile_execution_runtime/test_declared_multifamily_source.py`
+UPDATE multifamily_fixtures SET result=:'lf_multi_result'::jsonb WHERE label='DOC';
+\setenv LF_MULTIFAMILY_INPUT
+SELECT pg_temp.consume_multifamily('DOC',19);
+SELECT pg_temp.ok((SELECT count(DISTINCT e)=4 AND count(DISTINCT le)=4 AND count(DISTINCT digest)=4 FROM multifamily_fixtures),
+ 'all four fixture occurrences, Ledger actors and readbacks separate');

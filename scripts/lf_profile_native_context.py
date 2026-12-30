@@ -111,7 +111,10 @@ def profile_source_authority_projection_sql(profile_expression):
       SELECT jsonb_build_object(
         'source_rows', coalesce((SELECT jsonb_agg(jsonb_build_object(
           'codigo_activo', a.codigo_activo, 'tipo_activo', a.tipo_activo,
-          'estado_operativo', a.estado_operativo, 'runtime_estado', a.runtime_estado))
+          'estado_operativo', a.estado_operativo, 'runtime_estado', a.runtime_estado)
+          || CASE WHEN a.tipo_activo='DOC' THEN jsonb_build_object(
+            'subtipo_activo', a.subtipo_activo, 'estado_documental', a.estado_documental,
+            'url', a.url) ELSE '{{}}'::jsonb END)
           FROM public.v_lf_fuente_operativa a WHERE a.codigo_activo={profile_expression}), '[]'::jsonb),
         'policy_rows', coalesce((SELECT jsonb_agg(jsonb_build_object(
           'policy_code', p.policy_code, 'policy_version', p.policy_version,
@@ -487,7 +490,30 @@ def _declared_catalog_authority_readback(*, prepared, binding, output_code, sour
                      and drive.get("operational_read") is False
                      and drive.get("hydrate_for_operational_decision") is False,
                      "VISUAL_CATALOG_SCOPE_UNPROVEN", "Use approved catalogue identity only; require separate authorized visual receipt.")
+    if family == "DOC":
+        github = authority.get("github") if isinstance(authority.get("github"), dict) else {}
+        repo, path = source.get("target_repo"), source.get("target_path")
+        path_ok = (isinstance(path, str) and re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", path)
+                   and all(p not in (".", "..") for p in path.split("/")))
+        repo_ok = isinstance(repo, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo)
+        declared_ref = f"github://{repo}@{rev}/{path}" if repo_ok and path_ok and is_sha(rev, 40) else None
+        report.check("source", source.get("source_use") == "PROGRAMMING_SPEC_REVIEW"
+                     and row.get("subtipo_activo") == "PROGRAMMING_SPEC"
+                     and row.get("estado_documental") == "CANDIDATO"
+                     and row.get("estado_operativo") == "READ_ONLY"
+                     and row.get("runtime_estado") == "CANDIDATE_READ_ONLY"
+                     and declared_ref is not None and row.get("url") == declared_ref
+                     and github.get("authority") is False
+                     and github.get("role") == "TECHNICAL_IMPLEMENTATION_ARTIFACT"
+                     and github.get("requires_supabase_binding") is True,
+                     "DOCUMENT_CANDIDATE_BINDING_UNPROVEN",
+                     "Recover the exact catalogued candidate repository, revision and path; do not grant programming authority.")
     out = _finish_declared_source(report, occurrence, binding, output_code, resolver, rev, facts, refs)
+    if family == "DOC" and out["producer_readback"] is not None:
+        out["producer_readback"]["source_readback"] = {
+            "ref": ref, "sha256": expected_digest, "policy_sha256": source["policy_sha"],
+            "scope": "PROGRAMMING_SPEC_CANDIDATE_CATALOGUE_ONLY",
+            "document_ref": declared_ref, "bytes_attested": False, "programming_authorized": False}
     if family == "IMAGE_ASSET" and out["producer_readback"] is not None:
         out["producer_readback"]["source_readback"] = {
             "ref": ref, "sha256": expected_digest, "policy_sha256": source["policy_sha"],
@@ -507,6 +533,13 @@ def declared_visual_catalog_source_readback(*, prepared, binding, output_code, s
     """IMAGE_ASSET catalogue authority/classification, never bytes, permission or visual support."""
     return _declared_catalog_authority_readback(prepared=prepared, binding=binding, output_code=output_code,
         source=source, expected_digest=expected_digest, read_step=read_step, family="IMAGE_ASSET")
+
+
+def declared_programming_spec_source_readback(*, prepared, binding, output_code, source,
+                                              expected_digest, read_step):
+    """DOC catalogue binding only; the existing provider must separately verify private bytes."""
+    return _declared_catalog_authority_readback(prepared=prepared, binding=binding, output_code=output_code,
+        source=source, expected_digest=expected_digest, read_step=read_step, family="DOC")
 
 
 def declared_saly_identity_source_readback(*, prepared, binding, output_code, source,
