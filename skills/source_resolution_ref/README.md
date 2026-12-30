@@ -1,0 +1,7 @@
+# SOURCE_RESOLUTION_REF 0.3.0
+
+Candidate READ_ONLY; owner authorized registration only with selector disabled. Not connected or enabled. See [skill](SKILL.md), [contract](contracts/main_contract.md), [output](schemas/output.schema.json), [existing judge mapping](judges/mini_judge.md), [evaluations](evals/eval_matrix.json), [handler](handler.sql), [test](tests/lf_scope.mjs), [write plan](write_plan.json), and [consumer guide](../../docs/harness/consumo/source_resolution_ref.md).
+
+Before use: existing authorized execution must bind exact request, business-specific source_contract, sorted version_ids and SALY item_id. No caller authority. Missing/foreign pin: IDENTITY_CONTEXT_OR_PIN_MISMATCH; version drift: IDENTITY_VERSION_SET_DRIFT. Correct the existing producer or reconcile the current revision, not the request or old receipt. Home WEB gives COMPLETED read with SALY_MEDIUM_UNKNOWN; LF reads are SIN_CLASIFICAR. No effect or generation authorization. The registration is not a live invocation; A05/A08/A10 remain pending.
+
+Historical functional evidence: #8490 fe22261a, PASE 52650588548 and judge 52650588567 (only that revision). #8503 authorizes 11 SALY base versions for REDES_SOCIALES and PROTOTIPO_APP; no other medium or use. Test file documents executable assertions against the real PG17 handler and existing provider in an isolated fixture; no new judge, validator or runtime route. No test claims operational selection.

@@ -1,0 +1,169 @@
+{
+  "schema_version": "LF_SKILL_CANDIDATE_MANIFEST_V1",
+  "skill_code": "SOURCE_RESOLUTION_REF",
+  "version": "0.3.0",
+  "status": "CANDIDATO",
+  "business_scope": "TRANSVERSAL",
+  "effect": "READ_ONLY",
+  "runtime": "NO_HABILITADO",
+  "files": [
+    "SKILL.md",
+    "README.md",
+    "contracts/main_contract.md",
+    "schemas/output.schema.json",
+    "judges/mini_judge.md",
+    "evals/eval_matrix.json",
+    "handler.sql",
+    "tests/lf_scope.mjs",
+    "write_plan.json"
+  ],
+  "source_contracts": {
+    "SALY": {
+      "source_ref": "supabase://saly.resolve_identity",
+      "business": "SALY",
+      "project": "SALY-001",
+      "provider": "saly.resolve_identity",
+      "source_policy": {
+        "capability_code": "SOURCE_RESOLUTION_POLICY",
+        "version": "1.4.0",
+        "manifest_sha256": "499cb12d3380bd7428efc18503179feaca4cd0a7d4da793757aa6e52eaa92566",
+        "policy_sha256": "5fab0c7fec2d7cc88fa13a54db8dfd15c8b7e008b381364f69c707a3675aae46",
+        "authority": "SUPABASE_POLICY_AUTHORITY"
+      }
+    },
+    "LF": {
+      "source_ref": "supabase://saly.resolve_identity",
+      "business": "LF",
+      "project": "LF",
+      "provider": "saly.resolve_identity",
+      "source_policy": {
+        "capability_code": "SOURCE_RESOLUTION_POLICY",
+        "version": "1.4.0",
+        "manifest_sha256": "499cb12d3380bd7428efc18503179feaca4cd0a7d4da793757aa6e52eaa92566",
+        "policy_sha256": "5fab0c7fec2d7cc88fa13a54db8dfd15c8b7e008b381364f69c707a3675aae46",
+        "authority": "SUPABASE_POLICY_AUTHORITY"
+      }
+    }
+  },
+  "source_policy_ref": "SOURCE_RESOLUTION_POLICY@1.4.0",
+  "source_policy_manifest_sha256": "499cb12d3380bd7428efc18503179feaca4cd0a7d4da793757aa6e52eaa92566",
+  "handler_fn": "public.lf_skill_h_source_resolution_ref_v1",
+  "input_required": [
+    "execution_id",
+    "request"
+  ],
+  "consumer_operations": [
+    "EJECUCION_P5_SALY",
+    "EJECUCION_PERFIL_LF"
+  ],
+  "tests": [
+    "tests/lf_scope.mjs"
+  ],
+  "selection_evidence": [
+    {
+      "kind": "PURPOSE",
+      "value": "Resolve declared official source at bound context before consumption",
+      "source_section": "contract"
+    },
+    {
+      "kind": "ACTIVATION",
+      "value": "Select for admitted read-only source contracts with exact execution, source and context binding",
+      "source_section": "contract"
+    },
+    {
+      "kind": "BOUNDARY",
+      "value": "Reject undeclared sources, foreign business and version drift; no acquisition, approval or generation authority",
+      "source_section": "contract"
+    }
+  ],
+  "registration": {
+    "selector_enabled": false,
+    "owner_decision_required": true,
+    "creation_execution_id": "EXEC-SKILL-47E64405BE83E30F",
+    "publication_pending": true
+  },
+  "capability_manifest": {
+    "schema_version": "LF_CAPABILITY_MANIFEST_V1",
+    "capability_code": "SOURCE_RESOLUTION_REF",
+    "version": "0.3.0",
+    "contract": {
+      "authority": "READ_ONLY",
+      "input_required": [
+        "execution_id",
+        "request"
+      ],
+      "output": "COMPLETED read or BLOCKED exact binding/pin or version drift",
+      "effect_authority": false,
+      "generation_authorized": false
+    },
+    "delivery": {
+      "mode": "SUPABASE_NATIVE_READ_ONLY_HANDLER",
+      "function": "public.lf_skill_h_source_resolution_ref_v1"
+    },
+    "installation": {
+      "required": true,
+      "reinstall_required": false,
+      "package_update_mode": "GOVERNED_MIGRATION"
+    },
+    "dependencies": {
+      "SOURCE_RESOLUTION_POLICY": {
+        "version": "1.4.0",
+        "manifest_sha256": "499cb12d3380bd7428efc18503179feaca4cd0a7d4da793757aa6e52eaa92566"
+      }
+    },
+    "compatibility": {
+      "source_authority_preserved": true,
+      "domain_agnostic": false,
+      "production_activation": false,
+      "selector_enabled": false
+    },
+    "migration": {
+      "mode": "GOVERNED_REGISTRATION_DISABLED",
+      "creation_execution_id": "EXEC-SKILL-47E64405BE83E30F"
+    },
+    "rollback": {
+      "supported": true,
+      "rule": "Governed compensating migration; disable selector and preserve historical versions and receipts before retiring new registration."
+    },
+    "usage": {
+      "docs": "docs/harness/consumo/source_resolution_ref.md",
+      "entrypoint": "Existing R06/R09 only when authorized; not connected or enabled"
+    },
+    "currentness": {
+      "dependency_binding": "EXACT_VERSION_AND_MANIFEST_SHA256",
+      "entry_guard_required": true
+    },
+    "source_contracts": {
+      "SALY": {
+        "source_ref": "supabase://saly.resolve_identity",
+        "business": "SALY",
+        "project": "SALY-001",
+        "provider": "saly.resolve_identity",
+        "source_policy": {
+          "capability_code": "SOURCE_RESOLUTION_POLICY",
+          "version": "1.4.0",
+          "manifest_sha256": "499cb12d3380bd7428efc18503179feaca4cd0a7d4da793757aa6e52eaa92566",
+          "policy_sha256": "5fab0c7fec2d7cc88fa13a54db8dfd15c8b7e008b381364f69c707a3675aae46",
+          "authority": "SUPABASE_POLICY_AUTHORITY"
+        }
+      },
+      "LF": {
+        "source_ref": "supabase://saly.resolve_identity",
+        "business": "LF",
+        "project": "LF",
+        "provider": "saly.resolve_identity",
+        "source_policy": {
+          "capability_code": "SOURCE_RESOLUTION_POLICY",
+          "version": "1.4.0",
+          "manifest_sha256": "499cb12d3380bd7428efc18503179feaca4cd0a7d4da793757aa6e52eaa92566",
+          "policy_sha256": "5fab0c7fec2d7cc88fa13a54db8dfd15c8b7e008b381364f69c707a3675aae46",
+          "authority": "SUPABASE_POLICY_AUTHORITY"
+        }
+      }
+    },
+    "consumer_operations": [
+      "EJECUCION_P5_SALY",
+      "EJECUCION_PERFIL_LF"
+    ]
+  }
+}

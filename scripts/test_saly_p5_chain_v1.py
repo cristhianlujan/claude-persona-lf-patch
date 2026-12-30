@@ -2245,7 +2245,7 @@ class P5RunTest(unittest.TestCase):
         for row in art["layers"]:
             if row["kind"]=="generated":
                 row["box"]=[0,0,1080,1060]
-                row["color_roles"]=["brand","lime","benefits_fg","info_bg"]
+                row["color_roles"]=["brand","lime"]
             if row["kind"]=="cta":
                 row["cta_treatment"]={"mode":"EDITORIAL","radius_px":0,"padding_x_px":0,"stroke_px":0}
                 row["color_roles"]=["cta"]
@@ -3152,6 +3152,9 @@ class P5RunTest(unittest.TestCase):
         from saly_creative_blueprint_handoff_v1 import COMPOSITION_REVIEW, observed_composition_family
         from saly_p5_executor_v1 import run_native_chat_session
         a,texts=self.composition_fixture()
+        # The pinned V4 route keeps the module accents; the official route omits them for social media.
+        for row in a["ART_BLUEPRINT"]["layers"]:
+            if row["id"]=="scene": row["color_roles"]=["brand","lime","benefits_fg","info_bg"]
         s=run.start(REQUEST,prior_families=["BANDS","EDITORIAL"])
         identity=run.chain_packet(s)["payload"]["identity"]
         self.assertEqual({k:identity["colors"][k] for k in ("lime","info_bg","info_fg","rewards_border")},
@@ -3215,6 +3218,11 @@ class P5RunTest(unittest.TestCase):
         # New native session uses the composition route with the official sources (V5) by default.
         def consume(pending):
             r=copy.deepcopy(a[pending["stage"]]);r["request_sha256"]=pending["request"]["sha256"];return r
+        # Module accents are not authorized for social media: the official route refuses them.
+        out,rc=run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True)
+        self.assertEqual((rc,out["status"],out.get("code")),(1,"BLOCKED","BLUEPRINT_COLOR_ROLE"))
+        for row in a["ART_BLUEPRINT"]["layers"]:
+            if row["id"]=="scene": row["color_roles"]=["brand","lime"]
         out,rc=run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True)
         self.assertEqual((rc,out["status"]),(0,"IMAGE_PROMPT_READY"))
         self.assertEqual(out["state"]["schema"],run.OFFICIAL_STATE)
@@ -3500,9 +3508,14 @@ class P5RunTest(unittest.TestCase):
             self.assertEqual(identity["source"],"SUPABASE_EXPORT_SNAPSHOT")
             self.assertEqual(identity["colors"]["ink"],"#081631")
             self.assertEqual(identity["colors"]["secondary"],"#5C6577")
-            self.assertEqual(identity["colors"]["benefits_fg"],"#923CF3")
+            # Only what the owner authorized for social media, plus the campaign colors with their own rule.
+            self.assertEqual(sorted(identity["colors"]),["brand","coral","cta","ink","lime","on_cta","secondary","white"])
+            self.assertEqual(identity["official_sources"]["medium"],"REDES_SOCIALES")
+            self.assertIn("benefits_fg",identity["official_sources"]["omitted_roles"])
+            self.assertEqual(identity["art_direction"]["backdrop_roles"],["white","brand"])
+            self.assertLessEqual(set(identity["art_direction"]["palette_roles"]),set(identity["colors"]))
             self.assertEqual({k:identity["colors"][k] for k in identity["colors"]},{k:roles[k]["hex"] for k in identity["colors"]})
-            self.assertEqual(identity["official_sources"]["pending_roles"],["info_bg","info_fg","rewards_border"])
+            self.assertEqual(identity["official_sources"]["pending_roles"],[])
             self.assertEqual(identity["official_sources"]["pending_font_weights"],[500])
             company=identity["company"]
             self.assertEqual(company["source"],"SUPABASE_EXPORT_SNAPSHOT")
@@ -3573,7 +3586,7 @@ class P5RunTest(unittest.TestCase):
             s=run.start(REQUEST,prior_families=[],official=True)
             ident=run.chain_packet(s)["payload"]["identity"]
             self.assertNotIn("coral",ident["colors"]); self.assertNotIn("campaign_rules",ident)
-            self.assertIn("lime",ident["official_sources"]["pending_roles"])
+            self.assertIn("lime",ident["official_sources"]["omitted_roles"])
         # 2. The committed export: latest version APPROVED and ACTIVE, with the owner's rule.
         official.validate_snapshot(post)
         bad=copy.deepcopy(post); bad["sources"]["identity_pending"]["value"][0]["usage_rule"]["max_area_pct"]=0
@@ -3723,7 +3736,13 @@ class P5RunTest(unittest.TestCase):
         self.assertIn("**El botón nunca usa:** `coral`, `lime`.",two)
         self.assertEqual(three.count("`VIS-D"),30)
         # UX and UI review, 22/12/2026: one rule per subject, half the reading, and nothing that only code can use.
-        self.assertLess(sum(len(t.split()) for t in text.values()),10500)
+        self.assertLess(guide.validate_reading_budget(text),guide.READING_WORD_LIMIT)
+        # The producer itself refuses an over-budget candidate before writing any file.
+        just_below={n:"" for n in guide.FILES}
+        just_below[guide.FILES[0]]="word "*(guide.READING_WORD_LIMIT-1)
+        self.assertEqual(guide.validate_reading_budget(just_below),guide.READING_WORD_LIMIT-1)
+        with self.assertRaisesRegex(ValueError,"P5_CHAT_GUIDE_READING_BUDGET"):
+            guide.validate_reading_budget({**just_below,guide.FILES[1]:"word"})
         for gone in ("No impongas un número de bloques","acción editorial","CTA editorial","compositor","title_pool","source_use","layer_excerpt","This explicit"):
             for n in guide.FILES: self.assertNotIn(gone,text[n],n)
         for kept in ("30 palabras","máximo 8 palabras","Pregunta en tu empresa","Si tu empresa tiene convenio. Sujeto a disponibilidad."): self.assertIn(kept,one)

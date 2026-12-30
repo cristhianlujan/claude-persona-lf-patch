@@ -16,7 +16,8 @@ Versión 1 · 29/12/2026 · Para quien propone reglas de `saly`, `lf_ops` o `pla
 | 3 | Abres un Issue cuyo cuerpo es solo el JSON y le pones la etiqueta `lf-profile-resume-governed` | Un run del workflow |
 | 4 | Lees la versión en `<negocio>.nucleo_regla_versiones` | `estado = CANDIDATA` |
 | 5 | El perfil de su familia la revisa: [Correr un perfil](correr_un_perfil.md) | 11 de 11 pasos |
-| 6 | [Juzgar](reglas_como_datos.md#15-acción-juzgar) y, con el OK del dueño, [promover](reglas_como_datos.md#16-acción-promover) | `PUBLICADA` |
+| 6 | [Juzgar](reglas_como_datos.md#15-acción-juzgar). En `saly`, un `PASS` lleva [la aprobación del perfil](#juzgar-en-saly) | `JUICIO_REGISTRADO`, sin `aviso` |
+| 7 | Con el OK del dueño, [promover](reglas_como_datos.md#16-acción-promover) | `PUBLICADA` |
 
 El título del Issue es libre y puede decir «sin publicar».
 
@@ -65,6 +66,64 @@ FROM saly.nucleo_regla_versiones v WHERE v.regla = '<código>' ORDER BY v.versio
 - Un hecho o una autoridad que no existe se da de alta en `catalogo`, junto a `payload`: [campos](reglas_como_datos.md#cómo-agregar-un-módulo).
 - Varias reglas del mismo negocio van en la misma lista. Máximo 60 000 caracteres por Issue.
 
+## Juzgar en SALY
+
+Un `PASS` sin perfil se guarda, pero la regla no se puede publicar. Agrega al payload del juicio la ejecución del paso 5:
+
+```json
+"aprobacion_perfil": {"perfil": "PERFIL-…", "ejecucion": "EXEC-…"}
+```
+
+Si falta, la respuesta trae `result.aviso` con la familia y los perfiles que pueden aprobarla. Corre el perfil y vuelve a juzgar la misma versión. Lo que debe traer esa ejecución está en [§2.8](reglas_como_datos.md#28-juicio-en-el-mismo-contexto-payload-extensión-g05-pendiente-6041).
+
+## Reglas visuales de SALY
+
+| Dato | Valor |
+|---|---|
+| `familia` | `DESIGN_SYSTEM`, una sola para todas las pantallas. La primera regla la da de alta en `catalogo` con `tipo` `VISUAL` y `dominio` `CALIDAD` |
+| `naturaleza` | `CONDUCTA` |
+| Vale para todo el portal | `alcance` `EMPRESAS` y `clase` `TRANSVERSAL` |
+| Propia de una pantalla | `alcance` del módulo, por ejemplo `LOGIN_B2B`, y `clase` `PANTALLA` |
+| Quién la revisa y la aprueba | `PERFIL-UI-ARCHITECT` revisa y `PERFIL-QUALITY-PACK` aprueba |
+
+Los colores, letras y medidas aprobados están en `saly.v_identity_current`. No los copies a `config_global`.
+
+### Si la regla depende de una medida o un color
+
+La condición no cita la identidad ni lleva el número. Usa un hecho `boolean` que dice si la pantalla incumple el valor aprobado. Quien evalúa la pantalla lee el valor vigente, compara y entrega el hecho. Es la forma de las reglas publicadas de esta familia en `lf_ops`.
+
+Ejemplo, zona táctil mínima. En `catalogo`:
+
+```json
+"hechos":[{"codigo":"zona_tactil_bajo_minimo","tipo_dato":"boolean","unidad":"ninguna",
+  "descripcion":"Algún control mide menos que candidate.saly_ds_v1.accessibility.touch_target_min_px, vigente en saly.v_identity_current"}],
+"vocabulario":[{"familia":"DESIGN_SYSTEM","hecho":"zona_tactil_bajo_minimo","origen":"CURADO"}]
+```
+
+En `payload`:
+
+```json
+"condicion":{"op":"=","izq":{"hecho":"zona_tactil_bajo_minimo"},"der":{"lit":true}},
+"pruebas":[{"casuistica":"SE_CUMPLE","entrada":{"zona_tactil_bajo_minimo":true},"esperado":true},
+           {"casuistica":"NO_SE_CUMPLE","entrada":{"zona_tactil_bajo_minimo":false},"esperado":false}]
+```
+
+- La descripción de la regla nombra el código del elemento, no el número ni la versión. Si el valor cambia, la regla sigue sirviendo.
+- La evidencia de cada evaluación anota `element_code`, `version_id`, el valor aprobado y el valor medido.
+- Las pruebas de la regla comprueban la condición. La medición se comprueba al evaluar la pantalla.
+- `param` queda para los valores que viven en `config_global`, como un tiempo o un máximo de intentos.
+
+### Si el valor todavía no está en la identidad
+
+Entra por [PR con una migración](cambiar_la_base.md#camino-normal), con el OK del dueño para cada valor. Antes busca si ya existe uno aprobado que sirva.
+
+| Caso | Qué lleva la migración |
+|---|---|
+| Valor nuevo | Una fila `ACTIVE` en `saly.identity_elements` y su versión `APPROVED` en `saly.identity_versions`, con `valid_from` y la decisión del dueño en `approval_reference` |
+| Cambia uno vigente | Cierra la versión anterior con `valid_to` y agrega la siguiente desde ese momento. La base rechaza dos aprobadas a la vez. Afecta a todas las pantallas que lo usan |
+
+Ejemplo publicado: `supabase/migrations/20261124173258_lf_saly_activate_three_accent_colors_v1.sql`. Si el dueño aún no decide, la versión entra como `CANDIDATE` y ninguna regla la usa.
+
 ## Candidata devuelta de una regla ya publicada
 
 El juicio salió `DEVOLVER` y la regla ya tiene una versión publicada. `REVISION` no aplica y `CAMBIO` se rechaza mientras la candidata siga abierta. Envía las dos filas en un solo Issue, en este orden:
@@ -98,9 +157,11 @@ La respuesta trae una fila por regla. `RECHAZADA` incluye **todos** los controle
 | `NUCLEO_DESCARTE_SIN_MOTIVO`, `NUCLEO_DESCARTE_AUTORIDAD_NO_VIGENTE` | Motivo de al menos 10 caracteres y una autoridad vigente del negocio |
 | Control 4 «Datos dentro del vocabulario» | Usa un hecho de la familia o dalo de alta en `catalogo` |
 | Control 5 «Sin datos fijos» | Cambia el número por `{"param":"SCOPE.CLAVE"}` |
+| Control 5 «Sin datos fijos» con un color o una medida | [Usa un hecho que compara contra la identidad](#si-la-regla-depende-de-una-medida-o-un-color) |
 | Control 6 «Parámetros existen» | [Carga el valor](cambiar_la_base.md#ejemplo-cargar-un-valor) y vuelve a proponer |
 | Control 10 «SIN_CAMBIOS» | La propuesta es igual a la vigente |
 | `BLOCK_SCOPE_SEMANTICS_UNATTESTED` | Entraste por el Router. [Qué hacer](cambiar_la_base.md#si-el-router-respondió-bloqueado) |
+| `PERFIL_APROBACION_FALTANTE` en `result.aviso` | El `PASS` quedó guardado sin perfil: [agrega la aprobación](#juzgar-en-saly) y vuelve a juzgar |
 | HTTP 502 | Comprueba si la versión se creó antes de reenviar |
 
 ## Límites

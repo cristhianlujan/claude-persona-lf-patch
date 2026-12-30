@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SOURCE_RESOLUTION_REF handler output",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "status",
+        "blocking_code"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "const": "BLOCKED"
+        },
+        "blocking_code": {
+          "enum": [
+            "IDENTITY_CONTEXT_OR_PIN_MISMATCH",
+            "IDENTITY_VERSION_SET_DRIFT"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "resolved",
+        "medium_selection",
+        "medium_error",
+        "manifest_sha256",
+        "source_contract",
+        "effect_authority",
+        "generation_authorized"
+      ],
+      "properties": {
+        "status": {
+          "const": "COMPLETED"
+        },
+        "resolved": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "element_code",
+              "family",
+              "version_id",
+              "selected_channel",
+              "selected_audience",
+              "value_json",
+              "version_number",
+              "metadata"
+            ],
+            "properties": {
+              "element_code": {
+                "type": "string"
+              },
+              "family": {
+                "type": "string"
+              },
+              "version_id": {
+                "type": "integer"
+              },
+              "selected_channel": {
+                "type": "string"
+              },
+              "selected_audience": {
+                "type": "string"
+              },
+              "value_json": {},
+              "version_number": {
+                "type": "integer"
+              },
+              "metadata": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "medium_selection": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "selected_count",
+                "omitted_count",
+                "omitted"
+              ],
+              "properties": {
+                "selected_count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "omitted_count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "omitted": {
+                  "type": "array"
+                }
+              }
+            }
+          ]
+        },
+        "medium_error": {
+          "enum": [
+            null,
+            "SALY_MEDIUM_UNKNOWN"
+          ]
+        },
+        "manifest_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "source_contract": {
+          "enum": [
+            {
+              "source_ref": "supabase://saly.resolve_identity",
+              "business": "SALY",
+              "project": "SALY-001",
+              "provider": "saly.resolve_identity",
+              "source_policy": {
+                "capability_code": "SOURCE_RESOLUTION_POLICY",
+                "version": "1.4.0",
+                "manifest_sha256": "499cb12d3380bd7428efc18503179feaca4cd0a7d4da793757aa6e52eaa92566",
+                "policy_sha256": "5fab0c7fec2d7cc88fa13a54db8dfd15c8b7e008b381364f69c707a3675aae46",
+                "authority": "SUPABASE_POLICY_AUTHORITY"
+              }
+            },
+            {
+              "source_ref": "supabase://saly.resolve_identity",
+              "business": "LF",
+              "project": "LF",
+              "provider": "saly.resolve_identity",
+              "source_policy": {
+                "capability_code": "SOURCE_RESOLUTION_POLICY",
+                "version": "1.4.0",
+                "manifest_sha256": "499cb12d3380bd7428efc18503179feaca4cd0a7d4da793757aa6e52eaa92566",
+                "policy_sha256": "5fab0c7fec2d7cc88fa13a54db8dfd15c8b7e008b381364f69c707a3675aae46",
+                "authority": "SUPABASE_POLICY_AUTHORITY"
+              }
+            }
+          ]
+        },
+        "effect_authority": {
+          "const": false
+        },
+        "generation_authorized": {
+          "const": false
+        }
+      }
+    }
+  ]
+}
