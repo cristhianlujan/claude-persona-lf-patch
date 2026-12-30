@@ -1735,7 +1735,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                                  profile_code=profile, result=dict(execution_id=run, execution_write_mode="READ_ONLY"))
             def validate(*args, **kwargs):
                 return {"schema":"PROFILE_OUTPUT_VALIDATION_RESULT_V1"}, "actions://raw", "actions://validator"
-            with self.subTest(ref=ref, material=material), patch.dict(os.environ, self.env, GITHUB_SHA="a"*40), \
+            with self.subTest(ref=ref, material=material), patch.dict(os.environ, self.env, GITHUB_SHA="a"*40, clear=True), \
                     patch.dict(runner.__globals__, {"oidc":lambda:"fixture", "call_json":edge,
                                                    "run_bound_validator":validate}), \
                     patch.object(Path, "cwd", return_value=root), patch("builtins.print") as log:
