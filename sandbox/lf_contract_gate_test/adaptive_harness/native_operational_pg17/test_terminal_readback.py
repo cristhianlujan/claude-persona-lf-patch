@@ -148,6 +148,41 @@ class NativePreAdmissionProof(unittest.TestCase):
                         "NATIVE_PG17_CLAIMED={}\n"+trace):
             self.assertFalse(self.check(self.source,invalid))
 
+    def test_nested_observer_requires_a_previously_verified_pair(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import subprocess
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        receiver=SimpleNamespace(repo="fixture/repo",pr_number=17)
+        head="a"*40
+        run=dict(id=11,head_sha=head,status="completed",run_attempt=1,conclusion="failure")
+        job=dict(id=12,run_id=11,head_sha=run["head_sha"],status="completed",conclusion="failure",
+                 steps=[dict(name="Actual main and active issue polling with real local dispatch claim",
+                             conclusion="failure")])
+        verify=m["verified_native_bootstrap_failure"]
+        proofs={}
+        def read_source(args,**kwargs):
+            self.assertEqual(args,["git","show",head+":sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"])
+            return SimpleNamespace(returncode=0,stdout=self.source)
+        with patch.object(subprocess,"run",side_effect=read_source), patch.dict(
+                verify.__globals__,{"terminal_actions_job_log":lambda *_:self.trace().encode()}):
+            with redirect_stdout(StringIO()) as out:
+                self.assertTrue(verify(receiver,run,job,verified_observations=proofs))
+        incident,proof=out.getvalue().splitlines()
+        self.assertEqual(proofs,{incident:proof})
+        nested=incident+"\n"+proof+"\n"
+        check=m["separate_prior_bootstrap_observations"]
+        trace=self.trace(prior=True)
+        self.assertFalse(self.check(self.source,nested+trace))
+        self.assertTrue(self.check(self.source,check(nested+trace,proofs)))
+        for invalid in (nested+nested+trace,incident+"\n"+trace,
+                        nested.replace('"job_id":12','"job_id":13')+trace,
+                        nested.replace('"authority_verified":false','"authority_verified":true')+trace,
+                        nested+"NATIVE_PG17_CLAIMED={}\n"+trace,trace+nested):
+            self.assertFalse(self.check(self.source,check(invalid,proofs)))
+        self.assertFalse(self.check(self.source,check(nested+trace,{})))
+
     def test_exact_native_pre_admission_head_failure(self):
         self.assertTrue(self.check(self.source,self.trace()))
 

@@ -3059,7 +3059,29 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
     return True
 
 
-def verified_native_bootstrap_failure(receiver,run,job):
+def separate_prior_bootstrap_observations(log,verified):
+    """Separate only exact observer pairs replayed earlier in the same history scan."""
+    marker="LF_RECOVERY_INCIDENT="
+    if marker not in log or not verified:
+        return log
+    lines=log.splitlines(keepends=True)
+    seen=set()
+    for index,line in enumerate(lines):
+        if "Traceback (most recent call last):" in line:
+            break
+        if marker not in line:
+            continue
+        incident=re.sub(r'^\S+Z[ \t]+','',line).rstrip("\r\n")
+        pair=verified.get(incident)
+        if (pair is None or incident in seen or index+1>=len(lines)
+                or re.sub(r'^\S+Z[ \t]+','',lines[index+1]).rstrip("\r\n")!=pair):
+            return log
+        seen.add(incident)
+        lines[index]=""
+    return "".join(lines)
+
+
+def verified_native_bootstrap_failure(receiver,run,job,*,verified_observations=None):
     """Use positive pre-admission proof, never infer from missing logs."""
     if native_cancelled_before_runner_assignment(run,job):
         print("LF_NATIVE_PRE_ADMISSION_CANCELLED_UNASSIGNED="+compact({
@@ -3089,14 +3111,18 @@ def verified_native_bootstrap_failure(receiver,run,job):
         return fetched.stdout if fetched.returncode==0 else None
     identity={"repository":receiver.repo,"pr_number":receiver.pr_number,
               "head_sha":run["head_sha"],"run_id":str(run["id"])}
-    if not (native_setup_failure_before_admission(source.stdout,decoded,historical_source,identity=identity)
+    setup_log=separate_prior_bootstrap_observations(decoded,verified_observations)
+    if not (native_setup_failure_before_admission(source.stdout,setup_log,historical_source,identity=identity)
             or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)
             or native_tracking_bootstrap_failure(decoded,historical_source,run,job,receiver.pr_number)):
         return False
-    observe_bootstrap_failure(receiver,run,job,logs)
-    print("LF_NATIVE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
+    record=observe_bootstrap_failure(receiver,run,job,logs)
+    proof="LF_NATIVE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
           "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs).hexdigest(),
-          "admission_started":False,"attempts_charged":False}),flush=True)
+          "admission_started":False,"attempts_charged":False})
+    if verified_observations is not None and isinstance(record,dict):
+        verified_observations["LF_RECOVERY_INCIDENT="+compact(record)]=proof
+    print(proof,flush=True)
     return True
 
 
@@ -3375,6 +3401,7 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
                   if recovery_channel(r) is not None),key=lambda r:r["id"])
     archives=[]
     proven_pre_admission=0
+    verified_observations={}
     helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
     for run in older:
         if run.get("head_repository",{}).get("full_name")!=receiver.repo:
@@ -3429,8 +3456,12 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
             # Only a positive, exact pre-admission failure proof can explain
             # an absent archive. Both carrier channels preserve earlier
             # admitted archives and the cumulative repair budget.
-            verifier=verified_pase_bootstrap_failure if channel=="pase" else verified_native_bootstrap_failure
-            if verifier(receiver,run,selected[0]):
+            if channel=="pase":
+                proved=verified_pase_bootstrap_failure(receiver,run,selected[0])
+            else:
+                proved=verified_native_bootstrap_failure(receiver,run,selected[0],
+                                                         verified_observations=verified_observations)
+            if proved:
                 proven_pre_admission+=1
                 continue
             gap=verified_native_terminal_archive_gap(receiver,run,selected[0],mandate) if channel=="native" else None
