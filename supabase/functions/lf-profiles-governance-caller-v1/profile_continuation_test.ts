@@ -879,7 +879,7 @@ Deno.test("skill invoke: registered named skill and unlabelled README leave owne
 Deno.test("skill invoke: historical owners preserve declaration or registered README evidence", async()=>{
   for (const item of [
     {code:"ACT-0045",root:"skills/profile_creator",readme:"- ACT-0045 is the governing asset for an example.",declared:"ACT-0045"},
-    {code:"ACT-0046",root:"skills/learning_engine",readme:"- ACT-0046 governs an example as CANDIDATE / READ_ONLY.",declared:"ACT-0046"},
+    {code:"ACT-0046",root:"skills/learning_engine",readme:"- ACT-0046 governs an example as CANDIDATE / READ_ONLY.\n- ACT-0045 governs an adjacent workflow when requested.",declared:"ACT-0046"},
     {code:"LF_JUDGE_UPDATER",root:"skills/lf_judge_updater",readme:"# Candidate\nHistorical reference only.",declared:null},
   ]) {
     const n=skillNetwork(updateParent,{status:200,body:{status:"BLOCKED",blocking_code:"SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED"}});
