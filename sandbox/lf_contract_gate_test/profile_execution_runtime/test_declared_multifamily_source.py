@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from scripts.lf_profile_native_context import (
     declared_saly_identity_source_readback, declared_visual_catalog_source_readback,
-    declared_programming_spec_source_readback)
+    declared_programming_spec_source_readback, declared_document_source_readback)
 
 def identity_definition():
     path = ROOT / "supabase/migrations/20261119012046_lf_saly_creative_identity_v02.sql"
@@ -28,11 +28,59 @@ def manifest_definition():
     expression = raw.decode().split("v_manifest := ", 1)[1].split(";", 1)[0].strip()
     print("INSERT INTO pg_temp.multifamily_manifest SELECT " + expression + ";")
 
+def document_bytes(c):
+    # The same receipt shape produced by readPrivateBoundDocument is fed to the
+    # existing resolved_evidence and D03 in disposable PG17. No real GitHub token.
+    source = c["source"]
+    scope = {k: source[k] for k in ("execution_id", "resolution_status", "business", "module", "profile_code", "skill_code")}
+    catalogue = json.loads(c["readback"])
+    ref = catalogue["url"]
+    keys = ("repository", "repository_id", "commit", "path", "version", "sha256", "asset_code")
+    receipt = {**scope, **{k: source[k] for k in keys}, "resolver_id": "LF_GITHUB_SOURCE_READBACK_V1",
+               "source_ref": ref, "effect_authority": False}
+    raw = b"fixture document only"
+    calls = []
+    def reader(execution, locator):
+        calls.append((execution, locator))
+        return raw if (execution, locator) == (scope["execution_id"], ref) else None
+    base = dict(prepared=c["prepared"], binding=c["binding"], output_code=c["output_code"],
+                source=source, scope=scope, catalogue=catalogue, provider_receipt=receipt, read_blob=reader)
+    positive = declared_document_source_readback(**base)
+    assert positive["validation"]["verdict"] == "PASS", positive
+    assert calls == [(scope["execution_id"], ref)]
+    assert set(positive["producer_readback"]["facts"]) == {"source_repository_binding_valid"}
+    assert positive["producer_readback"]["source_readback"]["programming_authorized"] is False
+    assert "content" not in positive["producer_readback"]["source_readback"]
+    negatives=[]
+    for change in [
+        {"scope": {**scope, "execution_id": "FOREIGN"}},
+        {"scope": {**scope, "resolution_status": "UNRESOLVED"}},
+        {"scope": {**scope, "module": "OTHER"}},
+        {"source": {**source, "path": "../index.md"}},
+        {"source": {**source, "version": "OTHER"}},
+        {"source": {**source, "repository_id": 99}},
+        {"catalogue": {**catalogue, "estado_operativo": "APROBADO"}},
+        {"provider_receipt": {**receipt, "source_ref": "github://foreign/repo"}},
+        {"provider_receipt": {**receipt, "execution_id": "FOREIGN"}},
+        {"binding": {**c["binding"], "normative_outputs": []}},
+        {"read_blob": lambda *_: None},
+        {"read_blob": lambda *_: b"altered"},
+    ]:
+        calls.clear()
+        result = declared_document_source_readback(**{**base, **change})
+        assert result["validation"]["verdict"] == "FAIL" and result["producer_readback"] is None, result
+        assert not result["validation"]["domains_not_run"]
+        assert not calls  # Invalid authority never reaches the reader.
+        negatives.append(result)
+    print(json.dumps(dict(positive=positive, negatives=negatives, provider_ref=ref), separators=(",", ":")))
+
 def pg17():
     c = json.loads(os.environ["LF_MULTIFAMILY_INPUT"])
     source = c["source"]
     assert source["source_revision_required"] == subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    if c["kind"] == "DOCUMENT_BYTES":
+        return document_bytes(c)
     visual = c["kind"] == "VISUAL"
     document = c["kind"] == "DOCUMENT"
     func = (declared_programming_spec_source_readback if document else

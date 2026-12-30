@@ -596,7 +596,7 @@ BEGIN
  INSERT INTO private.lf_orchestrator_dispatch_receipts_v1 VALUES(orch,le,'EVIDENCE_LEDGER',plan);
  INSERT INTO public.lf_operation_execution_steps VALUES(e,0,'init_execution','STEP_CLEAN_PASS','fixture://init','{}');
  PERFORM public.lf_execution_admit_v1(e);
- out0:=jsonb_build_object('output_code',p_output,'resolver_id','LF_SUPABASE_READBACK_V1',
+ out0:=jsonb_build_object('output_code',p_output,'resolver_id',CASE WHEN p_kind='DOCUMENT_BYTES' THEN 'LF_GITHUB_SOURCE_READBACK_V1' ELSE 'LF_SUPABASE_READBACK_V1' END,
  'fact_resolver_refs',p_facts,'material_source',jsonb_build_object('mode','VERIFIED_LEDGER_READBACK',
  'gate_code','PRODUCER_READBACK','receipt_kind','SOURCE_PRODUCER_READBACK','subject_type','HARNESS_OCCURRENCE'));
  d:=jsonb_build_object('step_id','init_execution','harness_action','ADMIT','event_code','EXECUTION_REGISTERED',
@@ -621,8 +621,12 @@ END $fixture$;
 CREATE FUNCTION pg_temp.consume_multifamily(p_label text,p_negatives int) RETURNS void LANGUAGE plpgsql AS $fixture$
 DECLARE f record; rb jsonb; a jsonb; m jsonb; nr jsonb; proof jsonb; cap text:='FIXTURE_D03_PRODUCER';
  kind0 text:='SOURCE_PRODUCER_READBACK'; subject0 text:='HARNESS_OCCURRENCE';
+ resolver0 text; provider0 text; method0 text;
 BEGIN
  SELECT * INTO STRICT f FROM multifamily_fixtures WHERE label=p_label;
+ resolver0:=CASE WHEN f.kind='DOCUMENT_BYTES' THEN 'LF_GITHUB_SOURCE_READBACK_V1' ELSE 'LF_SUPABASE_READBACK_V1' END;
+ provider0:=CASE WHEN f.kind='DOCUMENT_BYTES' THEN 'GITHUB' ELSE 'SUPABASE' END;
+ method0:=CASE WHEN f.kind='DOCUMENT_BYTES' THEN 'GITHUB_API_READBACK_PLUS_OFFLINE_HASH' ELSE 'SUPABASE_SQL_READBACK_PLUS_DB_DIGEST' END;
  PERFORM pg_temp.ok(f.result#>>'{positive,validation,verdict}'='PASS','G05 exact producer PASS '||p_label);
  PERFORM pg_temp.ok(jsonb_array_length(f.result->'negatives')=p_negatives AND NOT EXISTS(
  SELECT 1 FROM jsonb_array_elements(f.result->'negatives') x(v)
@@ -632,18 +636,20 @@ BEGIN
  PERFORM pg_temp.ok(rb->'occurrence'=f.prepared->'occurrence','producer occurrence exact');
  a:=public.fn_lf_evidence_ledger_anchor_v1(f.e,cap,'PRODUCER_READBACK',kind0,subject0,rb#>>'{occurrence,event_id}',
  private.lf_sha256_jsonb_v1(rb),rb->>'source_head_sha',rb#>>'{occurrence,authority_receipt_ref}',
- 'LF_SUPABASE_READBACK_V1','SUPABASE',f.result->>'provider_ref','SUPABASE_SQL_READBACK_PLUS_DB_DIGEST','VERIFIED',
+ resolver0,provider0,f.result->>'provider_ref',method0,'VERIFIED',
  '{"provider_readback_verified":true,"digest_recomputed":true,"fixture_authority_only":true}',jsonb_build_object('producer_readback',rb),f.le);
  PERFORM pg_temp.ok(a->>'decision'='ANCHORED','actual declared source anchored through Ledger');
  m:=private.lf_harness_prepare_fact_material_candidate_v1(f.e,'init_execution','ADMIT',f.prepared->>'receipt_sha256',f.output_code);
- PERFORM pg_temp.ok(m->>'state'='MATERIAL_PREPARED' AND m#>'{material,facts,source_family_classified,value}'='true'::jsonb
+ PERFORM pg_temp.ok(m->>'state'='MATERIAL_PREPARED' AND CASE WHEN f.kind='DOCUMENT_BYTES' THEN
+   m#>'{material,facts,source_repository_binding_valid,value}'='true'::jsonb AND (SELECT count(*) FROM jsonb_object_keys(m#>'{material,facts}'))=1
+ ELSE m#>'{material,facts,source_family_classified,value}'='true'::jsonb
  AND ((m#>'{material,facts,source_authority_supabase,value}'='true'::jsonb) IS NOT DISTINCT FROM
  CASE WHEN f.kind IN ('VISUAL','DOCUMENT') THEN true ELSE NULL END)
- AND NOT ((m#>'{material,facts}') ? 'source_visual_support_valid')
+ AND NOT ((m#>'{material,facts}') ? 'source_visual_support_valid') END
  AND m->>'persisted'='false' AND m->>'effect_authority'='false','D03 exact fact coverage '||m::text);
  nr:=public.fn_lf_evidence_ledger_anchor_v1(f.e,cap,'ADMIT','NORMATIVE_FACT_MATERIAL',subject0,rb#>>'{occurrence,event_id}',
  m->>'subject_sha256',rb->>'source_head_sha',rb#>>'{occurrence,authority_receipt_ref}',
- 'LF_SUPABASE_READBACK_V1','SUPABASE',f.result->>'provider_ref','SUPABASE_SQL_READBACK_PLUS_DB_DIGEST','VERIFIED',
+ resolver0,provider0,f.result->>'provider_ref',method0,'VERIFIED',
  '{"provider_readback_verified":true,"digest_recomputed":true,"fixture_authority_only":true}',jsonb_build_object('normative_fact_material',m->'material'),f.le);
  proof:=private.lf_harness_fact_receipt_binding_v1(f.e,'init_execution','ADMIT',f.prepared->>'receipt_sha256',
  'supabase://private/lf_evidence_ledger_v1/'||(nr->>'receipt_id')||'#'||(nr->>'receipt_sha256'));
@@ -718,5 +724,30 @@ SELECT jsonb_build_object('kind',kind,'output_code',output_code,'prepared',prepa
 UPDATE multifamily_fixtures SET result=:'lf_multi_result'::jsonb WHERE label='DOC';
 \setenv LF_MULTIFAMILY_INPUT
 SELECT pg_temp.consume_multifamily('DOC',19);
-SELECT pg_temp.ok((SELECT count(DISTINCT e)=4 AND count(DISTINCT le)=4 AND count(DISTINCT digest)=4 FROM multifamily_fixtures),
- 'all four fixture occurrences, Ledger actors and readbacks separate');
+-- New document BYTES lane: synthetic provider response, separate occurrence,
+-- same resolver, D03 binder and Ledger; no published private material or authority.
+WITH pin AS (SELECT jsonb_build_object(
+ 'repository','fixture/private-specs','repository_id',42,'commit',:'lf_multifamily_head',
+ 'path','docs/index.md','version','1.2.3','asset_code','FIXTURE-DOC-BYTES',
+ 'sha256',encode(sha256(convert_to('fixture document only','UTF8')),'hex'),
+ 'business','TEST','module','MODULE','profile_code','PROFILE','skill_code','SKILL',
+ 'resolution_status','RESOLVED') b)
+SELECT pg_temp.prepare_multifamily('DOC_BYTES','DOCUMENT_BYTES','PROGRAMMING_SPEC_REPOSITORY_SOURCE',
+ 'public.fixture_profile_authority_projection_v1(text)',
+ '{"source_repository_binding_valid":"fixture/document/repository"}',
+ b||jsonb_build_object('source_revision_required',:'lf_multifamily_head'),
+ jsonb_build_object('codigo_activo','FIXTURE-DOC-BYTES','tipo_activo','DOC',
+ 'subtipo_activo','PROGRAMMING_SPEC','estado_documental','CANDIDATO','estado_operativo','READ_ONLY',
+ 'runtime_estado','CANDIDATE_READ_ONLY','version_normalizada','1.2.3',
+ 'url','github://fixture/private-specs@'||:'lf_multifamily_head'||'/docs/index.md','source_binding',b))
+FROM pin;
+SELECT jsonb_build_object('kind',kind,'output_code',output_code,'prepared',prepared,'binding',binding,
+ 'source',source,'readback',raw,'digest',digest)::text AS lf_multi_input
+ FROM multifamily_fixtures WHERE label='DOC_BYTES' \gset
+\setenv LF_MULTIFAMILY_INPUT :lf_multi_input
+\set lf_multi_result `python3 sandbox/lf_contract_gate_test/profile_execution_runtime/test_declared_multifamily_source.py`
+UPDATE multifamily_fixtures SET result=:'lf_multi_result'::jsonb WHERE label='DOC_BYTES';
+\setenv LF_MULTIFAMILY_INPUT
+SELECT pg_temp.consume_multifamily('DOC_BYTES',12);
+SELECT pg_temp.ok((SELECT count(DISTINCT e)=5 AND count(DISTINCT le)=5 AND count(DISTINCT digest)=5 FROM multifamily_fixtures),
+ 'all five fixture occurrences, Ledger actors and readbacks separate');

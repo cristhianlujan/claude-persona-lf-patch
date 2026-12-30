@@ -373,6 +373,74 @@ def declared_profile_source_readback(*, prepared, binding, output_code, source,
     return _finish_declared_source(report, occurrence, binding, output_code, resolver, rev, fact, refs)
 
 
+def declared_document_source_readback(*, prepared, binding, output_code, source,
+                                      scope, catalogue, provider_receipt, read_blob):
+    """DOC variant of the existing repository-binding producer (candidate only).
+
+    Inputs come from the admitted RUN, authoritative catalogue and authenticated
+    existing GitHub provider. A model/Issue may not manufacture any of them.
+    The returned material is input to Ledger/D03, not a Ledger receipt.
+    """
+    fact = "source_repository_binding_valid"
+    report, occurrence, binding, refs, resolver, sealed, is_sha = _declared_source_context(
+        prepared, binding, output_code, fact, "LF_GITHUB_SOURCE_READBACK_V1")
+    obj = lambda x: x if isinstance(x, dict) else {}
+    source, scope, catalogue, provider_receipt = map(obj, (source, scope, catalogue, provider_receipt))
+    declared = obj(catalogue.get("source_binding"))
+    context_keys = ("business", "module", "profile_code", "skill_code")
+    pin_keys = ("repository", "repository_id", "commit", "path", "version", "sha256", "asset_code")
+    execution = occurrence.get("execution_id")
+    repo, rev, path, digest = (source.get(k) for k in ("repository", "commit", "path", "sha256"))
+    scope_ok = (scope.get("resolution_status") == source.get("resolution_status") == "RESOLVED"
+                and scope.get("execution_id") == source.get("execution_id") == execution
+                and all(isinstance(scope.get(k), str) and bool(scope[k])
+                        and scope[k] == source.get(k) == declared.get(k) for k in context_keys))
+    path_ok = (isinstance(path, str) and re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", path)
+               and all(k not in (".", "..") for k in path.split("/")))
+    repo_ok = (isinstance(repo, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo)
+               and all(k not in (".", "..") for k in repo.split("/")))
+    ref = f"github://{repo}@{rev}/{path}" if repo_ok and path_ok and is_sha(rev, 40) else None
+    report.check("source", scope_ok, "DOCUMENT_RUN_SCOPE_MISMATCH",
+                 "Recover the exact resolved module, profile, skill and RUN from its admitted context.")
+    report.check("source", ref is not None and catalogue.get("url") == ref
+                 and catalogue.get("tipo_activo") == "DOC"
+                 and catalogue.get("subtipo_activo") == "PROGRAMMING_SPEC"
+                 and catalogue.get("estado_documental") == "CANDIDATO"
+                 and catalogue.get("estado_operativo") == "READ_ONLY"
+                 and catalogue.get("runtime_estado") == "CANDIDATE_READ_ONLY"
+                 and catalogue.get("codigo_activo") == source.get("asset_code")
+                 and isinstance(source.get("asset_code"), str) and bool(source["asset_code"])
+                 and isinstance(source.get("version"), str) and bool(source["version"].strip())
+                 and catalogue.get("version_normalizada") == source.get("version")
+                 and type(source.get("repository_id")) is int and 0 < source["repository_id"] <= 9007199254740991
+                 and all(declared.get(k) == source.get(k) for k in pin_keys),
+                 "DOCUMENT_CATALOGUE_BINDING_MISMATCH",
+                 "Resolve the exact candidate DOC declaration; never use a caller path or version.")
+    report.check("digest", is_sha(digest, 64), "DOCUMENT_SHA_PIN_REQUIRED",
+                 "Recover the independently admitted SHA-256 from the catalogue.")
+    receipt_keys = (*context_keys, *pin_keys, "execution_id", "resolution_status")
+    report.check("source", provider_receipt.get("resolver_id") == resolver
+                 and provider_receipt.get("source_ref") == ref
+                 and provider_receipt.get("effect_authority") is False
+                 and all(provider_receipt.get(k) == source.get(k) for k in receipt_keys),
+                 "DOCUMENT_PROVIDER_RECEIPT_MISMATCH",
+                 "Use the authenticated provider readback for the same exact RUN and declaration.")
+    item = resolved_evidence(execution, [ref], read_artifact=lambda *_: None,
+                             read_step=lambda *_: None, read_blob=read_blob).get(ref) \
+        if sealed and not report.failures and callable(read_blob) else None
+    report.check("source", item is not None, "DOCUMENT_BYTES_UNAVAILABLE",
+                 "Read through the authorized provider only; do not synthesize material.")
+    report.check("digest", item is not None and digest == item["sha256"],
+                 "DOCUMENT_BYTES_DIGEST_MISMATCH", "Recompute SHA-256 on the exact source bytes.")
+    out = _finish_declared_source(report, occurrence, binding, output_code, resolver, rev, fact, refs)
+    if out["producer_readback"] is not None:
+        out["producer_readback"]["source_readback"] = {
+            "ref": ref, "sha256": digest, "repository_id": source["repository_id"],
+            "version": source["version"], "asset_code": source["asset_code"],
+            "scope": "PROGRAMMING_SPEC_REVIEW", "programming_authorized": False}
+    return out
+
+
 def declared_profile_canonical_source_readback(*, prepared, binding, output_code, source,
                                                expected_digest, read_step):
     """Project the actual Supabase profile eligibility result for the owning occurrence.

@@ -1,7 +1,7 @@
 import {creatorExactSourceSubject,creatorExactSourceFiles} from "./profile_continuation.ts";
 import {verifyCiRun,type CiSubject} from "./verified_ci_run.ts";
 import {handleHarnessLifecycle,verifyRepairSuccessor} from "./harness_lifecycle.ts";
-import {githubActionsJson,installationActionsReader,privateNativeRef,readPrivateNativeMaterial} from "../_shared/lf_github_actions_reader.ts";
+import {githubActionsJson,installationActionsReader,privateNativeRef,readPrivateNativeMaterial,readPrivateBoundDocument} from "../_shared/lf_github_actions_reader.ts";
 import {resolveOidcIdentity, type CallerConfig} from "./caller.ts";
 import {deriveSuccessorId,trustedSuccessorContext,verifyEffectSkillSourceQa,creatorContinuityBlockCode,creatorRequiredFilesComplete,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
 
@@ -2587,6 +2587,49 @@ Deno.test("temporary private installation token requires exactly one repository"
     };
     if(count===1){eq((await readPrivateNativeMaterial(fetcher,"test/lf","fixture",id,ref,true)).material,{ok:true});eq(calls.length,3);}
     else {let code="";try{await readPrivateNativeMaterial(fetcher,"test/lf","fixture",id,ref,true)}catch(e){code=(e as Error).message;}eq(code,"GITHUB_INSTALLATION_TOKEN_SCOPE_MISMATCH");eq(calls.length,1);}
+  }
+});
+
+Deno.test("private DOC variant: same scoped provider, exact catalogue and RUN; no arbitrary input paths",async()=>{
+  const raw="fixture document only";
+  const sha256=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw))),b=>b.toString(16).padStart(2,"0")).join("");
+  const scope={execution_id:"EXEC-FIXTURE-DOCUMENT-001",resolution_status:"RESOLVED" as const,business:"TEST",module:"MODULE",profile_code:"PROFILE",skill_code:"SKILL"};
+  const binding={...scope,repository:"test/private",repository_id:42,commit:"a".repeat(40),path:"docs/index.md",version:"1.2.3",sha256,asset_code:"FIXTURE-DOC"};
+  const catalogue={codigo_activo:binding.asset_code,tipo_activo:"DOC",subtipo_activo:"PROGRAMMING_SPEC",estado_documental:"CANDIDATO",
+    estado_operativo:"READ_ONLY",runtime_estado:"CANDIDATE_READ_ONLY",version_normalizada:binding.version,
+    url:"github://"+binding.repository+"@"+binding.commit+"/"+binding.path,source_binding:{...binding}};
+  const member={full_name:binding.repository,id:42,private:true,owner:{id:23},archived:false,fork:false};
+  const calls:string[]=[];
+  const fake=(row=member,content=raw,count=1)=>async(u:string|URL|Request,init?:RequestInit)=>{
+    const url=String(u);calls.push(url);eq(init?.redirect,"error");
+    if(url.includes("/installation/repositories"))return Response.json({total_count:count,repositories:[row]});
+    if(url.endsWith("/repos/test/lf"))return Response.json({owner:{id:23}});
+    eq(url,"https://api.github.com/repos/test/private/contents/docs/index.md?ref="+binding.commit);
+    return Response.json({type:"file",path:binding.path,encoding:"base64",size:content.length,content:btoa(content)});
+  };
+  const result=await readPrivateBoundDocument(fake(),"test/lf","fixture",scope,binding,catalogue);
+  eq(new TextDecoder().decode(result.bytes),raw);
+  eq(result.receipt,{...binding,resolver_id:"LF_GITHUB_SOURCE_READBACK_V1",source_ref:catalogue.url,effect_authority:false});
+  eq(calls.length,3);
+  const invalid=[
+    {s:{...scope,execution_id:"EXEC-FOREIGN-001"},b:binding,c:catalogue},
+    {s:{...scope,resolution_status:"UNRESOLVED" as never},b:binding,c:catalogue},
+    {s:scope,b:{...binding,module:"OTHER"},c:catalogue},
+    {s:scope,b:{...binding,path:"../index.md"},c:catalogue},
+    {s:scope,b:{...binding,version:"9.9"},c:catalogue},
+    {s:scope,b:{...binding,sha256:"b".repeat(64)},c:catalogue},
+    {s:scope,b:binding,c:{...catalogue,estado_operativo:"APROBADO"}},
+    {s:scope,b:binding,c:{...catalogue,source_binding:{...binding,repository_id:99}}},
+  ];
+  for(const x of invalid){
+    calls.length=0;let rejected=false;
+    try{await readPrivateBoundDocument(fake(),"test/lf","fixture",x.s,x.b,x.c)}catch{rejected=true}
+    eq(rejected,true);eq(calls.length,0);
+  }
+  for(const [row,content,count,token] of [[{...member,private:false},raw,1,"fixture"],[{...member,owner:{id:99}},raw,1,"fixture"],[member,"altered content",1,"fixture"],[member,raw,2,"fixture"],[member,raw,1,""]] as const){
+    let rejected=false;
+    try{await readPrivateBoundDocument(fake(row,content,count),"test/lf",token,scope,binding,catalogue)}catch{rejected=true}
+    eq(rejected,true);
   }
 });
 
