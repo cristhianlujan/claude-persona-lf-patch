@@ -53,7 +53,7 @@ Las políticas con nombre propio están en `lf_ops.politicas_sesion`, `politicas
 El análisis sin publicar está en `docs/saly/`. Sirve como fuente de `sin_regla`, nunca como regla.
 
 ## 5. Controlar
-Devuelve `nucleo.json` completo. Guardar la respuesta sin retocarla. En la lista van solo las reglas citadas en `valores`: el resto llega sin texto.
+Devuelve `nucleo.json` completo. Guardar la respuesta sin retocarla. El texto completo llega para detectar referencias de una regla modificada; se conserva localmente. Nunca se envía al Issue.
 ```sql
 select jsonb_build_object('negocio', 'SALY', 'modulo', m.nodo, 'leido_en', now(),
   'ficha_modulo', (select jsonb_build_object('version', f.version, 'hash', f.hash, 'hace', f.ficha->'hace', 'no_hace', f.ficha->'no_hace',
@@ -64,8 +64,17 @@ select jsonb_build_object('negocio', 'SALY', 'modulo', m.nodo, 'leido_en', now()
     from saly.nucleo_modulo_versiones f where f.modulo = m.nodo and f.estado = 'PUBLICADA' and f.vigente_hasta is null),
   'vigentes', (select jsonb_agg(jsonb_build_object('regla', e.regla, 'version', e.version, 'hash', v.hash, 'titulo', v.titulo,
       'nodo_origen', e.nodo_origen, 'modo', e.modo, 'distancia', e.distancia, 'exigible_desde', v.exigible_desde, 'conflicto', e.conflicto)
-      || case when e.regla = any (m.citadas) then jsonb_build_object('descripcion', v.descripcion) else '{}' end order by e.regla)
+      || jsonb_build_object('descripcion',v.descripcion,'efecto',v.efecto) order by e.regla)
     from saly.nucleo_reglas_efectivas_v1(m.nodo, now()) e join saly.nucleo_regla_versiones v using (regla, version)),
+  'valores', (select coalesce(jsonb_agg(jsonb_build_object(
+      'clave', c.scope||'.'||c.config_key, 'valor', c.config_value, 'estado', c.value_status,
+      'vigente_desde', c.valid_from,
+      'hash', encode(sha256(convert_to(jsonb_build_array(c.scope,c.config_key,c.config_value,c.value_type,c.value_status,c.valid_from)::text,'UTF8')),'hex'),
+      'reglas', p.reglas) order by c.scope,c.config_key), '[]')
+    from (select x#>>'{}' clave, jsonb_agg(distinct e.regla order by e.regla) reglas
+      from saly.nucleo_reglas_efectivas_v1(m.nodo,now()) e join saly.nucleo_regla_versiones v using(regla,version)
+      cross join lateral jsonb_path_query(v.condicion,'strict $.**.param') x group by 1) p
+    join saly.config_global c on c.scope||'.'||c.config_key=p.clave),
   'pendientes', (select coalesce(jsonb_agg(jsonb_build_object('regla', regla, 'situacion', u.situacion,
       'version_en_uso', u.version_en_uso, 'version_vigente', u.version_vigente, 'en_pruebas', t.situacion) order by regla), '[]')
     from saly.nucleo_cola_trabajo_v2(p_nodo => m.nodo) u
@@ -73,3 +82,5 @@ select jsonb_build_object('negocio', 'SALY', 'modulo', m.nodo, 'leido_en', now()
 from (values ('LOGIN_B2B', array['SALY-LOGIN-A13'])) m(nodo, citadas);
 ```
 Trae también lo que está al día, para no suponerlo. Una regla que no llegue en `pendientes` queda sin comprobar.
+
+Para LF, además de sustituir el esquema normativo por `lf_ops`, usar `public.lf_global_config` para los valores. Aportar aparte en `nucleo.json` la sección opcional `aportados` con `mapa`, `prototipo` y `pendientes`, cada uno como objeto con `ref` y `hash` SHA-256; `ficha_anterior` identifica de igual modo el JSON de la última entrega. No copiar su contenido al repositorio.

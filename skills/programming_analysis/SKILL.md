@@ -1,6 +1,6 @@
 # PROGRAMMING_ANALYSIS_LF: llenar y controlar la ficha para programar · v0.7
 
-Estado: CANDIDATA, SOLO LECTURA, SIN HABILITAR. No escribe en la base, no programa y no publica.
+Estado: READY, SOLO LECTURA. No escribe en la base, no programa y no publica.
 
 ## Para qué sirve
 Llenar con las reglas y módulos publicados la ficha con la que se programa, separar lo que cambió de lo que sigue igual y controlarla antes de entregarla. Hay una sola ficha: la real, que es privada. El análisis A1 a A9, el paquete, la programación y las pruebas siguen con quien programa (hoy Paulo, analista del dueño).
@@ -124,3 +124,5 @@ El repositorio de Paulo y este son públicos. No subir a ninguno fichas, trazas,
 - Que una regla esté a medias lo anota quien analiza y lo busca la pregunta 4; ningún programa lo descubre solo.
 - Una decisión citada no se puede comprobar en la base. La entrega las lista para que se revisen.
 - El validador de Paulo no conoce algunos elementos, como tablas y avisos de datos. La entrega los lista en `sin_revisar`: revisarlos a mano.
+
+Comparación incremental: ejecutar con `--anterior entrega_previa.json`. El resultado `incremental` separa rehacer, revisar, igual y no_citada; no sustituye `cambios.cambia`, que compara con el código en uso. Los valores pueden citar `parametro` (clave scope.config_key de la consulta 5) en vez de una cita literal. Mantener la entrega anterior por referencia y huella.

@@ -10,6 +10,7 @@ en 3 si está lista solo para pruebas porque usa puentes, en 4 si quedan partes 
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -38,6 +39,9 @@ def entrada_invalida(ficha, trazas, nucleo):
             problemas.append(f"La ficha no trae {nombre}")
     if "ficha_modulo" not in nucleo:
         problemas.append("No llegó la ficha del módulo. Repetir la consulta del paso 5")
+    for nombre, ref in list((nucleo.get("aportados") or {}).items()) + ([("ficha_anterior", nucleo["ficha_anterior"])] if "ficha_anterior" in nucleo else []):
+        if not isinstance(ref, dict) or not ref.get("ref") or not re.fullmatch(r"[0-9a-f]{64}", str(ref.get("hash", ""))):
+            problemas.append(f"{nombre}: aportar referencia y huella SHA-256")
     vigentes = {v.get("regla") for v in nucleo.get("vigentes") or []}
     for regla, por in completar.en_espera(trazas).items():
         if regla not in vigentes:
@@ -63,7 +67,47 @@ def huella(ficha, trazas, nucleo):
     """Identifica lo que el juez leyó. No incluye la hora de lectura: releer sin cambios no obliga a responder otra vez."""
     reglas = sorted((v["regla"], v["version"], v["hash"], v.get("conflicto") or "") for v in nucleo["vigentes"])
     datos = [ficha, trazas, reglas, nucleo["ficha_modulo"]]
+    for clave in ("valores", "aportados", "ficha_anterior"):
+        if clave in nucleo:
+            datos.append({clave: nucleo[clave]})
     return hashlib.sha256(json.dumps(datos, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def inventario(nucleo):
+    return [{k: v[k] for k in ("clave", "hash", "reglas")} for v in nucleo.get("valores", [])]
+
+
+def incremental(nucleo, anterior):
+    """Compara la última entrega, no la versión del código en producción."""
+    if any(anterior.get(k) != nucleo.get(k) for k in ("negocio", "modulo")):
+        raise ValueError("La ficha anterior pertenece a otro negocio o módulo")
+    previas = {}
+    for v in anterior["versiones"]:
+        pin = (v["version"], v["hash"])
+        if v["regla"] in previas and previas[v["regla"]] != pin:
+            raise ValueError("La ficha anterior trae versiones contradictorias")
+        previas[v["regla"]] = pin
+    actuales = {v["regla"]: v for v in nucleo["vigentes"]}
+    rehacer = {k for k, pin in previas.items()
+               if k not in actuales or pin != (actuales[k]["version"], actuales[k]["hash"])}
+    viejos = {v["clave"]: v for v in anterior.get("valores_nucleo", [])}
+    nuevos = {v["clave"]: v for v in inventario(nucleo)}
+    for k in set(viejos) | set(nuevos):
+        a, b = viejos.get(k, {}), nuevos.get(k, {})
+        if a.get("hash") != b.get("hash"):
+            rehacer.update(set(a.get("reglas", []) + b.get("reglas", [])) & previas.keys())
+    revisar = set()
+    for k in rehacer & actuales.keys():
+        v = actuales[k]
+        texto = " ".join(str(v.get(c) or "") for c in ("titulo", "descripcion", "efecto"))
+        for citado in previas.keys() - rehacer:
+            if re.search(r"(?<![\w-])" + re.escape(citado) + r"(?![\w-])", texto):
+                revisar.add(citado)
+    salida = {"rehacer": sorted(rehacer), "revisar": sorted(revisar),
+              "igual": sorted(previas.keys() - rehacer - revisar),
+              "no_citada": sorted(actuales.keys() - previas.keys())}
+    salida["estado"] = "AL_DIA" if not (rehacer or revisar) else "ACTUALIZAR"
+    return salida
 
 
 def revision(juez, esperada):
@@ -80,10 +124,16 @@ def revision(juez, esperada):
     return respuestas, None
 
 
-def armar(carpeta, trazas, nucleo, repo, juez=None, completa=False):
+def armar(carpeta, trazas, nucleo, repo, juez=None, completa=False, anterior=None):
     problemas = entrada_invalida(controles.leer_ficha(carpeta), trazas, nucleo)
     if problemas:
         return {"estado": "ENTRADA_INVALIDA", "problemas": problemas}
+    delta = None
+    if anterior is not None:
+        try:
+            delta = incremental(nucleo, anterior)
+        except (KeyError, TypeError, ValueError) as exc:
+            return {"estado": "ENTRADA_INVALIDA", "problemas": [str(exc)]}
     if completa:
         completar.escribir(carpeta, trazas, nucleo)
     ficha = controles.leer_ficha(carpeta)
@@ -125,6 +175,8 @@ def armar(carpeta, trazas, nucleo, repo, juez=None, completa=False):
         "sin_regla": trazas.get("sin_regla", []),
         "fuera": trazas.get("fuera", []),
         "cambios": completar.cambios(trazas, nucleo),
+        "valores_nucleo": inventario(nucleo),
+        **({"incremental": delta} if delta is not None else {}),
     }
 
 
@@ -133,16 +185,24 @@ def main(argv=None):
     for nombre in ("ficha", "trazas", "nucleo"):
         p.add_argument("--" + nombre, required=True, type=Path)
     p.add_argument("--validador", type=Path)
+    p.add_argument("--anterior", type=Path)
     p.add_argument("--juez", type=Path)
     p.add_argument("--completar", action="store_true")
     p.add_argument("--salida", type=Path)
     a = p.parse_args(argv)
     leer = lambda ruta: json.loads(ruta.read_text("utf-8"))
-    entrega = armar(a.ficha, leer(a.trazas), leer(a.nucleo), a.validador, leer(a.juez) if a.juez else None, a.completar)
+    nucleo = leer(a.nucleo)
+    ref = nucleo.get("ficha_anterior")
+    if a.anterior and ref and ref.get("hash") != hashlib.sha256(a.anterior.read_bytes()).hexdigest():
+        entrega = {"estado": "ENTRADA_INVALIDA", "problemas": ["La huella de la ficha anterior no coincide; recuperar la entrega fijada"]}
+    else:
+        entrega = armar(a.ficha, leer(a.trazas), nucleo, a.validador, leer(a.juez) if a.juez else None, a.completar, leer(a.anterior) if a.anterior else None)
     texto = json.dumps(entrega, ensure_ascii=False, indent=1)
     if a.salida:
         a.salida.write_text(texto + "\n", "utf-8")
         print(entrega["estado"], *(f"{k}={len(entrega[k])}" for k in ("problemas", "correcciones", "preguntas", "sin_definir", "puentes") if k in entrega))
+        if "incremental" in entrega:
+            print("Ficha anterior:", entrega["incremental"]["estado"])
         if entrega["estado"] == "FALTA_REVISION":
             print("huella", entrega["juez"]["huella"], "-", entrega["juez"]["falta"])
     else:

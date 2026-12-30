@@ -201,6 +201,15 @@ def valor_con_respaldo(ficha, trazas, nucleo):
         if cita is None:
             defectos.append(defecto(3, "VALOR_SIN_RESPALDO", ruta, f"La ficha usa {valor} y no cita de dónde sale. ¿Qué valor corresponde?"))
             continue
+        if cita.get("parametro"):
+            candidatos = [v for v in nucleo.get("valores", []) if v.get("clave") == cita["parametro"]]
+            try:
+                coincide = len(candidatos) == 1 and candidatos[0].get("estado") == "REAL" and float(candidatos[0]["valor"]) == valor
+            except (ValueError, TypeError, KeyError):
+                coincide = False
+            if not coincide:
+                defectos.append(defecto(3, "PARAMETRO_DISTINTO", ruta, "Releer el parámetro vigente y corregir el valor o su referencia."))
+            continue
         frase = _plano(cita.get("cita"))
         if cita.get("regla"):
             origen = vigentes.get(cita["regla"], {})

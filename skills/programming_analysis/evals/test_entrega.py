@@ -65,6 +65,33 @@ NUCLEO = {
 }
 
 
+class Incremental(unittest.TestCase):
+    def test_delta(self):
+        anterior = {"negocio": "X", "modulo": "M", "versiones": [
+            {"regla": k, "version": 1, "hash": "old"} for k in ("R-1", "R-2", "R-3", "R-4")],
+            "valores_nucleo": [{"clave": "X.P", "hash": "old", "reglas": ["R-4"]}]}
+        nucleo = {"negocio": "X", "modulo": "M", "vigentes": [
+            {"regla": k, "version": 2 if k == "R-1" else 1, "hash": "old",
+             "descripcion": "Véase R-2." if k == "R-1" else ""} for k in ("R-1","R-2","R-3","R-4","R-5")],
+            "valores": [{"clave": "X.P", "hash": "new", "reglas": ["R-4"]}]}
+        self.assertEqual(entregar.incremental(nucleo, anterior), {"rehacer":["R-1","R-4"],
+            "revisar":["R-2"],"igual":["R-3"],"no_citada":["R-5"],"estado":"ACTUALIZAR"})
+        nucleo["vigentes"][0]["version"] = 1
+        nucleo["valores"][0]["hash"] = "old"
+        self.assertEqual(entregar.incremental(nucleo, anterior)["estado"], "AL_DIA")
+
+
+    def test_parameter_value(self):
+        t, n = copy.deepcopy(TRAZAS), copy.deepcopy(NUCLEO)
+        t["valores"][0] = {"ruta": t["valores"][0]["ruta"], "parametro": "X.P"}
+        ruta = t["valores"][0]["ruta"]
+        valor = controles.valores(FICHA)[ruta][0]
+        n["valores"] = [{"clave": "X.P", "estado": "REAL", "valor": str(valor)}]
+        self.assertFalse(any(f["donde"] == ruta for f in controles.valor_con_respaldo(FICHA,t,n)))
+        n["valores"][0]["valor"] = str(valor + 1)
+        self.assertTrue(any(f["codigo"] == "PARAMETRO_DISTINTO" for f in controles.valor_con_respaldo(FICHA,t,n)))
+
+
 class Controles(unittest.TestCase):
     def setUp(self):
         self.f, self.t, self.n = copy.deepcopy(FICHA), copy.deepcopy(TRAZAS), copy.deepcopy(NUCLEO)

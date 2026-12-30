@@ -1,0 +1,14 @@
+{
+  "solution_ref": "lf-analista-incremental-3012",
+  "paths": {
+    "skills/programming_analysis/runtime/entregar.py": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/runtime/controles.py": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/references/consultas.md": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/SKILL.md": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/contracts/analysis_skill_manifest_v1.json": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/evals/test_entrega.py": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/evals/test_analysis_package_v1.py": "TRANSVERSAL_ASSETS",
+    "docs/harness/consumo/analista_ficha.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-analista-incremental-3012.json": "CHANGESET_MANIFEST"
+  }
+}
