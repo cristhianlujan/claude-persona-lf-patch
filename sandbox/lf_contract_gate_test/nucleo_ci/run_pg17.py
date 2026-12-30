@@ -79,7 +79,8 @@ def changed_core(base, head):
     if f4_conformance.needed(ROOT, base, head, paths):
         relevant.append(f4_conformance.MANIFEST)
     for path in paths:
-        if path == ".github/workflows/pase.yml" or path.startswith(str(HERE.relative_to(ROOT)) + "/"):
+        if (path in (".github/workflows/pase.yml", "sandbox/lf_contract_gate_test/adaptive_harness/pg08_query_observability.sql")
+                or path.startswith(str(HERE.relative_to(ROOT)) + "/")):
             relevant.append(path)
         elif path.startswith("supabase/migrations/") and path.endswith(".sql"):
             diff = git("diff", "--unified=0", base, head, "--", path)
@@ -1281,6 +1282,9 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
+        if any(path.endswith(("/pg08_query_observability.sql", "/pg08_query_observability_pg17.py")) for path in relevant):
+            case = runpy.run_path(str(HERE / "pg08_query_observability_pg17.py"))
+            case["qualify"](ROOT, psql, name)
         if any(path.endswith("/dispatch_continuity_preventive_pg17.sql") for path in relevant):
             import json
             # Isolated source-only candidate. No production credentials or writes.
