@@ -102,7 +102,7 @@ BEGIN
      AND f#>'{resolved,evidencia_sustituta}'='false'::jsonb
      AND f#>'{resolved,openai_api_live}'='false'::jsonb,'six observed candidate facts '||f::text);n:=n+1;
    old0:=private.lf_execution_facts_minor_v1(e,'E1');
-   PERFORM pg_temp.ok(f->'resolved'-added=old0->'resolved' AND f->>'schema_version'=old0->>'schema_version',
+   PERFORM pg_temp.ok(((f->'resolved')-added)=(old0->'resolved') AND f->>'schema_version'=old0->>'schema_version',
      'old reader fields preserved');n:=n+1;
    -- Existing evaluator, original published condition copied by reference in candidate spec.
    PERFORM pg_temp.ok(plataforma.nucleo_eval_v1(condition0,jsonb_strip_nulls(f->'resolved'))=to_jsonb(i=3),
