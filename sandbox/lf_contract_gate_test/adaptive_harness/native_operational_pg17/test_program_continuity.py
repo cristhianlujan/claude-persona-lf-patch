@@ -313,6 +313,27 @@ class ProgramAdmission(unittest.TestCase):
             self.admit(dup)
 
 
+class HistoricalObservation(unittest.TestCase):
+    def test_observer_receipt_is_not_a_current_repair(self):
+        guard=runner["historical_pre_admission_observations_only"]
+        obs={"run_id":10,"job_id":11,"head_sha":"a"*40,"terminal_log_sha256":"b"*64,
+             "admission_started":False,"attempts_charged":False,"run_attempt":1,"conclusion":"failure"}
+        mandate="unadmitted:"+obs["head_sha"]
+        record={"authority_verified":False,"effect_authority":False,
+                "incident":{"observations":obs,"origin":"GitHub Actions","effect_authority":False,
+                            "artifact_sha256":obs["terminal_log_sha256"],"mandate":mandate},
+                "attempts_readback":{"verified":False,"mandate":mandate,"reason":"Pre-admission observation only"}}
+        receipt={k:v for k,v in obs.items() if k not in ("run_attempt","conclusion")}
+        line="LF_RECOVERY_INCIDENT="+json.dumps(record)
+        paired=line+"\nLF_NATIVE_PRE_ADMISSION_SETUP_FAILURE="+json.dumps(receipt)
+        self.assertTrue(guard(paired,20))
+        self.assertFalse(guard(paired,10))
+        self.assertFalse(guard(line,20))
+        self.assertFalse(guard(paired, None))
+        self.assertFalse(guard(line+"\nLF_NATIVE_PRE_ADMISSION_SETUP_FAILURE="+json.dumps(dict(receipt,job_id=99)),20))
+        self.assertFalse(guard(paired.replace('"authority_verified": false','"authority_verified": true'),20))
+
+
 class LegacyArchive(unittest.TestCase):
     def test_exact_terminal_legacy_archive_preserves_budget(self):
         import io
