@@ -1,4 +1,4 @@
-import {creatorExactSourceSubject,creatorExactSourceFiles} from "./profile_continuation.ts";
+import {creatorExactSourceSubject,creatorExactSourceFiles,withVerifiedRpc} from "./profile_continuation.ts";
 import {verifyCiRun,type CiSubject} from "./verified_ci_run.ts";
 import {handleHarnessLifecycle,verifyRepairSuccessor} from "./harness_lifecycle.ts";
 import {githubActionsJson,installationActionsReader,privateNativeRef,readPrivateNativeMaterial} from "../_shared/lf_github_actions_reader.ts";
@@ -2728,4 +2728,50 @@ Deno.test("private V3 FAIL uses the existing bridge, with only hashes and failed
       eq(JSON.stringify(body).includes("PRIVATE"),false);
     }
   }
+});
+
+Deno.test("PG08 observed RPC telemetry is bound, measured, non-semantic and isolated",async()=>{
+  const identity={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",
+    repository:repo,workflow_ref:repo+"/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",
+    run_id:"12345",workflow_sha:sha};
+  const base=config.supabaseUrl+"/rest/v1/";
+  const calls:{url:string;body:unknown;headers:Headers}[]=[];
+  const fake=async (url:string|URL|Request,init?:RequestInit)=>{
+    calls.push({url:String(url),body:init?.body,headers:new Headers(init?.headers)});
+    return new Response("{}",{status:String(url).endsWith("bad-read")?500:200});
+  };
+  const f=withVerifiedRpc(config,fake,identity,id);
+  const read={method:"GET",headers:{authorization:"Bearer "+config.serviceRoleKey}};
+  const args=JSON.stringify({p_execution_id:id,p_actor_execution_id:id,p_evidence_ref:"fixture://fake"});
+  const send=(rpc:string,body=args)=>f(base+"rpc/"+rpc,{method:"POST",body,
+    headers:{authorization:"Bearer "+config.serviceRoleKey,"x-lf-harness-telemetry":"forged"}});
+  const header=()=>calls.at(-1)!.headers.get("x-lf-harness-telemetry");
+  await f(base+"lf_operation_execution",read);
+  await f(new URL(base+"lf_operation_execution_steps"),read);
+  await f(base+"bad-read",read);
+  await f("https://other.example/rest/v1/data",read);
+  await send("lf_profile_skill_selection_run_bind_v1");
+  eq(header(),null);
+  await send("lf_profile_native_bridge_record_output_v1");
+  const a=JSON.parse(header()!);eq(a.execution_id,id);eq(a.step_id,"execute_profile");
+  eq(a.edge_reads,2);eq(a.rpc,"lf_profile_native_bridge_record_output_v1");
+  eq(Number.isSafeInteger(a.edge_ms)&&a.edge_ms>=0,true);
+  eq(calls.at(-1)!.body,args);
+  const expected=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(args));
+  eq(calls.at(-1)!.headers.get("x-lf-rpc-sha256"),Array.from(new Uint8Array(expected),
+    x=>x.toString(16).padStart(2,"0")).join(""));
+  await send("lf_profile_native_bridge_record_semantic_v1");
+  eq(JSON.parse(header()!).edge_reads,0);
+  eq(JSON.parse(header()!).step_id,"semantic_judge");
+  await send("lf_profile_native_bridge_record_report_v1",JSON.stringify({
+    p_execution_id:"OTHER",p_actor_execution_id:"OTHER"}));
+  eq(header(),null);
+  const legacy=withVerifiedRpc(config,fake,identity);
+  await legacy(base+"rpc/lf_profile_native_bridge_record_report_v1",{method:"POST",body:args,
+    headers:{authorization:"Bearer "+config.serviceRoleKey}});
+  eq(header(),null);eq(calls.at(-1)!.body,args);
+  const unauthorized=withVerifiedRpc(config,fake,{...identity,run_id:"invalid"},id);
+  await unauthorized(base+"rpc/lf_profile_native_bridge_record_report_v1",{method:"POST",body:args,
+    headers:{authorization:"Bearer "+config.serviceRoleKey}});
+  eq(header(),null);
 });
