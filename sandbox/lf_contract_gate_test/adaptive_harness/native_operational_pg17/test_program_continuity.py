@@ -350,7 +350,7 @@ class RunnerBinding(unittest.TestCase):
                                  "effect_authority": False, "parent_completion_attested": False,
                                  "next_action": "RECOVER_CANONICAL_PARENT_CONTRACT",
                                  "open_dispatches": 0, "lease_held": False, "contracts_consumed": 1}}
-        path.write_text(runner["compact"](receipt) + "\n", encoding="utf-8")
+        path.write_bytes((runner["compact"](receipt) + "\n").encode("utf-8"))
         rows = []
 
         def gh(p, *args):

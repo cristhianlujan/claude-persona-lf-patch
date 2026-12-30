@@ -1052,6 +1052,16 @@ El carrier real anterior acreditó dos contratos GPT Native con entrega autentic
 
 ## 5. Historial
 
+### Candidato de recuperación de preadmisión · #6045
+
+En #8582 una traza de rechazo contenía observaciones de fallos previos. El receptor compara cada par de observación y comprobante con los que acaba de verificar en el mismo recorrido, por igualdad exacta. Solo separa las observaciones coincidentes antes de la traza terminal. Un aviso desconocido, duplicado, alterado o sin comprobante mantiene el bloqueo. La prueba positiva del fallo actual y la revisión de todos los archivos siguen siendo obligatorias.
+
+La revisión de #8589 expone en `task.d06_ci_readback` el resultado G05 de la observación CI, el RUN e intento de PASE y las huellas del recibo y pin D06. El receptor contrasta el sujeto y el pin de la ejecución antes de entregar la referencia. La decisión LEGACY conserva la puerta anterior. El resultado G05 cubre la observación CI y queda separado del juicio cognitivo. El antecedente bloqueado conserva su recibo y el presupuesto original.
+
+El receptor comprueba el ancestro antes de clasificar un antecedente sin ZIP. El candidato reconoce dos fallos terminales anteriores a la admisión. La configuración ausente o ambigua exige el guard exacto de `_run` y la traza del job. La comparación divergente exige además el checkpoint vinculado a repositorio, PR, run y HEAD, el informe de ancestría y la fuente histórica del validador. En ambos casos la presencia de marcadores de admisión o consumo bloquea la excepción. Se conserva el presupuesto acumulado y se rechazan los ancestros incompatibles.
+
+El escritor de recibos utiliza UTF-8 con LF para que la lectura, el digest y la entrega compartan los mismos bytes. La calificación aislada debe cubrir el rechazo de trazas ajenas, el reintento sin doble consumo y la lectura de archivos admitidos. Evidencia de origen en [#8583](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/8583), corridas 52704720074 y 52704882714.
+
 | Versión | PR | Cambio |
 |---|---|---|
 | 0.1 | #6026 | Referencia candidata del carril y P3; conserva v0.4.0 como evidencia histórica |
