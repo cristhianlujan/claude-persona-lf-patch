@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-module-traceability-qualification",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/module_traceability_qualification.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-module-traceability-qualification.json": "CHANGESET_MANIFEST"
+  }
+}
