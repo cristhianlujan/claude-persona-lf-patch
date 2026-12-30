@@ -5,7 +5,12 @@
     {
       "id": "source_resolution_ref_transversal_pack",
       "depends_on": [],
-      "purpose": "Exact candidate pack: LF read-only and cross-negatives, SALY R06/R09, birth and reversible disabled plan"
+      "purpose": "Exact candidate pack: LF read-only and cross-negatives, SALY R06/R09, birth and reversible disabled plan",
+      "acceptance": [
+        "Contrato LF/SALY segregado, manifiesto vinculado, LF 109 SIN_CLASIFICAR y cruces rechazados.",
+        "P5/Home R06/R09, recibos históricos y medios vigentes sin generar ni conceder uso.",
+        "Pack birth y reutilización paso 110, plan reversible deshabilitado, sin permisos ni publicación."
+      ]
     }
   ],
   "legacy_origin": {
