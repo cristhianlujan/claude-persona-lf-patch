@@ -24,8 +24,8 @@ class AnalysisPackage(unittest.TestCase):
             self.assertTrue((P / path).exists(), path)
         self.assertTrue((REPO / M["programming_side"]["procedure_source"]).is_file())
 
-    def test_not_enabled(self):
-        self.assertEqual((M["runtime"], M["effect"]), ("NO_HABILITADO", "READ_ONLY"))
+    def test_ready_read_only(self):
+        self.assertEqual((M["runtime"], M["effect"]), ("READY", "READ_ONLY"))
 
 
 if __name__ == "__main__":

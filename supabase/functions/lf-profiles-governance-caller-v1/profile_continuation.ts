@@ -2375,7 +2375,17 @@ export async function persistD07Learning(
   });
 }
 
-export function withVerifiedRpc(config: Config, fetchFn: Fetcher, callerIdentity?: CallerIdentity): Fetcher {
+// Measurement-only binding: one unambiguous checkpoint per native bridge RPC.
+// No metric is attributed to nested SQL or to all steps of a multi-step RPC.
+const PROFILE_RPC_TELEMETRY_STEP: Record<string,string> = {
+  lf_profile_native_bridge_prepare_v1: "context_admission",
+  lf_profile_native_bridge_record_output_v1: "execute_profile",
+  lf_profile_native_bridge_record_semantic_v1: "semantic_judge",
+  lf_profile_native_bridge_record_report_v1: "report_output",
+};
+
+export function withVerifiedRpc(config: Config, fetchFn: Fetcher, callerIdentity?: CallerIdentity,
+  telemetryExecutionId?: string): Fetcher {
   // Bind only the verified caller's own service RPCs. Do not copy
   // inbound headers, retain a JWT, or attach identity to broker/GitHub reads.
   if (callerIdentity?.method === "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1" &&
@@ -2383,16 +2393,54 @@ export function withVerifiedRpc(config: Config, fetchFn: Fetcher, callerIdentity
       callerIdentity.workflow_ref === config.repository + "/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main" &&
       /^[1-9][0-9]{4,19}$/.test(callerIdentity.run_id) && SHA40_RE.test(callerIdentity.workflow_sha)) {
     const send = fetchFn, run = callerIdentity.run_id;
+    // Local to one authenticated continuation. Count only successful HTTP GET
+    // reads of this service's REST resources, not mutation RPC or nested reads.
+    let started = performance.now(), reads = 0;
     fetchFn = async (url, init) => {
+      const endpoint = typeof url === "string" ? url : url instanceof URL ? url.href : "";
+      if (!endpoint.startsWith(config.supabaseUrl + "/rest/v1/")) return send(url, init);
+      const headers = new Headers(init?.headers);
+      if (headers.get("authorization") !== "Bearer " + config.serviceRoleKey) return send(url, init);
+      if (telemetryExecutionId && (init?.method ?? "GET") === "GET" &&
+          !endpoint.startsWith(config.supabaseUrl + "/rest/v1/rpc/")) {
+        const response = await send(url, init);
+        if (response.ok) reads++;
+        return response;
+      }
       if (typeof url !== "string" || !url.startsWith(config.supabaseUrl + "/rest/v1/rpc/") ||
           init?.method !== "POST" || typeof init.body !== "string") return send(url, init);
-      const headers = new Headers(init.headers);
-      if (headers.get("authorization") !== "Bearer " + config.serviceRoleKey) return send(url, init);
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(init.body));
       headers.set("x-lf-oidc-repository", config.repository);
       headers.set("x-lf-oidc-run", run);
       headers.set("x-lf-rpc-sha256", Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join(""));
-      return send(url, {...init, headers});
+      headers.delete("x-lf-harness-telemetry");
+      const rpcName = url.slice((config.supabaseUrl + "/rest/v1/rpc/").length);
+      const step = Object.hasOwn(PROFILE_RPC_TELEMETRY_STEP,rpcName) ? PROFILE_RPC_TELEMETRY_STEP[rpcName] : undefined;
+      let measured = false;
+      if (telemetryExecutionId && step && telemetryExecutionId.length <= 256) {
+        try {
+          const args = JSON.parse(init.body);
+          const elapsed = Math.floor(performance.now() - started);
+          if (args.p_execution_id === telemetryExecutionId &&
+              args.p_actor_execution_id === telemetryExecutionId &&
+              Number.isSafeInteger(elapsed) && elapsed >= 0 && elapsed <= 2147483647 &&
+              Number.isSafeInteger(reads) && reads >= 0 && reads <= 2147483647) {
+            // Elapsed time stops before dispatch: the target RPC duration is unknown.
+            // Metrics are an auxiliary header, never part of the judged JSON or digest.
+            headers.set("x-lf-harness-telemetry", JSON.stringify({
+              execution_id: telemetryExecutionId, rpc: rpcName, step_id: step,
+              edge_ms: elapsed, edge_reads: reads,
+            }));
+            measured = true;
+          }
+        } catch { /* telemetry absence must not change the canonical RPC */ }
+      }
+      try { return await send(url, {...init, headers}); }
+      finally {
+        // Start the next distinct observation only after this RPC returns.
+        // Unrecorded/rejected stages do not make unknown metrics become zero.
+        if (measured) { started = performance.now(); reads = 0; }
+      }
     };
   }
   return fetchFn;
@@ -2442,8 +2490,9 @@ export async function handleProfileContinuation(
   temporaryReadToken?: string,
   privateTrainOnly = false,
 ): Promise<Response> {
-  fetchFn = withVerifiedRpc(config, fetchFn, callerIdentity);
   const executionId = typeof body.execution_id === "string" ? body.execution_id : "";
+  fetchFn = withVerifiedRpc(config, fetchFn, callerIdentity,
+    action === PROFILE_CONTINUE_ACTION ? executionId : undefined);
   if(action===PROFILE_CREATOR_STEP_BATCH_ACTION)return await recordSkillChildSteps(null,body,config,fetchFn,callerIdentity);
   // Harness lifecycle transport: same OIDC route; Supabase decides, the OIDC run is the authority reference.
   if(action===HARNESS_LIFECYCLE_ACTION)return await handleHarnessLifecycle(body,(n,a)=>rpc(config,fetchFn,n,a),callerIdentity,respond,{

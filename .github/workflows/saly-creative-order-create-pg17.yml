@@ -1113,8 +1113,53 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       present: ${{ steps.candidate.outputs.present }}
+      scope_ready: ${{ steps.scope.outputs.scope_ready }}
+      p5_applicable: ${{ steps.scope.outputs.p5_applicable }}
+      registry_required: ${{ steps.scope.outputs.registry_required }}
+      creator_applicable: ${{ steps.scope.outputs.creator_applicable }}
+      creator_snapshot: ${{ steps.scope.outputs.creator_snapshot }}
+      creator_binding: ${{ steps.scope.outputs.creator_binding }}
+      creator_valid: ${{ steps.scope.outputs.creator_valid }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        name: Resolve existing P5, registry and Creator applicability before runner allocation
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed_file="$(mktemp)"
+          trap 'rm -f "$changed_file"' EXIT
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$changed_file"
+          p5_applicable=false
+          if grep -Eq '^(tests/pg17/(p5_catalog_|test_saly_p5_|run_saly_p5_)|scripts/(test_)?saly_creative_blueprint_handoff_v1\.py$|sandbox_runs/saly_v04_final/|supabase/migrations/[^/]+_lf_saly_creative_p4_manifest_candidate_v1\.sql$)' "$changed_file"; then
+            p5_applicable=true
+          fi
+          registry_required=false
+          if [[ "$HEAD_REF" == draft/lf-component-registry-* ]] || grep -Eq '^(supabase/migrations/[0-9]{14}_lf_(evaluator_independent_revision_v1|component_revision_succession_v1)\.sql|supabase/tests/lf_evaluator_independent_revision_pg17\.mjs|supabase/tests/fixtures/lf_evaluator_creator_fixture_v1\.json)$' "$changed_file"; then
+            registry_required=true
+          fi
+          printf 'p5_applicable=%s\nregistry_required=%s\n' "$p5_applicable" "$registry_required" >> "$GITHUB_OUTPUT"
+          python3 - "$changed_file" <<'PY'
+          import os, sys
+          with open(sys.argv[1]) as changed:
+              paths = set(changed.read().splitlines())
+          target = "skills/profile_creator/validators/validate_candidate_depth.py"
+          companion = "skills/profile_creator/validators/test_pack_regression_preflight.py"
+          applicable = target in paths
+          snapshot = "skills/profile_creator/validators/phase4_evidence_v1.py" in paths
+          binding_files = {"supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts", "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts", ".github/workflows/saly-creative-order-create-pg17.yml"}
+          binding = binding_files <= paths
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              for key, value in (("applicable", applicable), ("snapshot", snapshot), ("binding", binding), ("valid", not applicable or paths <= {target, companion})):
+                  out.write("creator_"+key+"="+str(value).lower()+"\n")
+          PY
+          echo 'scope_ready=true' >> "$GITHUB_OUTPUT"
       - id: candidate
         shell: bash
         run: |
@@ -2145,7 +2190,8 @@ jobs:
 
   lf-component-registry-pg17:
     name: LF component registry + J18 pilot PG17 (PGlite)
-    if: ${{ github.event_name == 'pull_request' }}
+    needs: f1-candidate-presence
+    if: ${{ !cancelled() && needs.f1-candidate-presence.outputs.scope_ready == 'true' && github.event_name == 'pull_request' && (needs.f1-candidate-presence.outputs.registry_required == 'true' || github.head_ref == 'codex/lf-capability-projection-v1') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -2159,18 +2205,12 @@ jobs:
       - name: Resolve applicable component registry regression
         id: registry_scope
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          HEAD_REF: ${{ github.head_ref }}
+          REQUIRED: ${{ needs.f1-candidate-presence.outputs.registry_required }}
         shell: bash
         run: |
           set -euo pipefail
-          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
-          required=false
-          if [[ "$HEAD_REF" == draft/lf-component-registry-* ]] || grep -Eq '^(supabase/migrations/[0-9]{14}_lf_(evaluator_independent_revision_v1|component_revision_succession_v1)\.sql|supabase/tests/lf_evaluator_independent_revision_pg17\.mjs|supabase/tests/fixtures/lf_evaluator_creator_fixture_v1\.json)$' <<< "$changed"; then
-            required=true
-          fi
-          echo "required=$required" >> "$GITHUB_OUTPUT"
+          [[ "$REQUIRED" == true || "$REQUIRED" == false ]]
+          echo "required=$REQUIRED" >> "$GITHUB_OUTPUT"
       - name: Isolated PG17 registry, pilot and consumer tests
         if: ${{ github.head_ref != 'codex/lf-capability-projection-v1' && steps.registry_scope.outputs.required == 'true' }}
         shell: bash
@@ -4241,7 +4281,8 @@ jobs:
 
   creator-example-quality:
     name: LF Profile Creator example quality source-bound QA
-    if: github.event_name == 'pull_request'
+    needs: f1-candidate-presence
+    if: ${{ !cancelled() && needs.f1-candidate-presence.outputs.scope_ready == 'true' && github.event_name == 'pull_request' && (needs.f1-candidate-presence.outputs.creator_applicable == 'true' || needs.f1-candidate-presence.outputs.creator_snapshot == 'true' || needs.f1-candidate-presence.outputs.creator_binding == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -4259,29 +4300,22 @@ jobs:
         id: scope
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          APPLICABLE: ${{ needs.f1-candidate-presence.outputs.creator_applicable }}
+          SNAPSHOT: ${{ needs.f1-candidate-presence.outputs.creator_snapshot }}
+          BINDING: ${{ needs.f1-candidate-presence.outputs.creator_binding }}
+          VALID: ${{ needs.f1-candidate-presence.outputs.creator_valid }}
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          python3 - <<'PY'
-          import os, subprocess
-          target = "skills/profile_creator/validators/validate_candidate_depth.py"
-          companion = "skills/profile_creator/validators/test_pack_regression_preflight.py"
-          base = os.environ["BASE_SHA"]
-          head = os.environ["HEAD_SHA"]
-          paths = set(subprocess.check_output(["git","diff","--name-only",base+"..."+head],text=True).splitlines())
-          applicable = target in paths
-          snapshot = "skills/profile_creator/validators/phase4_evidence_v1.py" in paths
-          binding_files = {"supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts", "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts", ".github/workflows/saly-creative-order-create-pg17.yml"}
-          binding = binding_files <= paths
-          if applicable:
-              assert paths <= {target, companion}, "Unexpected validator PR scope"
-          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
-              out.write("applicable="+str(applicable).lower()+"\n")
-              out.write("snapshot="+str(snapshot).lower()+"\n")
-              out.write("binding="+str(binding).lower()+"\n")
-          PY
+          for flag in "$APPLICABLE" "$SNAPSHOT" "$BINDING" "$VALID"; do
+            [[ "$flag" == true || "$flag" == false ]]
+          done
+          if [[ "$VALID" != true ]]; then
+            echo 'Unexpected validator PR scope' >&2
+            exit 1
+          fi
+          printf 'applicable=%s\nsnapshot=%s\nbinding=%s\n' "$APPLICABLE" "$SNAPSHOT" "$BINDING" >> "$GITHUB_OUTPUT"
       - name: Verify exact frozen-source snapshot reuse
         if: steps.scope.outputs.snapshot == 'true'
         run: python3 -m unittest discover -s skills/profile_creator/validators -p test_phase4_source_snapshot_v1.py -v
@@ -5160,6 +5194,8 @@ jobs:
 
   p5-pg17:
     name: SALY P5 isolated PG17
+    needs: f1-candidate-presence
+    if: ${{ !cancelled() && needs.f1-candidate-presence.outputs.scope_ready == 'true' && needs.f1-candidate-presence.outputs.p5_applicable == 'true' }}
     permissions:
       contents: read
     outputs:
@@ -5191,15 +5227,13 @@ jobs:
           persist-credentials: false
       - name: Detect scoped P5 changes
         id: p5_scope
+        env:
+          APPLICABLE: ${{ needs.f1-candidate-presence.outputs.p5_applicable }}
         shell: bash
         run: |
           set -euo pipefail
-          changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")
-          if grep -Eq '^(tests/pg17/(p5_catalog_|test_saly_p5_|run_saly_p5_)|scripts/(test_)?saly_creative_blueprint_handoff_v1\.py$|sandbox_runs/saly_v04_final/|supabase/migrations/[^/]+_lf_saly_creative_p4_manifest_candidate_v1\.sql$)' <<< "$changed"; then
-            echo 'applicable=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'applicable=false' >> "$GITHUB_OUTPUT"
-          fi
+          test "$APPLICABLE" = true
+          echo "applicable=$APPLICABLE" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
         if: steps.p5_scope.outputs.applicable == 'true'
         with:

@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-native-carrier-fanout-v1",
+  "paths": {
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_carrier_fanout_qualification.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-native-carrier-fanout-v1.json": "CHANGESET_MANIFEST"
+  }
+}
