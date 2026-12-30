@@ -1,6 +1,7 @@
 -- Runs after the existing D03 regression within the same rolled-back PG17 transaction.
 -- All identities and provider/orchestrator authority are explicit fixtures.
 -- Exact release installed before legacy regression.
+\ir d03_ledger_invoker_candidate.sql
 DO $generic$
 DECLARE e text:='EXEC-GENERIC-'||gen_random_uuid()::text;
  le text:='EXEC-LEDGER-'||gen_random_uuid()::text; orch text:='EXEC-ORCH-'||gen_random_uuid()::text;
@@ -9,7 +10,7 @@ DECLARE e text:='EXEC-GENERIC-'||gen_random_uuid()::text;
  revision text:=substr(private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid())),1,40);
  auth jsonb:=jsonb_build_object('authority_receipt_ref','github-oidc://fixture/repo/actions/runs/1','request_sha256',private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid())));
  d jsonb; out0 jsonb; prep jsonb; rb jsonb; result0 jsonb; a jsonb; receipt0 jsonb; proof jsonb;
- provider0 record; n int:=0; code0 text:='GENERIC_SOURCE'; fact0 text:='costo_cero_acreditado';
+ provider0 record; n int:=0; inv_n int:=0; inv0 jsonb; replay0 jsonb; code0 text:='GENERIC_SOURCE'; fact0 text:='costo_cero_acreditado';
  gate0 text:='PRODUCER_READBACK'; kind0 text:='SOURCE_PRODUCER_READBACK'; subject0 text:='HARNESS_OCCURRENCE';
 BEGIN
  INSERT INTO private.lf_evidence_resolver_registry_v1 VALUES
@@ -43,6 +44,8 @@ BEGIN
   PERFORM pg_temp.ok(prep#>>'{occurrence_binding,phase}'='PREPARED','generic sealed occurrence '||prep::text);
   result0:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',code0);
   PERFORM pg_temp.ok(result0->>'reason'='FACT_MATERIAL_SOURCE_RECEIPT_NOT_UNIQUE','missing source denies '||result0::text);n:=n+1;
+  inv0:=private.lf_harness_anchor_declared_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',code0,auth->>'authority_receipt_ref');
+  PERFORM pg_temp.ok(inv0->>'reason'='FACT_MATERIAL_SOURCE_RECEIPT_NOT_UNIQUE','invoker missing source refused');inv_n:=inv_n+1;
   rb:=jsonb_build_object('schema_version','LF_DECLARED_PRODUCER_READBACK_V1','occurrence',prep->'occurrence',
     'output_code',code0,'producer_revision',prep#>>'{occurrence,operation_revision_sha256}',
     'producer_digest',d->>'producer_definition_sha256','resolver_id',provider0.resolver_id,
@@ -82,15 +85,24 @@ BEGIN
   UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',jsonb_build_array(d)) WHERE contract_code='CONTRACT-OP';
   PERFORM pg_temp.ok(result0=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',code0),
     'original seal and registry restored');n:=n+1;
-  -- A distinct normative receipt uses the existing binder, never the source
-  -- receipt itself as the normative output.
-  receipt0:=public.fn_lf_evidence_ledger_anchor_v1(e,cap,'ADMIT','NORMATIVE_FACT_MATERIAL',subject0,prep#>>'{occurrence,event_id}',
-   result0->>'subject_sha256',revision,prep#>>'{occurrence,authority_receipt_ref}',provider0.resolver_id,
-   provider0.provider,CASE WHEN provider0.provider='GITHUB' THEN 'github://fixture/repo@'||revision||'/source' ELSE 'supabase://fixture/source' END,
-   provider0.verification_method,'VERIFIED','{"provider_readback_verified":true,"digest_recomputed":true,"fixture_authority_only":true}',
-   jsonb_build_object('normative_fact_material',result0->'material'),le);
-  proof:=private.lf_harness_fact_receipt_binding_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',
-   'supabase://private/lf_evidence_ledger_v1/'||(receipt0->>'receipt_id')||'#'||(receipt0->>'receipt_sha256'));
+  -- Exercise the actual internal invoker, not a hand-built normative anchor.
+  inv0:=private.lf_harness_anchor_declared_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',code0,'github-oidc://fixture/repo/actions/runs/2');
+  PERFORM pg_temp.ok(inv0->>'reason'='MATERIAL_OCCURRENCE_AUTHORITY_MISMATCH','foreign authority refused');inv_n:=inv_n+1;
+  inv0:=private.lf_harness_anchor_declared_material_candidate_v1(e,'init_execution','ADMIT',repeat('0',64),code0,auth->>'authority_receipt_ref');
+  PERFORM pg_temp.ok(inv0->>'reason'='MATERIAL_OCCURRENCE_NOT_UNIQUE','foreign seal refused');inv_n:=inv_n+1;
+  DELETE FROM private.lf_orchestrator_dispatch_receipts_v1 WHERE consumer_execution_id=le;
+  inv0:=private.lf_harness_anchor_declared_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',code0,auth->>'authority_receipt_ref');
+  PERFORM pg_temp.ok(inv0->>'reason'='MATERIAL_LEDGER_DISPATCH_NOT_UNIQUE','missing dispatch refused');inv_n:=inv_n+1;
+  INSERT INTO private.lf_orchestrator_dispatch_receipts_v1 VALUES(orch,le,'EVIDENCE_LEDGER',plan);
+  inv0:=private.lf_harness_anchor_declared_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',code0,auth->>'authority_receipt_ref');
+  PERFORM pg_temp.ok(inv0->>'state'='PRODUCER_MATERIAL_BOUND' AND inv0#>>'{anchor,decision}'='ANCHORED'
+    AND inv0->'effect_authority'='false'::jsonb
+    AND inv0->>'source_ledger_ref'='supabase://private/lf_evidence_ledger_v1/'||(a->>'receipt_id')||'#'||(a->>'receipt_sha256'),
+    'canonical anchor and binder reached by invoker '||inv0::text);inv_n:=inv_n+1;
+  receipt0:=inv0->'anchor';
+  replay0:=private.lf_harness_anchor_declared_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',code0,auth->>'authority_receipt_ref');
+  PERFORM pg_temp.ok(replay0#>>'{anchor,decision}'='IDEMPOTENT_REPLAY' AND replay0->>'ledger_ref'=inv0->>'ledger_ref','exact replay');inv_n:=inv_n+1;
+  proof:=private.lf_harness_fact_receipt_binding_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',inv0->>'ledger_ref');
   PERFORM pg_temp.ok(proof->>'state'='PRODUCER_MATERIAL_BOUND' AND proof->>'effect_authority'='false','existing binder reused '||proof::text);n:=n+1;
   proof:=private.lf_harness_fact_receipt_binding_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',
    'supabase://private/lf_evidence_ledger_v1/'||(a->>'receipt_id')||'#'||(a->>'receipt_sha256'));
@@ -99,5 +111,8 @@ BEGIN
   PERFORM pg_temp.ok(result0->>'reason'='FACT_MATERIAL_OCCURRENCE_UNRESOLVED','foreign occurrence');n:=n+1;
  END LOOP;
  PERFORM pg_temp.ok(NOT has_function_privilege('service_role','private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)','EXECUTE'),'ACL unchanged');n:=n+1;
+ PERFORM pg_temp.ok(NOT has_function_privilege('service_role','private.lf_harness_anchor_declared_material_candidate_v1(text,text,text,text,text,text)','EXECUTE'),'invoker private ACL');inv_n:=inv_n+1;
+ PERFORM pg_temp.ok(inv_n=13,'complete invoker qualification');
+ RAISE NOTICE 'LF_D03_LEDGER_INVOKER_CANDIDATE_PASS cases=% fixture_only=true effect_authority=false',inv_n;
  RAISE NOTICE 'LF_D03_GENERIC_MATERIALIZER_PASS cases=% fixture_only=true effect_authority=false',n;
 END $generic$;
