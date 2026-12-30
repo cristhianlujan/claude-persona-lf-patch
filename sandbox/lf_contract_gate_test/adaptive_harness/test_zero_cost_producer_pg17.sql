@@ -77,6 +77,15 @@ BEGIN
     'producer_digest',d->>'producer_definition_sha256','resolver_id',resolver0,'source_head_sha',revision,
     'fixture_only',false,'effect_authority',false,'facts',safe);
    -- The local registry/writer fixtures are explicit; no official receipt or validator authority.
+   -- Preserve the append-only Ledger: an unverified observation is a separate
+   -- canonical receipt, never an UPDATE of the eventual verified receipt.
+   a:=public.fn_lf_evidence_ledger_anchor_v1(e,cap,gate0,kind0,subject0,prep#>>'{occurrence,event_id}',
+    private.lf_sha256_jsonb_v1(rb),revision,prep#>>'{occurrence,authority_receipt_ref}',resolver0,
+    'SUPABASE','supabase://fixture/zero-cost/unverified','SUPABASE_SQL_READBACK_PLUS_DB_DIGEST','ANCHORED',
+    '{"fixture_authority_only":true}',jsonb_build_object('producer_readback',rb),le);
+   PERFORM pg_temp.ok(a->>'decision'='ANCHORED' AND a->>'verification_state'='ANCHORED'
+     AND private.lf_execution_facts_zero_cost_candidate_v1(e,'E1')#>'{resolved,atestacion_requerida_disponible}'='null'::jsonb,
+     'unverified source unavailable');n:=n+1;
    a:=public.fn_lf_evidence_ledger_anchor_v1(e,cap,gate0,kind0,subject0,prep#>>'{occurrence,event_id}',
     private.lf_sha256_jsonb_v1(rb),revision,prep#>>'{occurrence,authority_receipt_ref}',resolver0,
     'SUPABASE','supabase://fixture/zero-cost/source','SUPABASE_SQL_READBACK_PLUS_DB_DIGEST','VERIFIED',
@@ -107,9 +116,6 @@ BEGIN
       WHERE contract_code='CONTRACT-OP';
    PERFORM pg_temp.ok(private.lf_execution_facts_zero_cost_candidate_v1(e,'E2')#>'{resolved,atestacion_requerida_disponible}'='null'::jsonb,
      'wrong stage unknown');n:=n+1;
-   UPDATE private.lf_evidence_ledger_v1 SET verification_state='ANCHORED' WHERE receipt_id=(a->>'receipt_id')::uuid;
-   PERFORM pg_temp.ok(private.lf_execution_facts_zero_cost_candidate_v1(e,'E1')#>'{resolved,atestacion_requerida_disponible}'='null'::jsonb,
-     'unverified source unavailable');n:=n+1;
  END LOOP;
  PERFORM pg_temp.ok(NOT has_function_privilege('service_role','private.lf_execution_facts_zero_cost_candidate_v1(text,text)','EXECUTE'),
    'no new grant');n:=n+1;
