@@ -10,6 +10,9 @@
     "skills/source_resolution_ref/tests/lf_scope.mjs": "RUNTIME_TESTING",
     "skills/source_resolution_ref/write_plan.json": "TRANSVERSAL_ASSETS",
     "docs/harness/consumo/source_resolution_ref.md": "DOCUMENTATION",
-    "sandbox/lf_contract_gate_test/adaptive_harness/source_resolution_ref_continuation_plan.json": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/adaptive_harness/source_resolution_ref_continuation_plan.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_program_continuity.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING"
   }
 }
