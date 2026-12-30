@@ -28,6 +28,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import re
+import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable
@@ -37,6 +41,81 @@ DIAGNOSTIC_STATE = "UNKNOWN"
 EDGE_SOURCE_PRESENT = "SOURCE_PRESENT"
 EDGE_RUNTIME_WITHOUT_SOURCE = "RUNTIME_WITHOUT_SOURCE"
 INPUT_DIGEST_CONTRACT = "SHA256_CANONICAL_JSON_V1"
+
+
+def snapshot_checkout_tree(checkout: Path, github_sha: str) -> dict[str, Any]:
+    """Project the exact already-fetched commit tree into the detector's input.
+
+    The historical detector's "sha" means the observed commit, not a tree OID.
+    Preserve that binding; retain the actual tree object SHA separately.
+    No worktree paths, ref fallback, API calls or lazy fetches are needed.
+    """
+    if not re.fullmatch(r"[0-9a-f]{40}", github_sha):
+        raise ValueError("GITHUB_TREE_COMMIT_SHA_INVALID")
+
+    def git(*args: str) -> bytes:
+        env = dict(os.environ, GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
+        result = subprocess.run(
+            ["git", "--no-replace-objects", "-C", str(checkout), *args],
+            capture_output=True, env=env, check=False,
+        )
+        if result.returncode:
+            raise ValueError("GITHUB_TREE_CHECKOUT_READ_FAILED:" + args[0])
+        return result.stdout
+
+    head = git("rev-parse", "--verify", "HEAD^{commit}").decode("ascii").strip()
+    if head != github_sha:
+        raise ValueError("GITHUB_TREE_SHA_MISMATCH")
+    tree_sha = git("rev-parse", "--verify", f"{github_sha}^{{tree}}").decode("ascii").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", tree_sha):
+        raise ValueError("GITHUB_TREE_OBJECT_SHA_INVALID")
+
+    # NUL framing preserves tabs, newlines and UTF-8 filenames; never walk
+    # the filesystem, follow symlinks/submodules or omit directory entries.
+    raw = git("ls-tree", "--full-tree", "-r", "-t", "-z", tree_sha)
+    if raw and not raw.endswith(b"\0"):
+        raise ValueError("GITHUB_TREE_INCOMPLETE")
+    entries = []
+    seen = set()
+    mode_types = {
+        "040000": "tree", "100644": "blob", "100755": "blob",
+        "120000": "blob", "160000": "commit",
+    }
+    for record in raw.split(b"\0")[:-1]:
+        try:
+            meta, name = record.split(b"\t", 1)
+            mode, kind, oid = meta.decode("ascii").split(" ")
+            path = name.decode("utf-8", errors="strict")
+        except (ValueError, UnicodeError):
+            raise ValueError("GITHUB_TREE_ENTRY_INVALID") from None
+        if (mode_types.get(mode) != kind
+                or not re.fullmatch(r"[0-9a-f]{40}", oid)
+                or any(part in {"", ".", ".."} for part in path.split("/"))
+                or path in seen):
+            raise ValueError("GITHUB_TREE_ENTRY_INVALID")
+        seen.add(path)
+        entries.append({"path": path, "mode": mode, "type": kind, "sha": oid})
+    return {"sha": github_sha, "root_tree_sha": tree_sha, "truncated": False,
+            "tree": entries}
+
+
+def snapshot_checkout_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--checkout", required=True, type=Path)
+    parser.add_argument("--github-sha", required=True)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args(argv)
+    try:
+        snapshot = snapshot_checkout_tree(args.checkout, args.github_sha)
+    except (ValueError, OSError) as exc:
+        parser.exit(2, str(exc) + "\n")
+    args.output.write_text(
+        json.dumps(snapshot, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    print(f"GITHUB_TREE_CHECKOUT_EXACT:entries={len(snapshot['tree'])}:"
+          f"commit={snapshot['sha']}:tree={snapshot['root_tree_sha']}")
+    return 0
 
 
 def _load(path: str) -> Any:
@@ -373,4 +452,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["snapshot-checkout"]:
+        raise SystemExit(snapshot_checkout_main(sys.argv[2:]))
     raise SystemExit(main())
