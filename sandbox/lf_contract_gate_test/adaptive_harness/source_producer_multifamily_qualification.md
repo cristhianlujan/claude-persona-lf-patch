@@ -47,3 +47,19 @@ Success `PRIVATE_DOCUMENT_READBACK_READY` returns only execution_id, source_sha2
 This increment is a candidate **readback** bridge, not end-to-end delivery. The native consumer still needs authorised private-session delivery into resolved_evidence and D03 bound to the same RUN/occurrence, with receipt verification before step 50; the public validation manifest must not carry any document bytes. The operational catalogue/qualification and deployment remain unapproved. Preserve the existing cursor, no readmission or pilot run until eligibility is proven. This section is the API contract for the candidate only; update the operative consumption index on activation, not by copying an unqualified guide.
 
 Pre-admission recovery: PASE 52806925457 passed on e6c8435; PG17 52806925652 first attempt rejected the qualification metadata (criterion longer than 100 characters). The corrected rubric fits the existing guard. The second attempt is not a semantic qualification because the existing native receiver intentionally runs only on attempt 1. No guard, workflow, fixture authority or previous verdict is changed.
+
+### Exact-source qualification recovery — existing #6058 precedent
+
+PG17 run 52807988042 job 163462188348 stopped before admission at `NATIVE_SOURCE_WORKTREE_MISMATCH`: the existing receiver applies the committed sandbox patch to the runner script before prepare_steps compares source paths byte-for-byte. This is the same boundary documented and recovered in merged #6058: retain the committed Python source as the review object, pin its blob/digest and review its actual diff and test contract; the separately committed sandbox patch and tests are the immutable native evidence paths. Do not weaken prepare_steps, modify the workflow, or treat the patched file as committed material.
+
+Independent offline replay from exact GitHub connector bytes at `1391e75a62a9eb60c7a6c8706088968171a91782` (all blobs compared with git hash-object):
+
+| Material | Git blob | SHA-256 |
+|---|---|---|
+| scripts/lf_profile_native_resume.py (committed) | 33c6d60483280ad096bf4d627cb866397737aaba | effc396a8f0d0a329584c22f2fe451f971263617a51a91b4428d96a354b3ea68 |
+| native_resume_candidate.patch | d9198bbfe8b2089a831407bd29f471d379c8bf5f | 55129fda659b74776b4f612ffa872d1fc6fa35db548aca94186a271d0d26d8a9 |
+| Python worktree after exact git apply (not a committed source) | derivation only | 4a711817d9dd78f3e4f59acf929b6b464733c19dbfcf110bc6d7e784c5a23945 |
+
+`git apply --check` and `git apply` passed. AST parity for `valid_private_document_ref`, `private_source_repository`, and `run_private_document_reference` (three exact functions) passed. The existing new focal unit `test_private_document_input_uses_existing_transport_and_never_emits_bytes` executed once per committed/materialized script: both PASS, including request parsing, untrusted extra path, success readback and unexpected content denial. Offline isolation loaded only the actual `is_p5` function and schema constants from the pinned SALY executor to avoid unrelated rendering dependencies; no mocked predicate or private source. This is a focal test, not the complete repo test suite or an installed provider read. Both Python variants and the exact source-bound TypeScript tests remain within review; the judge must verify the pinned script in the current immutable head through GitHub and review its actual diff (not infer correctness from the sandbox derivation).
+
+The unchanged runtime blob and patch must be rechecked on the successor head, and exact-head PASE/PG17 and existing native judge must be read back before claiming local candidate qualification. This does not admit scope/catalogue, supply bytes to the consuming native session, or persist a D03/Ledger receipt. No prior PASS is transferred to the new occurrence.
