@@ -19,7 +19,7 @@ v05_pair = v05["v05_pair"]
 runtime_validate = v05["runtime_validate"]
 closure_proof = v05["closure_proof"]
 V04_PROCESS_FIXTURE = v05["V04_PROCESS_FIXTURE"]
-schema_validator = Draft7Validator(json.loads((ROOT / "schemas" / "output.schema.json").read_text()))
+schema_validator = Draft7Validator(json.loads((ROOT / "schemas" / "output.schema.json").read_text(encoding="utf-8")))
 
 V05 = "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5"
 V06 = "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"

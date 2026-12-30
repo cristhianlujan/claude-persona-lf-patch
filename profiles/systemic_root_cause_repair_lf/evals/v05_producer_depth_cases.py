@@ -23,7 +23,7 @@ runtime_validate = v04["runtime_validate"]
 runtime_semantic_utility = v04["runtime_semantic_utility"]
 V04_PROCESS_FIXTURE = v04["process"]
 closure_proof = v04["closure_proof"]
-schema_validator = Draft7Validator(json.loads((ROOT / "schemas" / "output.schema.json").read_text()))
+schema_validator = Draft7Validator(json.loads((ROOT / "schemas" / "output.schema.json").read_text(encoding="utf-8")))
 
 V04 = "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_4"
 V05 = "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5"
@@ -244,10 +244,10 @@ u = runtime_semantic_utility.evaluate(weak, weak_gate, ea)
 check("V05_AUDIT_WEAK_CAUSALITY_BLOCKED_BY_SEMANTIC_UTILITY", u["status"] != "PASS", u.get("blocking_codes"))
 
 # 19-22. V0.5 integration parity.
-main_contract_text = (ROOT / "contracts" / "main_contract.md").read_text()
-semantic_judge_text = (ROOT / "judges" / "systemic_root_cause_semantic_judge.md").read_text()
-quality_handoff = json.loads((ROOT / "handoffs" / "to_quality_pack.handoff.json").read_text())
-runtime_binding = json.loads((ROOT / "contracts" / "runtime_binding.json").read_text())
+main_contract_text = (ROOT / "contracts" / "main_contract.md").read_text(encoding="utf-8")
+semantic_judge_text = (ROOT / "judges" / "systemic_root_cause_semantic_judge.md").read_text(encoding="utf-8")
+quality_handoff = json.loads((ROOT / "handoffs" / "to_quality_pack.handoff.json").read_text(encoding="utf-8"))
+runtime_binding = json.loads((ROOT / "contracts" / "runtime_binding.json").read_text(encoding="utf-8"))
 
 check(
     "V05_MAIN_CONTRACT_COMPATIBLE",

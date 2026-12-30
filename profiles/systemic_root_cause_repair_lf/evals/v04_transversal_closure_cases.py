@@ -18,7 +18,7 @@ runtime_semantic_utility = fixture["runtime_semantic_utility"]
 closure_proof = fixture["closure_proof"]
 valid_pair = fixture["valid_pair"]
 
-schema = json.loads((ROOT / "schemas" / "output.schema.json").read_text())
+schema = json.loads((ROOT / "schemas" / "output.schema.json").read_text(encoding="utf-8"))
 schema_validator = Draft7Validator(schema)
 V04 = "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_4"
 
@@ -320,8 +320,8 @@ assert_runtime_code(
     "already_resolved_requires_no_active_failure",
 )
 
-skill = (ROOT / "SKILL.md").read_text()
-judge = (ROOT / "judges" / "systemic_root_cause_semantic_judge.md").read_text()
+skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+judge = (ROOT / "judges" / "systemic_root_cause_semantic_judge.md").read_text(encoding="utf-8")
 for token in (
     "NO_REPAIR_REQUIRED",
     "quantitative_decisions",
@@ -340,7 +340,7 @@ quality_spec = importlib.util.spec_from_file_location("srcr_v04_quality", VALIDA
 quality = importlib.util.module_from_spec(quality_spec)
 assert quality_spec and quality_spec.loader
 quality_spec.loader.exec_module(quality)
-quality_schema = json.loads((ROOT / "schemas" / "quality_receipt.schema.json").read_text())
+quality_schema = json.loads((ROOT / "schemas" / "quality_receipt.schema.json").read_text(encoding="utf-8"))
 quality_schema_validator = Draft7Validator(quality_schema)
 
 qc, qe = v04_pair()

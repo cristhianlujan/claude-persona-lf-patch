@@ -12,7 +12,7 @@ import closure_proof
 import runtime_validate
 import runtime_semantic_utility
 
-BASE = json.loads((ROOT / "examples/good_output.json").read_text())
+BASE = json.loads((ROOT / "examples/good_output.json").read_text(encoding="utf-8"))
 
 def make_manifest():
     return {

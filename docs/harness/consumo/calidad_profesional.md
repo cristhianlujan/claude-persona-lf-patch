@@ -52,6 +52,8 @@ Si la ejecución no aparece, no terminó, no es de un perfil o no fue nombrada. 
 
 ## Ciclo y aprendizaje
 
+**Reparador · verificación de parada prematura.** El caso V0.5 comprueba el título exacto del juicio semántico y el código `PREMATURE_DESIGN_BLOCKING`. La lectura de las fuentes de la cadena V0.3–V0.6 usa UTF-8 explícito para conservar los caracteres del contrato en Windows y Linux. Reproducir con `python profiles/systemic_root_cause_repair_lf/evals/v06_edge_closure_cases.py` y la dependencia `jsonschema`. La prueba acredita la presencia de la regla en la fuente fijada. El juicio del caso pertenece al procedimiento vigente.
+
 Proponer datos por tipo, fijar fuente, ejecutar pruebas, revisar y versionar por PR. Conservar históricos y retirar de la selección al sustituir. Reversión por retirada del paquete. Sin espera ni promoción automática. La prueba quote reutiliza el contrato sin cambios de código.
 
 EKB pendiente por ESCRITURA_BASE_CONOCIMIENTO_LF y PRE_EKB_GATE con deduplicación y readback vía Train. Evidencia en reports.json y cases.json de ambas ejecuciones.
