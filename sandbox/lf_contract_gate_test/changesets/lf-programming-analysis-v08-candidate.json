@@ -1,0 +1,19 @@
+{
+  "solution_ref": "lf-programming-analysis-v08-candidate",
+  "paths": {
+    "skills/programming_analysis/SKILL.md": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/contracts/evolution_candidate_v08.json": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/runtime/entregar_candidato.py": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/evals/test_evolution_candidate.py": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/runtime/readiness/__init__.py": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/runtime/readiness/ficha_checklist_v1.json": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/runtime/readiness/ficha_readiness.py": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/runtime/readiness/ficha_readiness_vocab_v1.json": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/runtime/readiness/ficha_request_readiness.py": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/runtime/readiness/pending_decisions.py": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/runtime/readiness/pending_decisions_v1.json": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/contracts/evolution_lineage_v08.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-programming-analysis-v08-candidate.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_programming_analysis_successor.py": "TRANSVERSAL_ASSETS"
+  }
+}

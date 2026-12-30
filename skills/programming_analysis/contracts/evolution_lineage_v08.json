@@ -1,0 +1,53 @@
+{
+  "source_commit": "2d2ab745a8e594dcfd7095b6456de1cd4af3b958",
+  "status": "CANDIDATE_SOURCE_ONLY",
+  "source_rows": [
+    {
+      "source": "analysis/host/ficha_readiness.py",
+      "git_blob": "c3b8cc3bc6c0cb1d41ce788436b7187f0c8265c7",
+      "native_path": "runtime/readiness/ficha_readiness.py",
+      "sha256": "68564b1d49206389512592ece0ba0c2408e6e0a9053acc7ba2372921df2d7856",
+      "disposition": "adapted pure functions"
+    },
+    {
+      "source": "analysis/host/ficha_request_readiness.py",
+      "git_blob": "530e5aa57cb86038751919f0efde5c7a8fa39b68",
+      "native_path": "runtime/readiness/ficha_request_readiness.py",
+      "sha256": "8727eb1cbdfb453eb620e038deb8a2fdff4f5eb9f4e2ff4b3e88a89a50ddf058",
+      "disposition": "preserved bytes"
+    },
+    {
+      "source": "analysis/host/ficha_readiness_vocab_v1.json",
+      "git_blob": "13075ee89d954bf6a915448528261f214b3f6100",
+      "native_path": "runtime/readiness/ficha_readiness_vocab_v1.json",
+      "sha256": "b6a34f2f7ba6bdaeba255540f15a401ff71c579f1ff7412806dd36c7d84fd33a",
+      "disposition": "preserved bytes"
+    },
+    {
+      "source": "analysis/host/ficha_checklist_v1.json",
+      "git_blob": "7580492944ce21b620ce566228a2ecf910f7e2a1",
+      "native_path": "runtime/readiness/ficha_checklist_v1.json",
+      "sha256": "dd29c0f619f2c479ad21aa5358f9d933e1de2a7f8c8e8b1364a2d7b7cc1b609b",
+      "disposition": "preserved bytes"
+    },
+    {
+      "source": "analysis/host/deferred_items.py",
+      "git_blob": "e510bd47603b9ee2536bd70635ed125d3a421068",
+      "disposition": "sandbox-only deferred decision logic not adopted; candidate blocks until LF authority"
+    },
+    {
+      "source": "analysis/a9/pending_decisions.py",
+      "git_blob": "0531008e174e03ac170a732bf6f063579518594b",
+      "native_path": "runtime/readiness/pending_decisions.py",
+      "sha256": "daf4f93ca64923d0e65f2601bf521f268ff294e29781a51ee8884d84915b66ec",
+      "disposition": "preserved bytes"
+    },
+    {
+      "source": "analysis/a9/pending_decisions_v1.json",
+      "git_blob": "e7e9add61a02f5ceb30a584117618a884f08142a",
+      "native_path": "runtime/readiness/pending_decisions_v1.json",
+      "sha256": "d3f6908ec4403dc68a2fe80a8048eb35f3f9d916bc980c41cfae6283fa3102fc",
+      "disposition": "preserved bytes"
+    }
+  ]
+}

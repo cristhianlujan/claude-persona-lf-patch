@@ -124,3 +124,7 @@ El repositorio de Paulo y este son públicos. No subir a ninguno fichas, trazas,
 - Que una regla esté a medias lo anota quien analiza y lo busca la pregunta 4; ningún programa lo descubre solo.
 - Una decisión citada no se puede comprobar en la base. La entrega las lista para que se revisen.
 - El validador de Paulo no conoce algunos elementos, como tablas y avisos de datos. La entrega los lista en `sin_revisar`: revisarlos a mano.
+
+## Sucesor v0.8 — ensayo aislado, no habilitado
+
+La revisión candidata `contracts/evolution_candidate_v08.json` separa la lectura oficial, la consolidación de perfiles, la validación local, D07, Quality Pack, el juez 70 y la entrega privada. `runtime/entregar_candidato.py` ensaya la preparación sin checkout de Paulo; reutiliza los siete controles LF y las funciones de checklist de la fuente fijada, con imports locales. No reemplaza el contrato v0.7, no habilita una ruta de ejecución y no emite un juicio. Las omisiones sin origen o una decisión diferida sin autoridad LF bloquean la candidatura. La cobertura se prueba sin datos privados en el repositorio.
