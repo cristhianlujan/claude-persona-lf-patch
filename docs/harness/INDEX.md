@@ -41,6 +41,8 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | Proponer una regla nueva o un cambio, sin publicarla | [proponer_una_regla.md](consumo/proponer_una_regla.md#camino-normal) | Issue con lf-profile-resume-governed |
 | Corregir una propuesta rechazada | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) | Issue con lf-profile-resume-governed |
 | Corregir una candidata devuelta de una regla ya publicada | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) | Issue con lf-profile-resume-governed |
+| Revisar reglas de un módulo antes de proponer | [proponer_una_regla.md](consumo/proponer_una_regla.md#revisión-previa-local) | Programa local, sin envío |
+| Preparar el siguiente paso de las reglas de un módulo | [proponer_una_regla.md](consumo/proponer_una_regla.md#siguiente-paso-local) | Programa local, sin envío |
 | Juzgar una regla candidata | [reglas_como_datos.md](consumo/reglas_como_datos.md#15-acción-juzgar) | Issue con lf-profile-resume-governed |
 | Publicar una regla | [reglas_como_datos.md](consumo/reglas_como_datos.md#16-acción-promover) | Issue con lf-profile-resume-governed |
 | Deprecar una regla | [reglas_como_datos.md](consumo/reglas_como_datos.md#17-acción-deprecar) | Issue con lf-profile-resume-governed |

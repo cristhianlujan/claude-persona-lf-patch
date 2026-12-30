@@ -569,26 +569,31 @@ async function trustedSkillContext(
     } catch {
       return { error: blocked("SKILL_UPDATE_OWNER_README_INVALID", 409) };
     }
-    // A historical citation is not an owner declaration. Require one explicit
-    // line declaring the governing asset, rather than a mere code occurrence.
-    const ownerMatch = content.match(/(?:^|\n)\s*(?:[-*]\s*)?(ACT-[0-9]{4,})\s+is\s+the\s+governing\s+asset\b/i)
-      ?? content.match(/(?:^|\n)\s*(?:[-*]\s*)?(?:source|governing)\s+authority\s*:\s*(ACT-[0-9]{4,})\b/i);
-    // Exact bootstrap READMEs for the two owner-authorized repair targets.
-    // Not an authority grant: SQL must independently match the Train-backed
-    // owner receipt, current target blob, and canonical creation/legacy proof.
-    const bootstrapOwner =
-      (targetCode === "ACT-0043" && root === "skills/skill_creator" &&
-       readmeSha === "f1e27d68ad593ce48a4ff9fc0b5146cdbf830fa2" &&
-       content.includes("Operational identity: ACT-0043 — SKILL_CREATOR_LF_20260517_v0.2_CANDIDATO") &&
-       content.includes("Historical provenance only: ACT-0045")) ||
-      (targetCode === "LF_JUDGE_UPDATER" && root === "skills/lf_judge_updater" &&
-       readmeSha === "31bbc41b863dc9ffdf07aeae788cdd367f2b3319" &&
-       content.includes("ACT-0043 child EXEC-SKILL-4F7370443A29DBD6."));
-    if (ownerMatch?.[1]?.toUpperCase() !== targetCode && !bootstrapOwner) {
+    // An explicit owner declaration is not a historical citation. Named
+    // skills may declare the code in the README title or authority line.
+    const declarations = [
+      ...content.matchAll(/(?:^|\n)\s*(?:[-*]\s*)?([A-Z][A-Z0-9_-]{3,159})\s+is\s+the\s+governing\s+asset\b/gi),
+      // A related authority that governs another workflow is not the pack owner.
+      ...content.matchAll(/(?:^|\n)\s*(?:[-*]\s*)?([A-Z][A-Z0-9_-]{3,159})\s+governs[^\r\n]+\bas\s+CANDIDATE\s*\/\s*READ_ONLY\b/g),
+      ...content.matchAll(/(?:^|\n)\s*(?:[-*]\s*)?(?:source|governing)\s+authority\s*:\s*([A-Z][A-Z0-9_-]{3,159})\b/gi),
+      ...content.matchAll(/(?:^|\n)\s*Operational identity:\s*([A-Z][A-Z0-9_-]{3,159})\b/gi),
+      ...content.matchAll(/(?:^|\n)#\s+([A-Z][A-Z0-9_-]{3,159})(?=\s*(?:[·:]|$))/gm),
+    ].map(m=>m[1].toUpperCase());
+    if (declarations.some(code=>code!==targetCode)) {
       return { error: blocked("SKILL_UPDATE_OWNER_DECLARATION_MISMATCH", 409) };
     }
+    // Read the registered package entrypoint at the same immutable main.
+    // Absence of a declaration can only be accepted by the existing SQL
+    // owner gate against its registry pin. The caller does not grant ownership.
+    let skillBlob = targetPath===root+"/SKILL.md" ? blob : null;
+    if (!skillBlob && !fileSet) {
+      const sf=await githubGet(fetchFn, `/repos/${config.repository}/contents/${root}/SKILL.md?ref=${mainSha}`);
+      const sd=sf.data as Payload|null;
+      if (sf.ok && sd?.type==="file" && typeof sd.sha==="string" && SHA40_RE.test(sd.sha)) skillBlob=sd.sha;
+    }
     githubOwner = { asset_code: targetCode, root_path: root,
-      readme_path: readmePath, readme_blob_sha: readmeSha, main_sha: mainSha };
+      readme_path: readmePath, readme_blob_sha: readmeSha, main_sha: mainSha,
+      declared_asset_code: declarations.length ? targetCode : null, skill_blob_sha: skillBlob };
   }
   return { context: { main_sha: mainSha, target_blob_sha: blob, ...(fileSet?{file_set:fileSet}:{}), caller: { ...callerIdentity },
     ...(githubOwner ? { github_owner: githubOwner } : {}) } };
