@@ -123,48 +123,14 @@ jobs:
               )
           PY
 
-      - name: Fetch exact public Git tree with bounded rate-limit backoff
+      - name: Read exact Git tree from existing checkout
         shell: bash
         run: |
           set -euo pipefail
-          url="https://api.github.com/repos/${GITHUB_REPOSITORY}/git/trees/${GITHUB_SHA}?recursive=1"
-          body="$RUNNER_TEMP/git_tree.json"
-          headers="$RUNNER_TEMP/git_tree.headers"
-          status=""
-          for attempt in 1 2 3 4; do
-            status="$(
-              curl --silent --show-error \
-                -D "$headers" \
-                -o "$body" \
-                -w '%{http_code}' \
-                -H 'Accept: application/vnd.github+json' \
-                -H 'X-GitHub-Api-Version: 2022-11-28' \
-                "$url"
-            )"
-            if [[ "$status" == "200" ]]; then
-              break
-            fi
-            if [[ "$status" != "403" && "$status" != "429" ]]; then
-              echo "GITHUB_TREE_FETCH_FAILED:http=$status"
-              exit 1
-            fi
-            if [[ "$attempt" == "4" ]]; then
-              echo "GITHUB_TREE_RATE_LIMIT_EXHAUSTED:http=$status"
-              exit 1
-            fi
-            sleep "$((2 ** attempt))"
-          done
-          python3 - "$body" "$GITHUB_SHA" <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-
-          payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-          if payload.get("sha") != sys.argv[2]:
-              raise SystemExit("GITHUB_TREE_SHA_MISMATCH")
-          if payload.get("truncated") is True:
-              raise SystemExit("GITHUB_TREE_TRUNCATED")
-          PY
+          python3 "$DETECTOR_PATH" snapshot-checkout \
+            --checkout "$GITHUB_WORKSPACE" \
+            --github-sha "$GITHUB_SHA" \
+            --output "$RUNNER_TEMP/git_tree.json"
 
       - name: Run external currentness detector
         shell: bash

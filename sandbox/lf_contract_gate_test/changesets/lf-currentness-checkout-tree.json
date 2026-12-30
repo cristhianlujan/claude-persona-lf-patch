@@ -1,0 +1,10 @@
+{
+  "solution_ref": "lf-currentness-checkout-tree",
+  "paths": {
+    ".github/workflows/lf-external-currentness-detector.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/transversal_assets/global_technical_inventory/detect_external_currentness_v1.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/global_technical_inventory/test_detect_external_currentness_v1.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/adaptive_harness/external_currentness_checkout_tree_qualification.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-currentness-checkout-tree.json": "CHANGESET_MANIFEST"
+  }
+}
