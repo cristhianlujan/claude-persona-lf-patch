@@ -1,0 +1,10 @@
+{
+  "solution_ref": "lf-ci-migration-parity-snapshot-normalization-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/nucleo_ci/migration_parity_normalization_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-ci-migration-parity-snapshot-normalization-v1.json": "CHANGESET_MANIFEST",
+    "supabase/migrations/20261230063704_lf_ci_migration_parity_snapshot_normalization_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/adaptive_harness/pg05_parity_normalization_qualification.md": "RUNTIME_TESTING"
+  }
+}
