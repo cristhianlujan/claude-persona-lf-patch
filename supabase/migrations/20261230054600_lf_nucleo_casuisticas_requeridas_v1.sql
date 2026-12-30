@@ -113,4 +113,137 @@ DECLARE f regprocedure; d text; BEGIN
          jsonb_build_object('casuistica','SOBRE_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.EV_MUESTRA','mas',1)),'esperado',true))));$n$);
  EXECUTE d;
 END $evalfixture$;
+
+-- Alinear los demás fixtures de propuesta; nunca alterar las migraciones históricas.
+DO $otherfixtures$
+DECLARE f regprocedure; d text; BEGIN
+ f:='lf_ops.nucleo_contrato_verificar_v1()'::regprocedure; d:=pg_get_functiondef(f);
+ IF strpos(d,$old$        jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false)));$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$        jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false)));$old$,$new$        jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false),
+        jsonb_build_object('casuistica','SOBRE_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',1)),'esperado',true)));$new$);
+ EXECUTE d;
+ f:='lf_ops.nucleo_autotest_alcance_inverso_v1()'::regprocedure; d:=pg_get_functiondef(f);
+ IF strpos(d,$old$    'pruebas',jsonb_build_array(jsonb_build_object('entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS')),'esperado',true),
+    jsonb_build_object('entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false)));$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$    'pruebas',jsonb_build_array(jsonb_build_object('entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS')),'esperado',true),
+    jsonb_build_object('entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false)));$old$,$new$    'pruebas',jsonb_build_array(jsonb_build_object('casuistica','EN_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS')),'esperado',true),
+    jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false),
+    jsonb_build_object('casuistica','SOBRE_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',1)),'esperado',true)));$new$);
+ EXECUTE d;
+ f:='lf_ops.nucleo_autotest_calculo_v1()'::regprocedure; d:=pg_get_functiondef(f);
+ IF strpos(d,$old$        jsonb_build_object('entrada',jsonb_build_object('zzt_items','[{"monto":10.555},{"monto":4.25}]'::jsonb),'esperado',14.80),
+        jsonb_build_object('entrada',jsonb_build_object('zzt_items','[]'::jsonb),'esperado',0)));$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$        jsonb_build_object('entrada',jsonb_build_object('zzt_items','[{"monto":10.555},{"monto":4.25}]'::jsonb),'esperado',14.80),
+        jsonb_build_object('entrada',jsonb_build_object('zzt_items','[]'::jsonb),'esperado',0)));$old$,$new$        jsonb_build_object('casuistica','VALOR_TIPICO','entrada',jsonb_build_object('zzt_items','[{"monto":10.555},{"monto":4.25}]'::jsonb),'esperado',14.80),
+        jsonb_build_object('casuistica','VALOR_BORDE','entrada',jsonb_build_object('zzt_items','[]'::jsonb),'esperado',0)));$new$);
+ EXECUTE d;
+ f:='lf_ops.nucleo_autotest_profundidad_v1()'::regprocedure; d:=pg_get_functiondef(f);
+ IF strpos(d,$old$      r := lf_ops.nucleo_regla_proponer_v1(k.payload || jsonb_build_object('codigo', k.codigo, 'clave', lower(replace(k.codigo,'-','_'))));
+      IF r->>'resultado' <> 'CANDIDATA' THEN RAISE EXCEPTION 'NUCLEO_AUTOTEST_FALLA: % no entró (%)', k.caso, r; END IF;$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$      r := lf_ops.nucleo_regla_proponer_v1(k.payload || jsonb_build_object('codigo', k.codigo, 'clave', lower(replace(k.codigo,'-','_'))));
+      IF r->>'resultado' <> 'CANDIDATA' THEN RAISE EXCEPTION 'NUCLEO_AUTOTEST_FALLA: % no entró (%)', k.caso, r; END IF;$old$,$new$      r := lf_ops.nucleo_regla_proponer_v1(k.payload || jsonb_build_object('codigo', k.codigo, 'clave', lower(replace(k.codigo,'-','_'))));
+      IF k.falta IS NOT NULL THEN
+        IF r->>'resultado' <> 'RECHAZADA' OR NOT EXISTS (
+          SELECT 1 FROM jsonb_array_elements(r->'controles') x
+          WHERE x->>'control'='Casuísticas requeridas' AND NOT (x->>'ok')::boolean
+            AND position(k.falta IN x->>'detalle')>0 AND position(k.no_debe IN x->>'detalle')=0
+        ) THEN RAISE EXCEPTION 'NUCLEO_AUTOTEST_FALLA: % debe rechazarse por la cobertura faltante (%)', k.caso,r; END IF;
+        v_n := v_n+1;
+        CONTINUE;
+      END IF;
+      IF r->>'resultado' <> 'CANDIDATA' THEN RAISE EXCEPTION 'NUCLEO_AUTOTEST_FALLA: % no entró (%)', k.caso, r; END IF;$new$);
+ EXECUTE d;
+ f:='lf_ops.nucleo_autotest_evaluacion_v1()'::regprocedure; d:=pg_get_functiondef(f);
+ IF strpos(d,$old$  base jsonb; r jsonb; e jsonb; h text; ok boolean; pts jsonb; pts_bajo jsonb; jui jsonb;$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$  base jsonb; r jsonb; e jsonb; h text; ok boolean; pts jsonb; pts_bajo jsonb; jui jsonb;$old$,$new$  base jsonb; r jsonb; e jsonb; h text; ok boolean; pts jsonb; pts_bajo jsonb; jui jsonb;
+  casuisticas_antes jsonb;$new$);
+ IF strpos(d,$old$BEGIN
+  BEGIN
+    PERFORM lf_ops.nucleo_autotest_datos_v1();$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$BEGIN
+  BEGIN
+    PERFORM lf_ops.nucleo_autotest_datos_v1();$old$,$new$BEGIN
+  SELECT jsonb_agg(to_jsonb(k) ORDER BY k.codigo) INTO casuisticas_antes FROM lf_ops.nucleo_casuisticas k;
+  -- Una excepción entre retirada y restitución debe deshacer incluso la retirada.
+  BEGIN
+    UPDATE lf_ops.nucleo_casuisticas SET estado='RETIRADA' WHERE codigo='SOBRE_EL_LIMITE' AND estado='ACTIVA';
+    IF NOT FOUND THEN RAISE EXCEPTION 'AUTOTEST_ROLLBACK_FIXTURE_MISSING'; END IF;
+    RAISE EXCEPTION 'AUTOTEST_FORCED_MIDWAY';
+  EXCEPTION WHEN others THEN
+    IF SQLERRM <> 'AUTOTEST_FORCED_MIDWAY' THEN RAISE; END IF;
+  END;
+  IF (SELECT jsonb_agg(to_jsonb(k) ORDER BY k.codigo) FROM lf_ops.nucleo_casuisticas k) IS DISTINCT FROM casuisticas_antes THEN
+    RAISE EXCEPTION 'AUTOTEST_CASUISTICAS_ROLLBACK_LEAK'; END IF;
+  BEGIN
+    PERFORM lf_ops.nucleo_autotest_datos_v1();$new$);
+ IF strpos(d,$old$  RETURN 'EVALUACION 23/23';$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$  RETURN 'EVALUACION 23/23';$old$,$new$  IF (SELECT jsonb_agg(to_jsonb(k) ORDER BY k.codigo) FROM lf_ops.nucleo_casuisticas k) IS DISTINCT FROM casuisticas_antes THEN
+    RAISE EXCEPTION 'AUTOTEST_CASUISTICAS_ROLLBACK_LEAK'; END IF;
+  RETURN 'EVALUACION 23/23';$new$);
+ EXECUTE d;
+ f:='saly.nucleo_contrato_verificar_v1()'::regprocedure; d:=pg_get_functiondef(f);
+ IF strpos(d,$old$        jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false)));$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$        jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false)));$old$,$new$        jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false),
+        jsonb_build_object('casuistica','SOBRE_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',1)),'esperado',true)));$new$);
+ EXECUTE d;
+ f:='saly.nucleo_autotest_alcance_inverso_v1()'::regprocedure; d:=pg_get_functiondef(f);
+ IF strpos(d,$old$    'pruebas',jsonb_build_array(jsonb_build_object('entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS')),'esperado',true),
+    jsonb_build_object('entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false)));$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$    'pruebas',jsonb_build_array(jsonb_build_object('entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS')),'esperado',true),
+    jsonb_build_object('entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false)));$old$,$new$    'pruebas',jsonb_build_array(jsonb_build_object('casuistica','EN_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS')),'esperado',true),
+    jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false),
+    jsonb_build_object('casuistica','SOBRE_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',1)),'esperado',true)));$new$);
+ EXECUTE d;
+ f:='saly.nucleo_autotest_calculo_v1()'::regprocedure; d:=pg_get_functiondef(f);
+ IF strpos(d,$old$        jsonb_build_object('entrada',jsonb_build_object('zzt_items','[{"monto":10.555},{"monto":4.25}]'::jsonb),'esperado',14.80),
+        jsonb_build_object('entrada',jsonb_build_object('zzt_items','[]'::jsonb),'esperado',0)));$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$        jsonb_build_object('entrada',jsonb_build_object('zzt_items','[{"monto":10.555},{"monto":4.25}]'::jsonb),'esperado',14.80),
+        jsonb_build_object('entrada',jsonb_build_object('zzt_items','[]'::jsonb),'esperado',0)));$old$,$new$        jsonb_build_object('casuistica','VALOR_TIPICO','entrada',jsonb_build_object('zzt_items','[{"monto":10.555},{"monto":4.25}]'::jsonb),'esperado',14.80),
+        jsonb_build_object('casuistica','VALOR_BORDE','entrada',jsonb_build_object('zzt_items','[]'::jsonb),'esperado',0)));$new$);
+ EXECUTE d;
+ f:='saly.nucleo_autotest_profundidad_v1()'::regprocedure; d:=pg_get_functiondef(f);
+ IF strpos(d,$old$      r := saly.nucleo_regla_proponer_v1(k.payload || jsonb_build_object('codigo', k.codigo, 'clave', lower(replace(k.codigo,'-','_'))));
+      IF r->>'resultado' <> 'CANDIDATA' THEN RAISE EXCEPTION 'NUCLEO_AUTOTEST_FALLA: % no entró (%)', k.caso, r; END IF;$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$      r := saly.nucleo_regla_proponer_v1(k.payload || jsonb_build_object('codigo', k.codigo, 'clave', lower(replace(k.codigo,'-','_'))));
+      IF r->>'resultado' <> 'CANDIDATA' THEN RAISE EXCEPTION 'NUCLEO_AUTOTEST_FALLA: % no entró (%)', k.caso, r; END IF;$old$,$new$      r := saly.nucleo_regla_proponer_v1(k.payload || jsonb_build_object('codigo', k.codigo, 'clave', lower(replace(k.codigo,'-','_'))));
+      IF k.falta IS NOT NULL THEN
+        IF r->>'resultado' <> 'RECHAZADA' OR NOT EXISTS (
+          SELECT 1 FROM jsonb_array_elements(r->'controles') x
+          WHERE x->>'control'='Casuísticas requeridas' AND NOT (x->>'ok')::boolean
+            AND position(k.falta IN x->>'detalle')>0 AND position(k.no_debe IN x->>'detalle')=0
+        ) THEN RAISE EXCEPTION 'NUCLEO_AUTOTEST_FALLA: % debe rechazarse por la cobertura faltante (%)', k.caso,r; END IF;
+        v_n := v_n+1;
+        CONTINUE;
+      END IF;
+      IF r->>'resultado' <> 'CANDIDATA' THEN RAISE EXCEPTION 'NUCLEO_AUTOTEST_FALLA: % no entró (%)', k.caso, r; END IF;$new$);
+ EXECUTE d;
+ f:='saly.nucleo_autotest_evaluacion_v1()'::regprocedure; d:=pg_get_functiondef(f);
+ IF strpos(d,$old$  base jsonb; r jsonb; e jsonb; h text; ok boolean; pts jsonb; pts_bajo jsonb; jui jsonb;$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$  base jsonb; r jsonb; e jsonb; h text; ok boolean; pts jsonb; pts_bajo jsonb; jui jsonb;$old$,$new$  base jsonb; r jsonb; e jsonb; h text; ok boolean; pts jsonb; pts_bajo jsonb; jui jsonb;
+  casuisticas_antes jsonb;$new$);
+ IF strpos(d,$old$BEGIN
+  BEGIN
+    PERFORM saly.nucleo_autotest_datos_v1();$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$BEGIN
+  BEGIN
+    PERFORM saly.nucleo_autotest_datos_v1();$old$,$new$BEGIN
+  SELECT jsonb_agg(to_jsonb(k) ORDER BY k.codigo) INTO casuisticas_antes FROM saly.nucleo_casuisticas k;
+  -- Una excepción entre retirada y restitución debe deshacer incluso la retirada.
+  BEGIN
+    UPDATE saly.nucleo_casuisticas SET estado='RETIRADA' WHERE codigo='SOBRE_EL_LIMITE' AND estado='ACTIVA';
+    IF NOT FOUND THEN RAISE EXCEPTION 'AUTOTEST_ROLLBACK_FIXTURE_MISSING'; END IF;
+    RAISE EXCEPTION 'AUTOTEST_FORCED_MIDWAY';
+  EXCEPTION WHEN others THEN
+    IF SQLERRM <> 'AUTOTEST_FORCED_MIDWAY' THEN RAISE; END IF;
+  END;
+  IF (SELECT jsonb_agg(to_jsonb(k) ORDER BY k.codigo) FROM saly.nucleo_casuisticas k) IS DISTINCT FROM casuisticas_antes THEN
+    RAISE EXCEPTION 'AUTOTEST_CASUISTICAS_ROLLBACK_LEAK'; END IF;
+  BEGIN
+    PERFORM saly.nucleo_autotest_datos_v1();$new$);
+ IF strpos(d,$old$  RETURN 'EVALUACION 23/23';$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$  RETURN 'EVALUACION 23/23';$old$,$new$  IF (SELECT jsonb_agg(to_jsonb(k) ORDER BY k.codigo) FROM saly.nucleo_casuisticas k) IS DISTINCT FROM casuisticas_antes THEN
+    RAISE EXCEPTION 'AUTOTEST_CASUISTICAS_ROLLBACK_LEAK'; END IF;
+  RETURN 'EVALUACION 23/23';$new$);
+ EXECUTE d;
+END $otherfixtures$;
 COMMIT;
