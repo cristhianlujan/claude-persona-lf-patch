@@ -250,6 +250,10 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 ## 6. Secuencia de construcción (Frente R): estado y siguiente acción
 
+**F · T05 · D06 · espera.** #8583 conserva el mandato de referencia de productor por RUN. La calificación aislada reutiliza la corrección de preadmisión de #8589 y el recibo D06 proyectado a EVALUATE. El fixture se limita al resolver y a su regresión. Pendiente calificación de esta revisión y de la autoridad operacional.
+
+**H · T04 · D06/D07 · espera.** Candidato de recuperación histórica de preadmisión para #8580, #8582 y #8583. Evidencia y límites en [carril Harness](consumo/carril_harness.md#candidato-de-recuperación-de-preadmisión--6045). Pendientes G05, PASE, PG17 y juicio del candidato.
+
 ### Hitos por tramo · corte del 22 de diciembre de 2026, reconciliado el 26 de diciembre
 
 Se cuenta una vez cada resultado indicado en la fila. Son hitos de seguimiento de esta sección, no porcentajes de todo el Harness. Un PR publicado acredita su contenido en main. Para cambios de base se exige además el registro del Train y para operación, el recibo del caso. Las referencias a PR de este resumen corresponden a GitHub en este repositorio.
