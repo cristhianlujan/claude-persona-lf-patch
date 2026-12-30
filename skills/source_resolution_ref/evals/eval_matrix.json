@@ -1,0 +1,62 @@
+{
+  "skill_code": "SOURCE_RESOLUTION_REF",
+  "revision": "0.3.0",
+  "judge": "existing Harness candidate judge; not a new judge",
+  "execution": "PG17 isolated fixture; tests/lf_scope.mjs",
+  "cases": [
+    {
+      "id": "registration",
+      "expected": "Selector disabled, exact manifest and descriptor; revoked EXECUTE",
+      "receipt": "REGISTRATION_DISABLED",
+      "test": "tests/lf_scope.mjs"
+    },
+    {
+      "id": "p5",
+      "expected": "11 selected, 46 omitted, exact social IDs, no generation",
+      "receipt": "P5_SOCIAL_11",
+      "test": "tests/lf_scope.mjs"
+    },
+    {
+      "id": "home",
+      "expected": "COMPLETED with SALY_MEDIUM_UNKNOWN, null selection",
+      "receipt": "HOME_WEB_UNKNOWN",
+      "test": "tests/lf_scope.mjs"
+    },
+    {
+      "id": "lf",
+      "expected": "109 read rows, no selection; 109 SIN_CLASIFICAR",
+      "receipt": "LF_UNCLASSIFIED_109",
+      "test": "tests/lf_scope.mjs"
+    },
+    {
+      "id": "foreign",
+      "expected": "Missing binding, cross business/project/source contract or tampered request",
+      "receipt": "IDENTITY_CONTEXT_OR_PIN_MISMATCH",
+      "test": "tests/lf_scope.mjs"
+    },
+    {
+      "id": "drift",
+      "expected": "Exact context but altered version_ids",
+      "receipt": "IDENTITY_VERSION_SET_DRIFT",
+      "test": "tests/lf_scope.mjs"
+    },
+    {
+      "id": "policy",
+      "expected": "Current policy pin mismatch",
+      "receipt": "IDENTITY_CONTEXT_OR_PIN_MISMATCH",
+      "test": "tests/lf_scope.mjs"
+    }
+  ],
+  "historical": {
+    "commit": "fe22261aaa35ca1ac912d049b8c56bfde2a17453",
+    "pase": 52650588548,
+    "judge": 52650588567,
+    "scope": "historical candidate only"
+  },
+  "pending": [
+    "A05",
+    "A08",
+    "A10"
+  ],
+  "operational_invocation_claimed": false
+}

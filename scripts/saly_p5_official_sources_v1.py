@@ -4,7 +4,10 @@ The harness that runs P5 has no database connection, so a run reads one snapshot
 official sources, exported read-only from Supabase by `export` (psql, PG* environment):
 
 - company_profile: saly.company_profile_v1('SALY-001'), the sealed SALY profile.
-- identity_approved: saly.v_identity_current for SALY-001 (ACTIVE elements, APPROVED versions).
+- identity_approved: saly.v_identity_current for SALY-001 (ACTIVE elements, APPROVED versions), with
+  the media the owner authorized for each one (applies_to). P5 makes social media pieces, so a role
+  reaches the identity only if every element it resolves through is authorized for REDES_SOCIALES,
+  or if it is an approved campaign color whose own rule covers advertising.
 - identity_pending: the campaign and ecosystem candidates the owner chose on 21/12/2026 that are
   still DRAFT/CANDIDATE in the database; every role that uses one says so.
 - brand_logo: the approved primary logo row of saly.brand_assets.
@@ -31,6 +34,8 @@ SCHEMA = "SALY_P5_OFFICIAL_SOURCES_V1"
 PROJECT = "SALY-001"
 SOURCE_LABEL = "SUPABASE_EXPORT_SNAPSHOT"
 PENDING = "PENDING_OWNER_APPROVAL"
+MEDIUM = "REDES_SOCIALES"
+CAMPAIGN_SCOPE = "PUBLICIDAD_CAMPANA"
 LOGO_CODE = "logo.primary.transparent"
 # Owner's choice of 21/12/2026: the approved identity plus the campaign colors. These rows are read
 # from the database as they stand (latest version of each); once a row is APPROVED and ACTIVE its
@@ -80,8 +85,9 @@ QUERIES = {
     "company_profile": "select saly.company_profile_v1('SALY-001')::text",
     "identity_approved": (
         "select coalesce(jsonb_agg(jsonb_build_object('code',element_code,'family',family,"
-        "'version',version_number,'channel',channel_code,'value',value_json->'value') "
-        "order by element_code),'[]'::jsonb)::text from saly.v_identity_current "
+        "'version',c.version_number,'channel',c.channel_code,'value',c.value_json->'value',"
+        "'mediums',v.metadata->'applies_to') order by element_code),'[]'::jsonb)::text "
+        "from saly.v_identity_current c join saly.identity_versions v on v.id=c.version_id "
         "where project_code='SALY-001'"),
     "identity_pending": (
         "select coalesce(jsonb_agg(jsonb_build_object('code',e.code,'status',e.status,"
@@ -195,7 +201,8 @@ def validate_snapshot(snapshot):
     require(s["company_profile"]["value"]["project_code"] == PROJECT, "OFFICIAL_PROFILE_PROJECT")
     approved = s["identity_approved"]["value"]
     require(isinstance(approved, list) and approved and all(
-        isinstance(r, dict) and set(r) == {"code", "family", "version", "channel", "value"} and r["channel"] == "GLOBAL"
+        isinstance(r, dict) and set(r) == {"code", "family", "version", "channel", "value", "mediums"} and r["channel"] == "GLOBAL"
+        and (r["mediums"] is None or (isinstance(r["mediums"], list) and all(isinstance(m, str) for m in r["mediums"])))
         for r in approved) and len({r["code"] for r in approved}) == len(approved), "OFFICIAL_IDENTITY_ROWS")
     pending = s["identity_pending"]["value"]
     require(isinstance(pending, list) and sorted(r.get("code") for r in pending) == sorted(PENDING_CODES) and all(
@@ -347,6 +354,15 @@ def palette(snapshot):
     return roles
 
 
+def authorized_roles(snapshot, roles):
+    """Roles this medium may use, and the ones left out (reported, never silently dropped)."""
+    mediums = {r["code"]: r["mediums"] or [] for r in snapshot["sources"]["identity_approved"]["value"]}
+    campaign = {role for role, rule in campaign_rules(snapshot).items() if rule["scope"] == CAMPAIGN_SCOPE}
+    allowed = {role for role, item in roles.items()
+               if role in campaign or all(MEDIUM in mediums.get(code, []) for code in item["path"])}
+    return allowed, sorted(set(roles) - allowed)
+
+
 def typography(snapshot):
     approved = snapshot["sources"]["identity_approved"]["value"]
     family, _ = _resolve(FONT_FAMILY_CODE, approved)
@@ -392,6 +408,16 @@ def official_identity(identity, snapshot, snapshot_sha256):
         result["campaign_rules"] = {role: {k: v for k, v in rule.items() if k != "code"} for role, rule in rules.items()}
         result["constraints"] = {**result.get("constraints", {}),
                                  "cta_blocked_roles": sorted(rules)}
+    allowed, _ = authorized_roles(snapshot, roles)
+    omitted = sorted(set(colors) - allowed)
+    for role in omitted:
+        del colors[role]
+    art = result.get("art_direction")
+    if omitted and isinstance(art, dict):
+        art["palette_roles"] = {k: v for k, v in art["palette_roles"].items() if k in allowed}
+        for key in ("backdrop_roles", "cta_accent_roles"):
+            art[key] = [k for k in art[key] if k in allowed]
+            require(art[key], "OFFICIAL_MEDIUM_EMPTY:" + key)
     result["font_family"] = fonts["family"]
     result["font_weights"] = fonts["weights"]
     result["source"] = SOURCE_LABEL
@@ -402,6 +428,8 @@ def official_identity(identity, snapshot, snapshot_sha256):
         "identity_pending_md5": snapshot["sources"]["identity_pending"]["jsonb_md5"],
         "pending_roles": sorted(r for r in colors if roles[r]["status"] == PENDING),
         "pending_font_weights": fonts["pending_weights"],
+        "medium": MEDIUM,
+        "omitted_roles": omitted,
         "structure_source": "PINNED_MANIFEST_EXTENSIONS",
         "effect_authority": False,
     }

@@ -80,6 +80,7 @@ Lee [invocación](pedir_una_skill.md#ejemplo-de-salida) y [ledger](crear_por_lot
 | `SKILL_STEP_BATCH_OUT_OF_ORDER` | Corrige orden, duplicados o frontera pre-write |
 | `SKILL_UPDATE_PARENT_TERMINAL_RECEIPT_INVALID` | Relee terminalidad de hija y retorno exacto; no simules cierre |
 | `BASIC_SKILL_OUTPUT_NOT_ACCEPTABLE` | Completa el pack: no basta un prompt o prosa; [criterios](../../../skills/skill_creator/SKILL.md#minimum-deliverable) |
+| `RUNTIME_NOT_CURRENT` | La base guarda la huella del programa de la skill. Si un PR cambia `skills/<slug>/runtime`, el mismo PR lleva la migración que actualiza esa huella; si no, la skill queda rechazada en todas las ejecuciones (#8184) |
 | `RETURN_TO_WORKER_FOR_SELF_REPAIR` | Lee los hallazgos reales y corrige solo el paso afectado |
 
 No reenvíes lotes registrados ni abras otra hija para evitar bloqueos.

@@ -320,7 +320,7 @@ def _identity(identity):
     outline = json.loads((ROOT / LOGO_OUTLINE).read_text(encoding="utf-8"))
     asset_sha = sha256((ROOT / LOGO).read_bytes()).hexdigest()
     chain.require(outline["source_sha256"] == asset_sha, "P5_LOGO_REFERENCE")
-    reference_roles = ["white", "tech"]
+    reference_roles = [r for r in ("white", "tech") if r in identity["colors"]]
     chain.require(set(reference_roles) <= set(identity["art_direction"]["backdrop_roles"]), "P5_LOGO_REFERENCE_BACKDROP")
     logo_reference = json.dumps(dict(fondos=reference_roles, activo_sha256=asset_sha), sort_keys=True)
     return "\n\n".join([
