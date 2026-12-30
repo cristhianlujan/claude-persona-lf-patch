@@ -3,6 +3,9 @@
 <!-- indice: {"tarea":"Corregir una propuesta rechazada","seccion":"errores","envio":"Issue con lf-profile-resume-governed","codigos":["NUCLEO_REQUEST_PIN_STALE","NUCLEO_REQUEST_SCHEMA_INVALID","NUCLEO_OIDC_OWNER_REQUIRED","PROFILE_GOVERNED_ISSUE_BODY_JSON_INVALID"]} -->
 <!-- indice: {"tarea":"Corregir una candidata devuelta de una regla ya publicada","seccion":"candidata-devuelta-de-una-regla-ya-publicada","envio":"Issue con lf-profile-resume-governed","codigos":["REVISION_SOLO_REGLA_CANDIDATA","REVISION_TIENE_VERSION_PUBLICADA","NUCLEO_DESCARTE_SIN_MOTIVO","NUCLEO_DESCARTE_AUTORIDAD_NO_VIGENTE"]} -->
 
+<!-- indice: {"tarea":"Revisar reglas de un módulo antes de proponer","seccion":"revisión-previa-local","envio":"Programa local, sin envío"} -->
+<!-- indice: {"tarea":"Preparar el siguiente paso de las reglas de un módulo","seccion":"siguiente-paso-local","envio":"Programa local, sin envío"} -->
+
 Versión 1 · 29/12/2026 · Para quien propone reglas de `saly`, `lf_ops` o `plataforma` desde un chat. La referencia completa es [Reglas como datos](reglas_como_datos.md); si algo difiere, manda esa.
 
 **No pases por `lf_router_resolve_v1`.** Proponer es un Issue. No publica nada: crea una versión `CANDIDATA`.
@@ -167,3 +170,13 @@ La respuesta trae una fila por regla. `RECHAZADA` incluye **todos** los controle
 ## Límites
 
 El repositorio y sus Issues son públicos. Publicar exige el OK del dueño.
+
+
+## Revisión previa local
+
+`python3 scripts/lf_revision_previa_reglas.py entrada.json`. Entrada: `negocio` (saly/lf_ops), `reglas` con `regla`, `ficha_propuesta` (descripcion, condicion y puntos enumerados), `texto_publicado` (un punto por línea; vacío solo si nueva), `pruebas` y `cobertura` (punto, hecho, cita_literal). Un reemplazo explícito de texto publicado declara también punto_publicado y motivo_cambio. Una prueba propia puede declarar su hecho objetivo en `hecho` y debe incluirlo en entrada; si no lo declara, se busca aislamiento o contraste. La herramienta no juzga semánticamente esa decisión. Devuelve LISTA/CORREGIR, todos los hallazgos y SHA-256 de la entrada por regla. No sustituye los controles de Núcleo ni el juez.
+El servidor verifica además las casuísticas requeridas por familia, naturaleza y forma; para UMBRAL incluye las que indique el catálogo activo.
+
+## Siguiente paso local
+
+`python3 scripts/lf_reglas_siguiente_paso.py --consulta saly MODULO` devuelve la consulta SQL de solo lectura. Ejecutarla por el conector, guardar el JSON resultante y correr `python3 scripts/lf_reglas_siguiente_paso.py estado.json`. Para una corrección adjuntar propuesta, revision_previa LISTA, y si corresponde motivo_descarte; para juzgar, juicio_payload del juez existente. No se envía nada. No copiar fichas privadas a Issues públicos. Promover exige autorización explícita, incluso cuando el JSON esté preparado.

@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-reglas-modulo-3012",
+  "paths": {
+    "scripts/lf_revision_previa_reglas.py": "TRANSVERSAL_ASSETS",
+    "scripts/lf_reglas_siguiente_paso.py": "TRANSVERSAL_ASSETS",
+    "scripts/test_lf_reglas_modulo.py": "TRANSVERSAL_ASSETS",
+    "docs/harness/consumo/proponer_una_regla.md": "TRANSVERSAL_ASSETS",
+    "docs/harness/INDEX.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-reglas-modulo-3012.json": "CHANGESET_MANIFEST"
+  }
+}
