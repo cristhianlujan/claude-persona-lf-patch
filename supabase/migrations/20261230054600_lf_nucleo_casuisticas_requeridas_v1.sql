@@ -246,4 +246,17 @@ DECLARE f regprocedure; d text; BEGIN
   RETURN 'EVALUACION 23/23';$new$);
  EXECUTE d;
 END $otherfixtures$;
+-- Fixture de aislamiento cruzado J4 (también consume ambos proponentes).
+DO $crossfixture$
+DECLARE f regprocedure:='public.lf_nucleo_autotest_conjunto_v1()'::regprocedure; d text;
+BEGIN
+ d:=pg_get_functiondef(f);
+ IF strpos(d,$old$        jsonb_build_object('entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS')),'esperado',true),
+        jsonb_build_object('entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false)));$old$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$old$        jsonb_build_object('entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS')),'esperado',true),
+        jsonb_build_object('entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false)));$old$,$new$        jsonb_build_object('casuistica','EN_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS')),'esperado',true),
+        jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',-1)),'esperado',false),
+        jsonb_build_object('casuistica','SOBRE_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.MAX_INTENTOS','mas',1)),'esperado',true)));$new$);
+ EXECUTE d;
+END $crossfixture$;
 COMMIT;
