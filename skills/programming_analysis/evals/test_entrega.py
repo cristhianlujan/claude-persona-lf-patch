@@ -81,6 +81,16 @@ class Incremental(unittest.TestCase):
         self.assertEqual(entregar.incremental(nucleo, anterior)["estado"], "AL_DIA")
 
 
+    def test_abreviatura_univoca(self):
+        anterior = {"negocio":"X","modulo":"M","versiones":[
+            {"regla":"X-M-A1","version":1,"hash":"a"},{"regla":"X-M-A2","version":1,"hash":"b"}]}
+        nucleo = {"negocio":"X","modulo":"M","vigentes":[
+            {"regla":"X-M-A1","version":2,"hash":"c","descripcion":"Consultar A2."},
+            {"regla":"X-M-A2","version":1,"hash":"b"}]}
+        self.assertEqual(entregar.incremental(nucleo,anterior)["revisar"],["X-M-A2"])
+        nucleo["vigentes"].append({"regla":"X-N-A2","version":1,"hash":"d"})
+        self.assertEqual(entregar.incremental(nucleo,anterior)["revisar"],[])
+
     def test_parameter_value(self):
         t, n = copy.deepcopy(TRAZAS), copy.deepcopy(NUCLEO)
         t["valores"][0] = {"ruta": t["valores"][0]["ruta"], "parametro": "X.P"}

@@ -97,11 +97,16 @@ def incremental(nucleo, anterior):
         if a.get("hash") != b.get("hash"):
             rehacer.update(set(a.get("reglas", []) + b.get("reglas", [])) & previas.keys())
     revisar = set()
+    sufijos = {}
+    for codigo in set(actuales) | set(previas):
+        sufijos.setdefault(codigo.rsplit("-", 1)[-1], set()).add(codigo)
     for k in rehacer & actuales.keys():
         v = actuales[k]
         texto = " ".join(str(v.get(c) or "") for c in ("titulo", "descripcion", "efecto"))
         for citado in previas.keys() - rehacer:
-            if re.search(r"(?<![\w-])" + re.escape(citado) + r"(?![\w-])", texto):
+            alias = citado.rsplit("-", 1)[-1]
+            nombres = [citado] + ([alias] if len(sufijos[alias]) == 1 and re.fullmatch(r"[A-Z]+[0-9]+", alias) else [])
+            if any(re.search(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", texto) for n in nombres):
                 revisar.add(citado)
     salida = {"rehacer": sorted(rehacer), "revisar": sorted(revisar),
               "igual": sorted(previas.keys() - rehacer - revisar),
