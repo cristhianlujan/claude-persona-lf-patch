@@ -338,6 +338,112 @@ def dimensiones(trazas):
     return defectos
 
 
+def vinculacion_funcional(trazas, nucleo):
+    """Control opcional por contrato de admisión de diseño, no por cada corrida.
+
+    El snapshot se obtiene de fuentes autorizadas antes de llenar. Las referencias
+    vecinas son contexto, nunca se insertan en vigentes ni en reglas de la ficha.
+    El juez comprueba la interpretación y los resultados esperados, no código.
+    """
+    fuente, traza = nucleo.get("vinculacion_funcional"), trazas.get("vinculacion_funcional")
+    if fuente is None and traza is None:
+        return []
+    if not isinstance(fuente, dict) or not isinstance(traza, dict):
+        return [defecto(8, "VINCULACION_ENTRADA_INCOMPLETA", "vinculacion_funcional",
+                        "Recuperar el snapshot funcional y sus trazas antes de calificar.")]
+    fallos = []
+    def check(ok, code, where, action):
+        if not ok:
+            fallos.append(defecto(8, code, where, action))
+    def index(obj, key, where):
+        rows = obj.get(where)
+        if not isinstance(rows, list):
+            check(False,"VINCULACION_COLECCION_INVALIDA",where,"Recuperar la colección completa.")
+            return {}
+        out = {}
+        for row in rows:
+            if not isinstance(row,dict) or not isinstance(row.get(key),str) or not row[key].strip():
+                check(False,"VINCULACION_IDENTIDAD_INVALIDA",where,"Identificar cada elemento.")
+                continue
+            ident=row[key]
+            check(ident not in out,"VINCULACION_DUPLICADA",ident,"Eliminar duplicidades sin perder trazabilidad.")
+            out[ident]=row
+        return out
+    def hash_ok(v):
+        return isinstance(v,str) and re.fullmatch(r"[0-9a-f]{64}",v) is not None
+    for k in ("negocio","modulo"):
+        check(fuente.get(k)==traza.get(k)==nucleo.get(k),"VINCULACION_AMBITO_DISTINTO",k,"Releer el mismo ámbito.")
+    for k in ("source_ref","source_sha256"):
+        check(bool(fuente.get(k)) and fuente[k]==traza.get(k) and (k!="source_sha256" or hash_ok(fuente[k])),
+              "VINCULACION_FUENTE_DISTINTA",k,"Resolver la fuente funcional fijada y comparar su huella.")
+    rules, mapped = index(fuente,"regla","reglas"),index(traza,"regla","reglas")
+    edges, linked = index(fuente,"id","aristas"),index(traza,"id","aristas")
+    scenarios = index(traza,"codigo","escenarios")
+    pending = {p.get("codigo"):p for p in trazas.get("sin_definir",[]) if isinstance(p,dict) and p.get("codigo") and _plano(p.get("motivo")) and _plano(p.get("define"))}
+    current = {r["regla"]:r for r in nucleo.get("vigentes",[])}
+    def matching(live, row):
+        return type(row.get("version")) is int and row["version"]==live.get("version") and hash_ok(live.get("hash")) and row.get("hash")==live["hash"]
+    for code in sorted(set(current)-set(rules)):
+        check(False,"VINCULACION_REGLA_EFECTIVA_OMITIDA",code,"Incluir la regla efectiva en el inventario funcional.")
+    for code in sorted(set(rules)|set(mapped)):
+        r,m=rules.get(code),mapped.get(code)
+        if r is None or m is None:
+            check(False,"VINCULACION_REGLA_SIN_DISPOSICION",code,"Completar la disposición o recuperar fuente válida.")
+            continue
+        check(matching(r,m),"VINCULACION_PIN_DISTINTO",code,"Releer versión y huella vigentes.")
+        check(r.get("alcance") in ("EFECTIVA","REFERENCIA") and (r["alcance"]=="EFECTIVA")== (code in current),
+              "VINCULACION_ALCANCE_DISTINTO",code,"Distinguir normativa del módulo y dependencias de contexto.")
+        if code in current:
+            check(matching(current[code],r),"VINCULACION_PIN_DISTINTO",code,"Reconciliar con el Núcleo efectivo.")
+        state=m.get("disposicion")
+        check(state in ("APLICA","DEPENDENCIA","FUERA","PENDIENTE") and bool(_plano(m.get("motivo"))),
+              "VINCULACION_DISPOSICION_INVALIDA",code,"Justificar la disposición de la regla.")
+        if r.get("alcance")=="REFERENCIA":
+            check(state!="APLICA","VINCULACION_PROMOCION_IMPLICITA",code,"Conservar la referencia vecina como dependencia, no regla efectiva.")
+        if state=="PENDIENTE":
+            check(isinstance(m.get("pendiente"),str) and m.get("pendiente") in pending,"VINCULACION_PENDIENTE_SIN_RESPONSABLE",code,"Registrar el vacío con responsable en sin_definir.")
+        if state in ("APLICA","DEPENDENCIA"):
+            refs=r.get("pruebas")
+            actual=m.get("pruebas")
+            if not isinstance(refs,list) or not isinstance(actual,list):
+                check(False,"VINCULACION_PRUEBAS_INVALIDAS",code,"Recuperar pruebas normativas y sus referencias.")
+                continue
+            def pins(rows):
+                return {(x.get("n"),x.get("sha256")) for x in rows if isinstance(x,dict) and type(x.get("n")) is int and hash_ok(x.get("sha256"))}
+            expected,got=pins(refs),pins(actual)
+            check(bool(expected) and len(expected)==len(refs) and len(got)==len(actual) and expected==got,
+                  "VINCULACION_PRUEBA_NO_CORRESPONDE",code,"Conservar casos exactos de la versión, sin afirmar ejecución.")
+            ids=m.get("aristas",[])
+            check(isinstance(ids,list) and bool(ids) and all(isinstance(a,str) and a in edges for a in ids),
+                  "VINCULACION_REGLA_SIN_ARISTA",code,"Relacionar con una ruta funcional o declarar pendiente/fuera.")
+    for ident in sorted(set(edges)|set(linked)):
+        e,l=edges.get(ident),linked.get(ident)
+        if e is None or l is None:
+            check(False,"VINCULACION_ARISTA_SIN_TRAZA",ident,"Conservar cada transición de la fuente.")
+            continue
+        check(all(e.get(k)==l.get(k) and bool(_plano(e.get(k))) for k in ("from","to","route","condition")),
+              "VINCULACION_ARISTA_DISTINTA",ident,"No modificar el recorrido fijado.")
+        codes=l.get("reglas")
+        if not isinstance(codes,list) or not all(isinstance(c,str) and c in mapped for c in codes):
+            check(False,"VINCULACION_ARISTA_REGLA_INVALIDA",ident,"Vincular referencias inventariadas.")
+            codes=[]
+        check(all(ident in (mapped[c].get("aristas") if isinstance(mapped[c].get("aristas"),list) else []) for c in codes if mapped[c].get("disposicion") in ("APLICA","DEPENDENCIA")),
+              "VINCULACION_ASIMETRICA",ident,"Conservar la relación en ambos sentidos.")
+        for c,m in mapped.items():
+            if m.get("disposicion") in ("APLICA","DEPENDENCIA") and ident in (m.get("aristas") if isinstance(m.get("aristas"),list) else []):
+                check(c in codes,"VINCULACION_ASIMETRICA",ident,"Conservar la relación en ambos sentidos.")
+        ids=l.get("escenarios")
+        check(isinstance(ids,list) and bool(ids) and all(isinstance(x,str) and x in scenarios and scenarios[x].get("arista")==ident for x in ids),
+              "VINCULACION_ARISTA_SIN_ESCENARIO",ident,"Definir un escenario observable por transición, no una ejecución.")
+    for code,s in scenarios.items():
+        a=s.get("arista")
+        check(isinstance(a,str) and a in linked and code in (linked[a].get("escenarios") if isinstance(linked[a].get("escenarios"),list) else []),
+              "VINCULACION_ESCENARIO_HUERFANO",code,"Vincular el escenario a la ruta.")
+        check(bool(_plano(s.get("entrada"))) and bool(_plano(s.get("esperado"))) and s.get("estado")=="PLANIFICADA",
+              "VINCULACION_ESCENARIO_INVALIDO",code,"Explicitar entrada y resultado esperado sin atribuir ejecución.")
+    return fallos
+
+
 def revisar(ficha, trazas, nucleo):
     return (regla_vigente(ficha, trazas, nucleo) + reglas_completas(ficha, trazas, nucleo) + valor_con_respaldo(ficha, trazas, nucleo)
-            + dimensiones(trazas))
+            + dimensiones(trazas) + vinculacion_funcional(trazas, nucleo))
