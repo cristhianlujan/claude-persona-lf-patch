@@ -4,6 +4,11 @@
     "supabase/tests/fixtures/lf_fact_producer_wait_age_reference_pg17.sql": "RUNTIME_TESTING",
     "supabase/tests/lf_ci_wait_age_qualification_pg17.mjs": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/d06_run_fact_producer_reference.md": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-d06-run-fact-producer-reference.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-d06-run-fact-producer-reference.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_program_continuity.py": "RUNTIME_TESTING",
+    "docs/harness/consumo/carril_harness.md": "DOCUMENTATION",
+    "docs/harness/PLAN_MAESTRO.md": "DOCUMENTATION"
   }
 }
