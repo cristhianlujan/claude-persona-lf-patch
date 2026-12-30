@@ -81,4 +81,137 @@ BEGIN
  END IF;
  RAISE NOTICE 'LF_HARNESS_TELEMETRY_ALL_OPS_PG17_PASS %/% fixture_only=true effect_authority=false', n, total;
 END $t$;
+
+-- PG08 extends the same isolated measurement fixture; old 7/7 remains mandatory.
+-- Resolve by suffix because Merge Train owns timestamps, not by a fixed version.
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,request_sha256)
+SELECT 'EXEC-PG08-'||v.label,'EJECUCION_PERFIL_LF',e.target_type,e.target_code,'fixture/lf',e.target_path,e.status,e.manifest,e.request_sha256
+FROM (VALUES ('BASE'),('MEASURED'),('INVALID'),('FOREIGN'),('UNTRUSTED'),('ZERO'),('RPC_MISMATCH'),('LEGACY'),('MALFORMED'),('FOREIGN_REPO'),('PREPARE'),('SEMANTIC')) v(label)
+CROSS JOIN public.lf_operation_execution e WHERE e.execution_id='EXEC-G-A1';
+CREATE FUNCTION pg_temp.pg08_header(p_exec text,p_step text,p_rpc text,p_reads jsonb,p_ms jsonb,p_sha text,
+ p_role text DEFAULT 'service_role',p_repo text DEFAULT 'fixture/lf') RETURNS void LANGUAGE plpgsql AS $test$
+BEGIN
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('role',p_role)::text,true);
+ PERFORM set_config('request.headers',jsonb_build_object(
+  'x-lf-oidc-repository',p_repo,'x-lf-oidc-run','12345','x-lf-rpc-sha256',p_sha,
+  'x-lf-harness-telemetry',jsonb_build_object('execution_id',p_exec,'step_id',p_step,'rpc',p_rpc,
+   'edge_reads',p_reads,'edge_ms',p_ms)::text)::text,true);
+END $test$;
+
+SELECT pg_temp.pg08_header('EXEC-PG08-BASE','execute_profile','lf_profile_native_bridge_record_output_v1','2','25',repeat('a',64));
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES('EXEC-PG08-BASE',50,'execute_profile','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1}');
+-- Same fixed payload and header values at equal volume, before and after.
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,request_sha256)
+SELECT 'EXEC-PG08-'||v.phase||'-'||i,'EJECUCION_PERFIL_LF',e.target_type,e.target_code,'fixture/lf',e.target_path,e.status,e.manifest,e.request_sha256
+FROM (VALUES ('PERF-BEFORE'),('PERF-AFTER')) v(phase) CROSS JOIN generate_series(1,12) i
+CROSS JOIN public.lf_operation_execution e WHERE e.execution_id='EXEC-G-A1';
+DO $benchbefore$
+DECLARE x int;
+BEGIN
+ FOR x IN 1..12 LOOP
+  PERFORM pg_temp.pg08_header('EXEC-PG08-PERF-BEFORE-'||x,'execute_profile','lf_profile_native_bridge_record_output_v1','2','25',repeat('c',64));
+  INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+   VALUES ('EXEC-PG08-PERF-BEFORE-'||x,50,'execute_profile','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1}');
+ END LOOP;
+END $benchbefore$;
+\set pg08_migration `printf '%s' supabase/migrations/*_lf_harness_profile_rpc_telemetry_v1.sql`
+\i :pg08_migration
+DO $benchafter$
+DECLARE x int;
+BEGIN
+ FOR x IN 1..12 LOOP
+  PERFORM pg_temp.pg08_header('EXEC-PG08-PERF-AFTER-'||x,'execute_profile','lf_profile_native_bridge_record_output_v1','2','25',repeat('c',64));
+  INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+   VALUES ('EXEC-PG08-PERF-AFTER-'||x,50,'execute_profile','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1}');
+ END LOOP;
+END $benchafter$;
+
+
+
+SELECT pg_temp.pg08_header('EXEC-PG08-MEASURED','execute_profile','lf_profile_native_bridge_record_output_v1','2','25',repeat('a',64));
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES ('EXEC-PG08-MEASURED',50,'execute_profile','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1}'),
+ ('EXEC-PG08-MEASURED',60,'output_validate','STEP_CLEAN_PASS','fixture://pg08','{"artifact":2}');
+-- Identical replay must not create a row; a changed same-RPC attempt may be
+-- recorded but cannot count that same pre-dispatch observation again.
+UPDATE public.lf_operation_execution_steps SET evidence_payload=evidence_payload
+ WHERE execution_id='EXEC-PG08-MEASURED' AND step_id='execute_profile';
+UPDATE public.lf_operation_execution_steps SET evidence_payload='{"artifact":3}'
+ WHERE execution_id='EXEC-PG08-MEASURED' AND step_id='execute_profile';
+-- Real different RPC receipt: a new attempt with fresh observation.
+SELECT pg_temp.pg08_header('EXEC-PG08-MEASURED','execute_profile','lf_profile_native_bridge_record_output_v1','1','17',repeat('b',64));
+UPDATE public.lf_operation_execution_steps SET evidence_payload='{"artifact":4}'
+ WHERE execution_id='EXEC-PG08-MEASURED' AND step_id='execute_profile';
+
+SELECT pg_temp.pg08_header('EXEC-PG08-INVALID','execute_profile','lf_profile_native_bridge_record_output_v1','"bad"','-4',repeat('c',64));
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES ('EXEC-PG08-INVALID',50,'execute_profile','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1}');
+SELECT pg_temp.pg08_header('EXEC-PG08-BASE','execute_profile','lf_profile_native_bridge_record_output_v1','2','25',repeat('d',64));
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES ('EXEC-PG08-FOREIGN',50,'execute_profile','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1}');
+SELECT pg_temp.pg08_header('EXEC-PG08-UNTRUSTED','execute_profile','lf_profile_native_bridge_record_output_v1','2','25',repeat('e',64),'authenticated');
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES ('EXEC-PG08-UNTRUSTED',50,'execute_profile','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1}');
+SELECT pg_temp.pg08_header('EXEC-PG08-ZERO','report_output','lf_profile_native_bridge_record_report_v1','0','0',repeat('f',64));
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES ('EXEC-PG08-ZERO',80,'report_output','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1}');
+SELECT pg_temp.pg08_header('EXEC-PG08-RPC_MISMATCH','semantic_judge','lf_profile_native_bridge_record_report_v1','2','25',repeat('a',64));
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES ('EXEC-PG08-RPC_MISMATCH',70,'semantic_judge','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1}');
+SELECT set_config('request.headers',jsonb_build_object('x-lf-oidc-repository','fixture/lf',
+ 'x-lf-oidc-run','12345','x-lf-rpc-sha256',repeat('a',64),'x-lf-harness-telemetry','{malformed')::text,true);
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES ('EXEC-PG08-MALFORMED',50,'execute_profile','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1}');
+SELECT pg_temp.pg08_header('EXEC-PG08-FOREIGN_REPO','execute_profile','lf_profile_native_bridge_record_output_v1','2','25',repeat('c',64),'service_role','foreign/lf');
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES ('EXEC-PG08-FOREIGN_REPO',50,'execute_profile','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1}');
+SELECT pg_temp.pg08_header('EXEC-PG08-PREPARE','context_admission','lf_profile_native_bridge_prepare_v1','3','10',repeat('d',64));
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES ('EXEC-PG08-PREPARE',20,'profile_source_read','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1}'),
+ ('EXEC-PG08-PREPARE',45,'context_admission','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1}');
+SELECT pg_temp.pg08_header('EXEC-PG08-SEMANTIC','semantic_judge','lf_profile_native_bridge_record_semantic_v1','1','15',repeat('e',64));
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES ('EXEC-PG08-SEMANTIC',70,'semantic_judge','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1}');
+SELECT set_config('request.headers','{}',true);
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES ('EXEC-PG08-LEGACY',50,'execute_profile','STEP_CLEAN_PASS','fixture://pg08','{"artifact":1,"harness_telemetry":{"transport":{"edge_reads":4,"edge_ms":39}}}');
+
+DO $pg08$
+DECLARE fails text[] := '{}'; n int := 0; total constant int := 10; before_ms numeric; after_ms numeric;
+BEGIN
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_telemetry_v1 WHERE execution_id='EXEC-PG08-BASE' AND edge_ms IS NULL AND context_reads IS NULL)
+ AND (SELECT evidence_payload FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-PG08-BASE')='{"artifact":1}'::jsonb
+ THEN n:=n+1; ELSE fails:=fails||'BASELINE_MISSING'::text; END IF;
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_telemetry_v1 WHERE execution_id='EXEC-PG08-MEASURED' AND step_id='execute_profile' AND attempt_no=1 AND edge_ms=25 AND context_reads=2 AND telemetry_source='HARNESS_OBSERVED' AND tokens_source IS NULL)
+ THEN n:=n+1; ELSE fails:=fails||'MEASURED_MISSING'::text; END IF;
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_telemetry_v1 WHERE execution_id='EXEC-PG08-MEASURED' AND step_id='output_validate' AND edge_ms IS NULL AND context_reads IS NULL)
+ AND (SELECT evidence_payload FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-PG08-MEASURED' AND step_id='output_validate')='{"artifact":2}'::jsonb
+ THEN n:=n+1; ELSE fails:=fails||'MULTI_STEP_DUPLICATED'::text; END IF;
+ IF (SELECT count(*) FROM private.lf_operation_step_telemetry_v1 WHERE execution_id='EXEC-PG08-MEASURED' AND step_id='execute_profile')=3
+ AND EXISTS (SELECT 1 FROM private.lf_operation_step_telemetry_v1 WHERE execution_id='EXEC-PG08-MEASURED' AND step_id='execute_profile' AND attempt_no=2 AND edge_ms IS NULL AND context_reads IS NULL)
+ AND EXISTS (SELECT 1 FROM private.lf_operation_step_telemetry_v1 WHERE execution_id='EXEC-PG08-MEASURED' AND step_id='execute_profile' AND attempt_no=3 AND edge_ms=17 AND context_reads=1)
+ AND (SELECT evidence_payload FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-PG08-MEASURED' AND step_id='execute_profile')='{"artifact":4}'::jsonb
+ THEN n:=n+1; ELSE fails:=fails||'RETRY_OR_REPLAY'::text; END IF;
+ IF (SELECT count(*) FROM private.lf_operation_step_telemetry_v1 WHERE execution_id IN ('EXEC-PG08-INVALID','EXEC-PG08-FOREIGN','EXEC-PG08-UNTRUSTED','EXEC-PG08-RPC_MISMATCH','EXEC-PG08-MALFORMED','EXEC-PG08-FOREIGN_REPO') AND edge_ms IS NULL AND context_reads IS NULL)=6
+ THEN n:=n+1; ELSE fails:=fails||'UNTRUSTED_HEADER_OR_MISSING_ROW'::text; END IF;
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_telemetry_v1 WHERE execution_id='EXEC-PG08-ZERO' AND edge_ms=0 AND context_reads=0)
+ THEN n:=n+1; ELSE fails:=fails||'ZERO_NOT_PRESERVED'::text; END IF;
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_telemetry_v1 WHERE execution_id='EXEC-PG08-LEGACY' AND edge_ms=39 AND context_reads=4)
+ THEN n:=n+1; ELSE fails:=fails||'LEGACY_DRIFT'::text; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.lf_operation_execution_steps WHERE execution_id LIKE 'EXEC-PG08-%' AND execution_id<>'EXEC-PG08-LEGACY' AND evidence_payload ? 'harness_telemetry')
+ THEN n:=n+1; ELSE fails:=fails||'JUDGED_PAYLOAD_MUTATED'::text; END IF;
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_telemetry_v1 WHERE execution_id='EXEC-PG08-PREPARE' AND step_id='profile_source_read' AND edge_ms IS NULL AND context_reads IS NULL)
+ AND EXISTS (SELECT 1 FROM private.lf_operation_step_telemetry_v1 WHERE execution_id='EXEC-PG08-PREPARE' AND step_id='context_admission' AND edge_ms=10 AND context_reads=3)
+ AND EXISTS (SELECT 1 FROM private.lf_operation_step_telemetry_v1 WHERE execution_id='EXEC-PG08-SEMANTIC' AND step_id='semantic_judge' AND edge_ms=15 AND context_reads=1)
+ THEN n:=n+1; ELSE fails:=fails||'OTHER_BRIDGE_BINDINGS'::text; END IF;
+ IF (SELECT count(*) FROM private.lf_operation_step_telemetry_v1 WHERE execution_id LIKE 'EXEC-PG08-PERF-BEFORE-%' AND edge_ms IS NULL AND context_reads IS NULL)=12
+ AND (SELECT count(*) FROM private.lf_operation_step_telemetry_v1 WHERE execution_id LIKE 'EXEC-PG08-PERF-AFTER-%' AND edge_ms=25 AND context_reads=2)=12
+ THEN n:=n+1; ELSE fails:=fails||'PAIRED_COVERAGE_DRIFT'::text; END IF;
+ SELECT avg(harness_overhead_ms) INTO before_ms FROM private.lf_operation_step_telemetry_v1 WHERE execution_id LIKE 'EXEC-PG08-PERF-BEFORE-%';
+ SELECT avg(harness_overhead_ms) INTO after_ms FROM private.lf_operation_step_telemetry_v1 WHERE execution_id LIKE 'EXEC-PG08-PERF-AFTER-%';
+ RAISE NOTICE 'LF_PG08_RPC_TELEMETRY_FIXTURE_OVERHEAD baseline_mean_ms=% measured_mean_ms=% coverage_before=0/12 coverage_after=12/12 fixture_only=true',round(before_ms,3),round(after_ms,3);
+ IF cardinality(fails)>0 THEN RAISE EXCEPTION 'LF_PG08_RPC_TELEMETRY_PG17_FAIL %/% failures=%',n,total,to_jsonb(fails); END IF;
+ RAISE NOTICE 'LF_PG08_RPC_TELEMETRY_PG17_PASS %/% fixture_only=true effect_authority=false',n,total;
+END $pg08$;
 ROLLBACK;
