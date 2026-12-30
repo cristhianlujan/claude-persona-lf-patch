@@ -168,4 +168,65 @@ ALTER TABLE public.lf_test_suite_runs ALTER COLUMN suite_run_id SET DEFAULT gen_
   console.log('P2C_WAIT_AGE_ACTIVATE_FIXTURE_CASES='+JSON.stringify(checks));
   assert.deepEqual(checks.filter(c=>!c.ok),[]);
   console.log('P2C_WAIT_AGE_ACTIVATE_PG17_PASS '+checks.length+'/'+checks.length+' fixture_only=true');
+  // Candidate runs only inside this disposable transaction. The real QUALIFY
+  // and ACTIVATE fixtures above are the sole sources, not manufactured proof.
+  const fn='private.lf_d06_ci_wait_fact_v1(text,text,text)';
+  const creator='public.lf_component_readback_v1(text,jsonb,jsonb)';
+  const definitionBefore=await value("SELECT pg_get_functiondef(to_regprocedure($1)) value",[fn]);
+  const creatorBefore=await value("SELECT pg_get_functiondef(to_regprocedure($1)) value",[creator]);
+  checks.length=0;
+  await db.exec('BEGIN');
+  try {
+    await db.exec(await readFile(new URL('./fixtures/lf_fact_producer_wait_age_reference_pg17.sql',import.meta.url),'utf8'));
+    const exec='fact-fixture-unknown',step='d06-ref-pg17',run='9001';
+    const read=(e=exec,s=step,r=run)=>value("SELECT private.lf_d06_ci_wait_fact_v1($1,$2,$3) value",[e,s,r]);
+    const anchor=await value(`WITH o AS (
+       SELECT jsonb_build_object('execution_id',$1::text,'step_id',$2::text) occurrence,
+              jsonb_build_object('schema_version','LF_D06_TRANSITION_CI_V1','requested_run_id',$3::text) ci
+     ), m AS (SELECT occurrence,jsonb_build_object('occurrence',occurrence,'d06_ci',
+        ci||jsonb_build_object('receipt_sha256',private.lf_sha256_jsonb_v1(ci))) material FROM o),
+     i AS (INSERT INTO private.lf_execution_transition_receipts_v1(execution_id,step_id,event,receipt_sha256,
+          decision_material,occurrence,stage_context_sha256,seq,normative_status,recorded_at)
+       SELECT $1,$2,'OBSERVE',private.lf_sha256_jsonb_v1(material),material,occurrence,repeat('a',64),999,'ALLOW',
+          statement_timestamp()-interval '10 seconds' FROM m RETURNING receipt_sha256)
+     SELECT receipt_sha256 value FROM i`,[exec,step,run]);
+    const incomplete=await read();
+    check('unfinished_train_no_refs',incomplete!==null&&!incomplete.source_refs);
+    await query("UPDATE public.lf_operation_execution SET status='COMPLETED' WHERE execution_id=$1",[promotion]);
+    const good=await read(), refs=good?.source_refs;
+    const sha=async obj=>value("SELECT private.lf_sha256_jsonb_v1($1::jsonb) value",[JSON.stringify(obj)]);
+    check('source_bound_to_exact_run',refs?.execution_id===exec&&refs?.step_id===step&&refs?.run_id===run&&
+      refs?.anchor_receipt_sha256===anchor&&good?.resolved?.ci_wait_age_seconds>=10&&good?.effect_authority===false);
+    check('qualification_ref_exact',refs?.qualification_id===recorded.qualification_id&&
+      refs?.qualification_train===authority&&refs?.qualification_suite===recorded.suite_run_ids[0]&&
+      refs?.qualification_source_sha256===await sha(recorded));
+    check('activation_ref_exact',refs?.activation_id===receipt.activation_id&&refs?.activation_train===promotion&&
+      refs?.activation_source_sha256===await sha(receipt));
+    check('reference_digest_exact',refs!=null&&good?.source_refs_sha256===await sha(refs));
+    check('foreign_execution_no_refs',!(await read('fact-fixture-known'))?.source_refs);
+    check('foreign_step_no_refs',!(await read(exec,'other-step'))?.source_refs);
+    check('foreign_run_no_refs',!(await read(exec,step,'9002'))?.source_refs);
+    check('invalid_ref_digest',refs!=null&&good?.source_refs_sha256!==await sha({...refs,run_id:'9002'}));
+    check('stale_activation_ref_digest',refs!=null&&good?.source_refs_sha256!==await sha({...refs,activation_id:-1}));
+    await db.exec('SAVEPOINT missing_readback');
+    await query("UPDATE public.lf_operation_execution SET manifest=manifest-'lf_component_activation_readback_v1' WHERE execution_id=$1",[promotion]);
+    check('missing_activation_proof_no_refs',!(await read())?.source_refs);
+    await db.exec('ROLLBACK TO SAVEPOINT missing_readback');
+    await db.exec('SAVEPOINT stale_manifest');
+    await query("UPDATE public.lf_operation_execution SET manifest=jsonb_set(manifest,'{lf_component_activation_readback_v1,activation_id}','-1'::jsonb) WHERE execution_id=$1",[promotion]);
+    check('stale_activation_manifest_no_refs',!(await read())?.source_refs);
+    await db.exec('ROLLBACK TO SAVEPOINT stale_manifest');
+    await db.exec('SAVEPOINT wrong_anchor');
+    await query("UPDATE private.lf_execution_transition_receipts_v1 SET receipt_sha256=repeat('0',64) WHERE receipt_sha256=$1",[anchor]);
+    check('invalid_anchor_no_refs',!(await read())?.source_refs);
+    await db.exec('ROLLBACK TO SAVEPOINT wrong_anchor');
+    check('creator_projection_unchanged',await value("SELECT pg_get_functiondef(to_regprocedure($1)) value",[creator])===creatorBefore);
+  } finally {
+    await db.exec('ROLLBACK');
+  }
+  check('resolver_restored',await value("SELECT pg_get_functiondef(to_regprocedure($1)) value",[fn])===definitionBefore);
+  console.log('D06_RUN_REFERENCE_PG17_CASES='+JSON.stringify(checks));
+  assert.deepEqual(checks.filter(c=>!c.ok),[]);
+  console.log('D06_RUN_REFERENCE_PG17_PASS '+checks.length+'/'+checks.length+' fixture_only=true effect_authority=false');
+
 }

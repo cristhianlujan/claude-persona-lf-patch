@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-d06-run-fact-producer-reference",
+  "paths": {
+    "supabase/tests/fixtures/lf_fact_producer_wait_age_reference_pg17.sql": "RUNTIME_TESTING",
+    "supabase/tests/lf_ci_wait_age_qualification_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/d06_run_fact_producer_reference.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-d06-run-fact-producer-reference.json": "CHANGESET_MANIFEST"
+  }
+}
