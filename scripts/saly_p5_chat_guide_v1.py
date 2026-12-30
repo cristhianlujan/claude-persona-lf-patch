@@ -28,6 +28,15 @@ from saly_p5_chat_text_v1 import chat_text  # noqa: E402
 FOLDER = "docs/saly_p5/chatgpt/"
 CAPS = "scripts/saly_p5_chat_contract_v1.json"
 FILES = ("guia_1_textos.md", "guia_2_arte.md", "guia_3_imagen.md")
+READING_WORD_LIMIT = 10500  # Existing strict UX/UI budget; never truncate generated guidance.
+
+def validate_reading_budget(text):
+    """Validate the three complete generated guides before returning or writing them."""
+    count = sum(len(text[name].split()) for name in FILES)
+    if count >= READING_WORD_LIMIT:
+        raise ValueError(f"P5_CHAT_GUIDE_READING_BUDGET:{count}>={READING_WORD_LIMIT}; compact source prose and regenerate")
+    return count
+
 LOGO = "assets/saly/logo_primary_transparent_asset9.png"
 LOGO_OUTLINE = "sandbox_runs/saly_v04_final/saly_p5_logo_outline_v1.json"
 # ChatGPT redrew the logo in the first two real images, 22/12/2026. It can read text and run code, so the guide
@@ -401,24 +410,23 @@ def build(include_contract=False):
     notice = ("<!-- Archivo generado por scripts/saly_p5_chat_guide_v1.py. No editar a mano. -->\n\n")
     one = notice + "\n\n".join([
         "# Guía P5 para ChatGPT, parte 1: reglas y textos",
-        "Con esta guía creas una pieza publicitaria de SALY en la conversación, a partir de una frase. "
-        "La persona solo escribe el pedido.",
+        "Crea una pieza publicitaria SALY en el chat desde el pedido de una frase.",
         "## Cómo trabajar\n\n" + _bullets([
             "Lee completas las tres partes desde la rama `main`: " + ", ".join("`" + FOLDER + f + "`" for f in FILES)
             + ". Si una lectura llega cortada, pide el resto antes de seguir. Si no puedes leer alguna, dilo y detente.",
             "Al empezar, completa lo que falte del pedido (objetivo, público, tono, mensaje) con la ficha y muestra en una línea qué "
             "asumiste. Pregunta solo si no se entiende qué comunicar.",
-            "Haz las etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Antes de avanzar ejecuta evaluar_etapa; solo PASS permite consumir la salida; conserva también intentos BLOCK. Cita solo entradas necesarias, con vínculo exacto.",
-            "Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.",
-            "Usa fuentes y validador vigentes; conserva recibos y muestra tabla si se solicita. Los intentos bloqueados conservan su diagnóstico reproducible y sus alternativas reutilizables; no repitas la generación sin corregir la causa.",
-            "Si un revisor devuelve el trabajo, corrige y repite esa etapa, hasta tres veces.",
-            "Trabaja internamente. Muestra etapas, alternativas o planos solo si se solicitan. Respeta cualquier parada solicitada.",
-            "Distingue las comprobaciones ejecutadas en el chat de la cadena P5 completa. No publiques ni guardes nada fuera del chat."]),
+            "Ejecuta etapas en orden, luego imagen, sin aprobaciones intermedias. Antes de avanzar: evaluar_etapa; solo PASS habilita consumo. Conserva intentos BLOCK. Cita entradas necesarias con vínculo exacto.",
+            "Cumple cada rol; busca fallas, sin autoaprobar por defecto.",
+            "Usa fuentes/validador vigentes; conserva recibos, diagnóstico reproducible y alternativas reutilizables de BLOCK. Muestra tabla a pedido. No regeneres sin corregir la causa.",
+            "Ante devolución, corrige y repite esa etapa hasta tres veces.",
+            "Trabajo interno; muestra etapas, alternativas o planos a pedido. Respeta paradas solicitadas.",
+            "Distingue comprobaciones del chat de cadena P5 completa. Sin publicación ni guardado externo."]),
         """## Checklist dinámico del pedido
 
-Checklist nuevo por pedido. Identifica requisitos literales, supuestos y reglas. En 1–5 deriva criterios de situación, idea, textos, canal y conducta elegida; excluye alternativas descartadas.
+Por pedido: checklist de requisitos literales, supuestos y reglas. En 1–5 deriva criterios de situación, idea, textos, canal y conducta elegida; excluye descartes.
 
-Cada criterio: ID, fuente exacta, etapa, requisito, aplicabilidad razonada, esperado, tolerancia con fuente, método, evidencia, corrección. Criticidad heredada, nunca asignada. Vinculan pedido, reglas y plano; opcional solo si la fuente lo permite y no se adopta. Prevalece exigencia más estricta. Fundamenta exclusiones antes del plano. Sin fuente o con conflicto, bloquea; solo autoridad cambia la regla en nueva revisión.""",
+Cada criterio: ID, fuente exacta, etapa, requisito, aplicabilidad razonada, esperado, tolerancia con fuente, método, evidencia, corrección. Criticidad heredada, no asignada. Vincula pedido, reglas, plano; opcional solo si fuente permite y no adoptado. Prevalece exigencia más estricta. Justifica exclusiones antes del plano. Sin fuente/conflicto: BLOCK; solo autoridad cambia regla en nueva revisión.""",
         "## Precio y momento de la pieza", _commercial(snapshot),
         "## Dónde va la condición legal\n\n" + _bullets([
             "Si el pedido no nombra un medio, la pieza es una publicación de Instagram o Facebook. " + sit.LEGAL_NOTE["SHORT_AND_POST"].split(". ", 1)[1].replace(
@@ -439,7 +447,7 @@ Cada criterio: ID, fuente exacta, etapa, requisito, aplicabilidad razonada, espe
         _stage(5, "Estrategia", seen["STRATEGY"]),
         "Separa tono/recurso heredados, mensaje, acción, condición e identidad. Hereda contraste por componente de firma desde identidad; no inventes mínimos.",
         'Marco de diseño: {"campos":["objetivo","publico","relacion_marca","reconocimiento","canal","formato","funcion_logo"],"dimensiones":["estrategica","perceptiva","espacial","funcional"]}',
-        "Deriva marco={campo:{valor,fuente,estado},seguridad:{fuente,justificacion,exclusiones}}; fuente referencia pedido o guía/línea, estado hecho/supuesto (desconocido no equivale a marca nueva). Función logo según objetivo/público, no posición. Exclusiones [x,y,w,h] provienen del canal acreditado (no inventar porcentajes); sin fuente para interfaz requerida, BLOCK. Feed 4:5 usa márgenes de arte; sin superposición declarada, justifica lista vacía. Otro formato no soportado: BLOCK.",
+        "Marco={campo:{valor,fuente,estado},seguridad:{fuente,justificacion,exclusiones}}: fuente pedido o guía/línea; estado hecho/supuesto (desconocido ≠ marca nueva). Función logo según objetivo/público, no posición. Exclusiones [x,y,w,h] del canal acreditado, sin porcentajes inventados. Interfaz requerida sin fuente: BLOCK. Feed 4:5: márgenes de arte; sin superposición declarada, justifica lista vacía. Formato no soportado: BLOCK.",
         campaign_text(p["SITUATION"]["situation_bank"], snapshot),
         "Sigue con la parte 2: `" + FOLDER + FILES[1] + "`."]) + "\n"
     two = notice + "\n\n".join([
@@ -447,7 +455,7 @@ Cada criterio: ID, fuente exacta, etapa, requisito, aplicabilidad razonada, espe
         "Lienzo: 1080 × 1350 px, vertical 4:5, para redes sociales.",
         """## Continuidad del checklist
 
-En 6–9 conserva fuentes, elecciones y descartes. Compara medidas completas, grupos, ejes, vacíos por función y firma con mensaje/acción/foco; cajas visibles versus reservas. Alternativa superior o vínculo sin evidencia: vuelve a distribución. Registra gesto/objeto, capa/función, literal/activo, caja y restricciones. Tipografía oficial acreditada; texto adoptado vincula incluso opcional. Congela líneas y cajas.""",
+En 6–9 conserva fuentes, elecciones, descartes. Compara medidas completas, grupos, ejes, vacíos funcionales, firma con mensaje/acción/foco y cajas visibles/reservas. Alternativa superior o vínculo sin evidencia: retorna a distribución. Registra gesto/objeto, capa/función, literal/activo, caja, restricciones. Tipografía oficial acreditada; texto adoptado vincula aun opcional. Congela líneas/cajas.""",
         "## Identidad", _identity(p["ART_EXPLORATION_V3"]["identity"]),
         "## Conocimiento de arte", _knowledge(p["ART_EXPLORATION_V3"]),
         _stage(6, "Exploración de arte", seen["ART_EXPLORATION_V3"]),
@@ -455,14 +463,14 @@ En 6–9 conserva fuentes, elecciones y descartes. Compara medidas completas, gr
         _stage(8, "Distribución", seen["LAYOUT_STUDY"], [
             "**Cada opción define:** " + _names(p["LAYOUT_STUDY"]["option_fields"]) + ".",
             "Referencia historial: " + json.dumps({"ruta":__import__("saly_p5_layout_v1").HISTORY_PATH,"sha256":__import__("hashlib").sha256((ROOT/__import__("saly_p5_layout_v1").HISTORY_PATH).read_bytes()).hexdigest()},sort_keys=True),
-            "Resuelve el histórico de la referencia del mismo commit leído, no de ejemplos de la guía. Registra historial_distribucion=historial_layout(contenido,revision), con el JSON íntegro de esa lectura y el SHA del commit; contrasta su huella con la lectura autenticada y la referencia generada. Si diverge, actualiza la fuente/guía por su ruta, no sustituyas ni vacíes el histórico. Mantén las últimas piezas según el límite de la fuente y no declares una pieza no terminada como histórica.",
-            "Antes de elegir, identifica en cada territorio gesto/foco, dirección de mirada, área legible y recorrido; explica cómo cada propuesta responde a un atributo distinto del territorio y cómo cambia la jerarquía. No copies coordenadas de otro pedido ni justifiques con sinónimos la misma causa.",
-            "Ejecuta diagnostico_distribucion(guias,plano,options) antes de elegir; guarda el informe completo por intento, incluyendo medidas, rasgos, comparaciones históricas, pares y defectos. Un índice viable no equivale a un conjunto viable. Recupera opciones individualmente viables, corrige o sustituye las incompatibles y vuelve a medir todo el conjunto con la misma fuente y los mismos controles. No cambies el histórico, el umbral ni la causa solo para conseguir PASS. No reintentes sin delta causal. Conserva el diagnóstico PASS exacto en preflight_distribucion del aporte de etapa 8; el código lo reproduce.",
+            "Lee histórico referenciado del mismo commit, no ejemplos. Registra historial_distribucion=historial_layout(contenido,revision) con JSON íntegro y SHA del commit; contrasta huella con lectura autenticada y referencia generada. Divergencia: actualiza fuente/guía por su ruta, sin sustituir/vaciar histórico. Conserva últimas piezas según límite de fuente; excluye piezas inconclusas.",
+            "Antes de elegir: identifica por territorio gesto/foco, mirada, área legible, recorrido; explica atributo distinto y cambio de jerarquía por propuesta. Sin copiar coordenadas de otro pedido ni justificar la misma causa con sinónimos.",
+            "Antes de elegir: diagnostico_distribucion(guias,plano,options); guarda informe íntegro por intento: medidas, rasgos, comparaciones históricas, pares, defectos. Índice viable ≠ conjunto viable. Recupera opciones viables, corrige/sustituye incompatibles y remide conjunto con misma fuente/controles. No alteres histórico, umbral ni causa para PASS; no reintentes sin delta causal. Conserva diagnóstico PASS exacto en preflight_distribucion del aporte de etapa 8; código lo reproduce.",
             "Distribuciones={elegida,opciones:[{name,born_from,gives_up,boxes}],decisiones:{nombre:{razon,medida,valor,dimensiones,medidas,tradeoff}}}. options idéntico a opciones. scene y focus según estudio original; medidas completas reproducidas; cuatro dimensiones del marco y pérdida concreta por alternativa. Guarda copy_aprobado en 4, territorio_elegido en 7 (SCENE_FIELDS, mismo nombre), layers=capas y escena_visible como campos descriptivos sin motivos. analisis_opciones por opción y analisis_visible para cajas visibles: grupos (roles cubiertos una vez), vacios (mayor caja vacía), dimensiones (del marco). Cada entrada: observado, funcion, rival, estado SUSTENTADO/DEFECTO/NO_VERIFICADO, evidencia [{ruta,valor}] exacta de medidas/cajas/marco. Firma agrupada: relación medida con ancla; firma sola: función del marco evidenciada. Elegida sin sustento: reexplora. Descartadas pueden fallar. Contrasta exclusiones, reserva/visible y fondo por componente de logo."]),
         _stage(9, "Plano", seen["ART_BLUEPRINT"]),
         "**Contraste obligatorio [foto/juicio;protagonista_visual,lectura_rival]** En foto aislada identifica qué acción o conflicto domina, qué evidencia lo diferencia y qué elemento contextual compite. El gesto distingue conflicto y desenlace y responde al titular. Si domina otra situación, o una lectura rival explica igual lo visible, reexplora. La presencia de todos los objetos no prueba jerarquía.",
         "**Contraste obligatorio [foto/juicio;aporte_foto,desenlace]** El gesto u objeto visible aporta la información adoptada por la exploración, y el indicio de salida previsto se distingue del conflicto sin inventar beneficios. El criterio se deriva de los elementos elegidos, no de objetos predefinidos.",
-        "Conserva escena_caja y foco del estudio elegido, también si la foto ocupa una parte del lienzo. Si escena_caja es parcial, define fondo_escena={rol,color} con un rol de fondo admitido por identidad y vincula esa superficie a la revisión; no sustituyas la familia al montar. En esta guía de foto publicitaria no se admite escena nula. Los textos que queden fuera de escena deben conservar continuidad óptica, no convertirse en franjas. Antes de aprobar el plano, registra prevision=prever_distribucion(plano,archivos,familia) y revisa grupos, espacios y firma con cajas visibles exactas. Conserva campaña/situación; titular no suple gesto. Foco delimita protagonista, no toda foto. Distancia/alineación/reserva no prueban grupo ni integración.",
+        "Conserva escena_caja y foco elegidos incluso con foto parcial. En escena_caja parcial: fondo_escena={rol,color} de fondo admitido por identidad, superficie vinculada a revisión; no sustituyas familia al montar. Escena nula inadmisible. Textos fuera de escena: continuidad óptica, no franjas. Antes de aprobar plano: prevision=prever_distribucion(plano,archivos,familia); revisa grupos, espacios, firma con cajas visibles exactas. Conserva campaña/situación; titular no suple gesto. Foco delimita protagonista, no toda foto. Distancia/alineación/reserva no prueban grupo ni integración.",
         "Sigue con la parte 3: `" + FOLDER + FILES[2] + "`."]) + "\n"
     three = notice + "\n\n".join([
         "# Guía P5 para ChatGPT, parte 3: revisión e imagen",
@@ -475,19 +483,19 @@ En 6–9 conserva fuentes, elecciones y descartes. Compara medidas completas, gr
         'Evidencia VIS: {"VIS-D03.01":["distribucion/plano","distribucion/render","pieza","pieza:jerarquia"],"VIS-D03.02":["distribucion/plano","distribucion/render","pieza","pieza:agrupacion","pieza:espacio","pieza:analisis_perceptivo"],"VIS-D03.03":["distribucion/plano","distribucion/render","pieza","pieza:jerarquia","pieza:espacio"],"VIS-D08.02":["distribucion/plano","distribucion/render","pieza","pieza:agrupacion","pieza:analisis_perceptivo","pieza:funcion_marca","pieza:asociacion_marca","pieza:orden_atencion","pieza:competencia_visual","pieza:legibilidad_marca","pieza:zonas_seguras"]}',
         """## Puerta antes de generar
 
-Cruza lectura, rúbrica, plano y checklist antes de generar; composition_review contiene veredicto PASS, fallas [], lectura idéntica a etapa 10 y medidas idénticas a prevision.medidas y analisis idéntico a analisis_visible; las comprobaciones que requieren PNG quedan vinculadas al cierre de imagen, no se declaran verificadas antes del render.
+Antes de generar cruza lectura, rúbrica, plano, checklist: composition_review con PASS, fallas [], lectura idéntica a etapa 10, medidas idénticas a prevision.medidas, analisis idéntico a analisis_visible. Comprobaciones que requieren PNG: vinculadas al cierre de imagen, nunca verificadas antes del render.
 
 Omisión, contradicción o prueba inviable: BLOCK, corrige origen hasta tres veces.
 
-Congela pedido, criterios y plano antes del prompt. Traza cada criterio a generación, montaje o revisión. Conserva versión entre intentos. Ante nuevo pedido archiva y revalida.""",
+Antes del prompt congela pedido, criterios, plano; traza criterio a generación/montaje/revisión. Conserva versión entre intentos. Nuevo pedido: archiva/revalida.""",
         '**Contraste obligatorio [pieza/juicio;lectura_conjunta,jerarquia]** La lectura conjunta conserva la situación protagonista y los aportes de texto y foto; lo que se mira primero y se recuerda no desplaza el mensaje por un detalle contextual.\n\n**Contraste obligatorio [pieza/juicio;agrupacion,espacio,analisis_perceptivo]** La firma pertenece al recorrido; vacíos útiles, vínculo perceptible obligatorio.\n\n**Contraste obligatorio [pieza/juicio;funcion_marca,asociacion_marca]** Firma cumple objetivo y relación con público; asociación marca-solución perceptible, sin asumir rechazo/recordación medidos.\n\n**Contraste obligatorio [pieza/juicio;orden_atencion,competencia_visual]** Orden observado y peso de marca responden al propósito y recorrido elegido; no compiten injustificadamente.\n\n**Contraste obligatorio [pieza/juicio;legibilidad_marca,zonas_seguras]** Logo/textos legibles en contexto y elementos críticos fuera de exclusiones del canal, según marco y soporte reproducido; comprueba exclusiones por rol. Cada color de firma cumple su referencia cuantitativa.',
         delivery_contract(one, two, capacities),
         "## Generación\n\nLa foto generada es un borrador sin logo; compón `pieza.png` y sin ese archivo no hay entrega. Aplica el logo sin preguntar ni esperar a que te lo pidan.\n\n" + _bullets([
-            "Mantén los borradores internos. No los adjuntes ni enlaces. Si la interfaz los previsualiza automáticamente, distingue esa vista de la entrega.",
-            "Genera solo la foto. Rechaza letras, botones o marcas incrustadas.",
+            "Borradores internos, sin adjuntos/enlaces. Distingue previsualización automática de entrega.",
+            "Genera solo foto; rechaza letras, botones o marcas incrustadas.",
             "Ejecuta el bloque de abajo y llama a `montaje = componer(version, intento, foto, ruta, archivos, cerrar)`. Usa rutas distintas para foto y pieza.png. El retorno de cerrar por sí solo nunca autoriza la entrega.",
             "Ejecuta al obtener foto, reproduce puntos exactos; si contiene logo generado, rechaza, no lo tapes.",
-            "Si no puedes abrir o componer el archivo, bloquea la entrega e indica la causa.",
+            "Si no puedes abrir/componer archivo, bloquea entrega e indica causa.",
             f"Revisa `pieza.png` en privado. Tienes hasta {MAX_ATTEMPTS} imágenes por pieza: si la revisión encuentra un "
             "defecto, corrige y genera otra sin pedir permiso. No entregues como lista una imagen con defectos."])
         + "\n\n```python\n" + logo_code() + "\n\n# cerrar(\"generada.png\", \"pieza.png\", [x, y, ancho])\n```",
@@ -499,25 +507,26 @@ Congela pedido, criterios y plano antes del prompt. Traza cada criterio a genera
         "Texto sobre fondo real: 4,5 a 1, "
         f"o 3 a 1 si el texto mide {round(image_check.LARGE_TEXT_PX * 1080 / image_check.PHONE_WIDTH)} px o más en la pieza. "
         "Sin medida: NO VERIFICADO. Firma: render.contraste_logo (núcleo por color, fondo y final); soporte:contraste_logo_<hex> JSON ordenado. Valor inferior o faltante bloquea.",
-        "Di qué tres partes se miran primero, en orden, y si coincide con el orden del plano.",
+        "Indica tres primeras miradas en orden y contrasta con plano.",
         "Carga y competencia: palabras, bloques, segundo texto/titular, "
         "ancho de logo, competencia. PASS requiere prueba. Defecto si se puede quitar sin "
         "perder oferta, acción o condición.",
         "Transcribe y compara letra por letra con copy aprobado. Distinto, "
         "ausente o extra: defecto. No aceptar; explica corrección de "
         "plano o prompt.",
-        "Corrige un defecto principal por intento: ausencias, legibilidad, narrativa, tipografía/borde, posición, atención. Si falla narrativa vuelve a 9 y cambia escena. Conserva aciertos y compara intentos.",
-        "## Cierre\n\nSolo con `pieza.png` a la vista y PASS de toda obligación congelada. DEFECTO, faltante o NO VERIFICADO obligatorio bloquea. Reevalúa tras corregir; agotados intentos, informa pendientes sin imagen. PASS: adjunta solo PNG revisado. Resume:\n\n" + _bullets([
+        "Corrige defecto principal por intento: ausencias, legibilidad, narrativa, tipografía/borde, posición, atención. Narrativa fallida: vuelve a 9, cambia escena. Conserva aciertos; compara intentos.",
+        "## Cierre\n\nSolo con `pieza.png` a la vista y PASS de toda obligación congelada. DEFECTO/faltante/NO VERIFICADO obligatorio: BLOCK. Corrige, reevalúa; intentos agotados: pendientes sin imagen. PASS: solo PNG revisado. Resume:\n\n" + _bullets([
             "Situación y titular elegidos.", "Acción: qué pide, dónde se hace y si SALY ya se lanzó, según la ficha.", "Textos finales.",
             "Copy de la publicación, si es para Instagram o Facebook: la condición completa primero y luego los textos aprobados.",
             "Distribución elegida y por qué, en una línea.",
-            "Qué corregiste en el plano antes de generar, cuántas imágenes generaste y qué cambió en cada una.",
+            "Correcciones del plano previas a generar, número de imágenes y cambios por intento.",
             "Logo aplicado y verificado en el archivo entregado.",
             "Letra: acredita por capa familia, peso, tamaño y huella del archivo realmente usado en el montaje reproducido.",
             "Medidas: palabras, bloques, segundo texto frente al titular y ancho del logo.",
             "Defectos, del más grave al más leve. El tamaño del lienzo va al final, como nota de entrega: no decide el veredicto.",
             "«Prueba creativa: revisada por GPT, sin ejecutar la cadena P5 completa»."])]) + "\n"
     result=dict(zip(FILES, (one, two, three)))
+    validate_reading_budget(result)
     if include_contract: result[CAPS]=capacities
     return result
 

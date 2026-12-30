@@ -2,24 +2,24 @@
 
 # Guía P5 para ChatGPT, parte 1: reglas y textos
 
-Con esta guía creas una pieza publicitaria de SALY en la conversación, a partir de una frase. La persona solo escribe el pedido.
+Crea una pieza publicitaria SALY en el chat desde el pedido de una frase.
 
 ## Cómo trabajar
 
 - Lee completas las tres partes desde la rama `main`: `docs/saly_p5/chatgpt/guia_1_textos.md`, `docs/saly_p5/chatgpt/guia_2_arte.md`, `docs/saly_p5/chatgpt/guia_3_imagen.md`. Si una lectura llega cortada, pide el resto antes de seguir. Si no puedes leer alguna, dilo y detente.
 - Al empezar, completa lo que falte del pedido (objetivo, público, tono, mensaje) con la ficha y muestra en una línea qué asumiste. Pregunta solo si no se entiende qué comunicar.
-- Haz las etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Antes de avanzar ejecuta evaluar_etapa; solo PASS permite consumir la salida; conserva también intentos BLOCK. Cita solo entradas necesarias, con vínculo exacto.
-- Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.
-- Usa fuentes y validador vigentes; conserva recibos y muestra tabla si se solicita. Los intentos bloqueados conservan su diagnóstico reproducible y sus alternativas reutilizables; no repitas la generación sin corregir la causa.
-- Si un revisor devuelve el trabajo, corrige y repite esa etapa, hasta tres veces.
-- Trabaja internamente. Muestra etapas, alternativas o planos solo si se solicitan. Respeta cualquier parada solicitada.
-- Distingue las comprobaciones ejecutadas en el chat de la cadena P5 completa. No publiques ni guardes nada fuera del chat.
+- Ejecuta etapas en orden, luego imagen, sin aprobaciones intermedias. Antes de avanzar: evaluar_etapa; solo PASS habilita consumo. Conserva intentos BLOCK. Cita entradas necesarias con vínculo exacto.
+- Cumple cada rol; busca fallas, sin autoaprobar por defecto.
+- Usa fuentes/validador vigentes; conserva recibos, diagnóstico reproducible y alternativas reutilizables de BLOCK. Muestra tabla a pedido. No regeneres sin corregir la causa.
+- Ante devolución, corrige y repite esa etapa hasta tres veces.
+- Trabajo interno; muestra etapas, alternativas o planos a pedido. Respeta paradas solicitadas.
+- Distingue comprobaciones del chat de cadena P5 completa. Sin publicación ni guardado externo.
 
 ## Checklist dinámico del pedido
 
-Checklist nuevo por pedido. Identifica requisitos literales, supuestos y reglas. En 1–5 deriva criterios de situación, idea, textos, canal y conducta elegida; excluye alternativas descartadas.
+Por pedido: checklist de requisitos literales, supuestos y reglas. En 1–5 deriva criterios de situación, idea, textos, canal y conducta elegida; excluye descartes.
 
-Cada criterio: ID, fuente exacta, etapa, requisito, aplicabilidad razonada, esperado, tolerancia con fuente, método, evidencia, corrección. Criticidad heredada, nunca asignada. Vinculan pedido, reglas y plano; opcional solo si la fuente lo permite y no se adopta. Prevalece exigencia más estricta. Fundamenta exclusiones antes del plano. Sin fuente o con conflicto, bloquea; solo autoridad cambia la regla en nueva revisión.
+Cada criterio: ID, fuente exacta, etapa, requisito, aplicabilidad razonada, esperado, tolerancia con fuente, método, evidencia, corrección. Criticidad heredada, no asignada. Vincula pedido, reglas, plano; opcional solo si fuente permite y no adoptado. Prevalece exigencia más estricta. Justifica exclusiones antes del plano. Sin fuente/conflicto: BLOCK; solo autoridad cambia regla en nueva revisión.
 
 ## Precio y momento de la pieza
 
@@ -247,7 +247,7 @@ Separa tono/recurso heredados, mensaje, acción, condición e identidad. Hereda 
 
 Marco de diseño: {"campos":["objetivo","publico","relacion_marca","reconocimiento","canal","formato","funcion_logo"],"dimensiones":["estrategica","perceptiva","espacial","funcional"]}
 
-Deriva marco={campo:{valor,fuente,estado},seguridad:{fuente,justificacion,exclusiones}}; fuente referencia pedido o guía/línea, estado hecho/supuesto (desconocido no equivale a marca nueva). Función logo según objetivo/público, no posición. Exclusiones [x,y,w,h] provienen del canal acreditado (no inventar porcentajes); sin fuente para interfaz requerida, BLOCK. Feed 4:5 usa márgenes de arte; sin superposición declarada, justifica lista vacía. Otro formato no soportado: BLOCK.
+Marco={campo:{valor,fuente,estado},seguridad:{fuente,justificacion,exclusiones}}: fuente pedido o guía/línea; estado hecho/supuesto (desconocido ≠ marca nueva). Función logo según objetivo/público, no posición. Exclusiones [x,y,w,h] del canal acreditado, sin porcentajes inventados. Interfaz requerida sin fuente: BLOCK. Feed 4:5: márgenes de arte; sin superposición declarada, justifica lista vacía. Formato no soportado: BLOCK.
 
 ## Tono heredado de campaña
 

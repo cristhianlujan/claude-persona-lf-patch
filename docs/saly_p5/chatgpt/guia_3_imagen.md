@@ -81,11 +81,11 @@ Evidencia VIS: {"VIS-D03.01":["distribucion/plano","distribucion/render","pieza"
 
 ## Puerta antes de generar
 
-Cruza lectura, rúbrica, plano y checklist antes de generar; composition_review contiene veredicto PASS, fallas [], lectura idéntica a etapa 10 y medidas idénticas a prevision.medidas y analisis idéntico a analisis_visible; las comprobaciones que requieren PNG quedan vinculadas al cierre de imagen, no se declaran verificadas antes del render.
+Antes de generar cruza lectura, rúbrica, plano, checklist: composition_review con PASS, fallas [], lectura idéntica a etapa 10, medidas idénticas a prevision.medidas, analisis idéntico a analisis_visible. Comprobaciones que requieren PNG: vinculadas al cierre de imagen, nunca verificadas antes del render.
 
 Omisión, contradicción o prueba inviable: BLOCK, corrige origen hasta tres veces.
 
-Congela pedido, criterios y plano antes del prompt. Traza cada criterio a generación, montaje o revisión. Conserva versión entre intentos. Ante nuevo pedido archiva y revalida.
+Antes del prompt congela pedido, criterios, plano; traza criterio a generación/montaje/revisión. Conserva versión entre intentos. Nuevo pedido: archiva/revalida.
 
 **Contraste obligatorio [pieza/juicio;lectura_conjunta,jerarquia]** La lectura conjunta conserva la situación protagonista y los aportes de texto y foto; lo que se mira primero y se recuerda no desplaza el mensaje por un detalle contextual.
 
@@ -101,7 +101,7 @@ Conserva las tres guías completas del mismo commit en guias, en orden. Lee `scr
 
 ```py
 from hashlib import sha256
-if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode(), capacidades)] != ['1267ae48c470d2fa7f08d7bd660dbbdd65e7bd6ca713a5a60c9c3ed044308e0a', '82883c6aee5164c7fc8150305a4efab547717efe375e2620a35bf1a675066331', 'db1479aae973bf3282ce8c3f69263aaa8014235073d1a05f76b08998e0d112de', '2aaff1f0cca1afdcd18c00558cacf9b4e370c417a39b9cf4acc980272d7b9dc7']:
+if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode(), capacidades)] != ['1267ae48c470d2fa7f08d7bd660dbbdd65e7bd6ca713a5a60c9c3ed044308e0a', 'e47c566bbc7f3a7a97875e205fcdcd56dbb8dd4c041b58159859856acc7d1f4d', '450e7bfd776507ed236afd8203941211753b2bc92e9c205268b98e53c915c72c', '2aaff1f0cca1afdcd18c00558cacf9b4e370c417a39b9cf4acc980272d7b9dc7']:
     raise ValueError("Fuentes distintas")
 exec(programa)
 ```
@@ -122,11 +122,11 @@ Solo foto 4:5: escena, gesto, indicio de solución, proporciones, luz, foco, enc
 
 La foto generada es un borrador sin logo; compón `pieza.png` y sin ese archivo no hay entrega. Aplica el logo sin preguntar ni esperar a que te lo pidan.
 
-- Mantén los borradores internos. No los adjuntes ni enlaces. Si la interfaz los previsualiza automáticamente, distingue esa vista de la entrega.
-- Genera solo la foto. Rechaza letras, botones o marcas incrustadas.
+- Borradores internos, sin adjuntos/enlaces. Distingue previsualización automática de entrega.
+- Genera solo foto; rechaza letras, botones o marcas incrustadas.
 - Ejecuta el bloque de abajo y llama a `montaje = componer(version, intento, foto, ruta, archivos, cerrar)`. Usa rutas distintas para foto y pieza.png. El retorno de cerrar por sí solo nunca autoriza la entrega.
 - Ejecuta al obtener foto, reproduce puntos exactos; si contiene logo generado, rechaza, no lo tapes.
-- Si no puedes abrir o componer el archivo, bloquea la entrega e indica la causa.
+- Si no puedes abrir/componer archivo, bloquea entrega e indica causa.
 - Revisa `pieza.png` en privado. Tienes hasta 3 imágenes por pieza: si la revisión encuentra un defecto, corrige y genera otra sin pedir permiso. No entregues como lista una imagen con defectos.
 
 ```python
@@ -200,24 +200,24 @@ Compara foco, logo, textos y botón: [x, y, ancho, alto] real versus plano. Defe
 
 Texto sobre fondo real: 4,5 a 1, o 3 a 1 si el texto mide 66 px o más en la pieza. Sin medida: NO VERIFICADO. Firma: render.contraste_logo (núcleo por color, fondo y final); soporte:contraste_logo_<hex> JSON ordenado. Valor inferior o faltante bloquea.
 
-Di qué tres partes se miran primero, en orden, y si coincide con el orden del plano.
+Indica tres primeras miradas en orden y contrasta con plano.
 
 Carga y competencia: palabras, bloques, segundo texto/titular, ancho de logo, competencia. PASS requiere prueba. Defecto si se puede quitar sin perder oferta, acción o condición.
 
 Transcribe y compara letra por letra con copy aprobado. Distinto, ausente o extra: defecto. No aceptar; explica corrección de plano o prompt.
 
-Corrige un defecto principal por intento: ausencias, legibilidad, narrativa, tipografía/borde, posición, atención. Si falla narrativa vuelve a 9 y cambia escena. Conserva aciertos y compara intentos.
+Corrige defecto principal por intento: ausencias, legibilidad, narrativa, tipografía/borde, posición, atención. Narrativa fallida: vuelve a 9, cambia escena. Conserva aciertos; compara intentos.
 
 ## Cierre
 
-Solo con `pieza.png` a la vista y PASS de toda obligación congelada. DEFECTO, faltante o NO VERIFICADO obligatorio bloquea. Reevalúa tras corregir; agotados intentos, informa pendientes sin imagen. PASS: adjunta solo PNG revisado. Resume:
+Solo con `pieza.png` a la vista y PASS de toda obligación congelada. DEFECTO/faltante/NO VERIFICADO obligatorio: BLOCK. Corrige, reevalúa; intentos agotados: pendientes sin imagen. PASS: solo PNG revisado. Resume:
 
 - Situación y titular elegidos.
 - Acción: qué pide, dónde se hace y si SALY ya se lanzó, según la ficha.
 - Textos finales.
 - Copy de la publicación, si es para Instagram o Facebook: la condición completa primero y luego los textos aprobados.
 - Distribución elegida y por qué, en una línea.
-- Qué corregiste en el plano antes de generar, cuántas imágenes generaste y qué cambió en cada una.
+- Correcciones del plano previas a generar, número de imágenes y cambios por intento.
 - Logo aplicado y verificado en el archivo entregado.
 - Letra: acredita por capa familia, peso, tamaño y huella del archivo realmente usado en el montaje reproducido.
 - Medidas: palabras, bloques, segundo texto frente al titular y ancho del logo.

@@ -3736,7 +3736,13 @@ class P5RunTest(unittest.TestCase):
         self.assertIn("**El botón nunca usa:** `coral`, `lime`.",two)
         self.assertEqual(three.count("`VIS-D"),30)
         # UX and UI review, 22/12/2026: one rule per subject, half the reading, and nothing that only code can use.
-        self.assertLess(sum(len(t.split()) for t in text.values()),10500)
+        self.assertLess(guide.validate_reading_budget(text),guide.READING_WORD_LIMIT)
+        # The producer itself refuses an over-budget candidate before writing any file.
+        just_below={n:"" for n in guide.FILES}
+        just_below[guide.FILES[0]]="word "*(guide.READING_WORD_LIMIT-1)
+        self.assertEqual(guide.validate_reading_budget(just_below),guide.READING_WORD_LIMIT-1)
+        with self.assertRaisesRegex(ValueError,"P5_CHAT_GUIDE_READING_BUDGET"):
+            guide.validate_reading_budget({**just_below,guide.FILES[1]:"word"})
         for gone in ("No impongas un número de bloques","acción editorial","CTA editorial","compositor","title_pool","source_use","layer_excerpt","This explicit"):
             for n in guide.FILES: self.assertNotIn(gone,text[n],n)
         for kept in ("30 palabras","máximo 8 palabras","Pregunta en tu empresa","Si tu empresa tiene convenio. Sujeto a disponibilidad."): self.assertIn(kept,one)
