@@ -1,0 +1,10 @@
+{
+  "solution_ref": "lf-zero-cost-producer-candidate-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/zero_cost_producer_candidate.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_zero_cost_producer_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/zero_cost_producer_candidate.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_producer_binding_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-zero-cost-producer-candidate-v1.json": "CHANGESET_MANIFEST"
+  }
+}
