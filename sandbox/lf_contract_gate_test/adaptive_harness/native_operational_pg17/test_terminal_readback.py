@@ -213,6 +213,13 @@ class NativePreAdmissionProof(unittest.TestCase):
         self.assertFalse(self.check(self.source,self.chained_trace().replace(
             "raise RuntimeError(code) from exc","raise RuntimeError(other) from exc")))
 
+    def test_foreign_archive_rejection_is_pre_admission_only(self):
+        trace=self.chained_trace().replace(
+            self.frame("previous_recovery_receipt","raise RuntimeError(code) from exc"),
+            self.frame("previous_recovery_receipt","raise RuntimeError(code) from foreign_exc"))
+        self.assertTrue(self.check(self.source,trace))
+        self.assertFalse(self.check(self.source,trace+"NATIVE_PG17_ADMISSION_OPEN={}"))
+
     def test_config_correction_rejection_is_pre_admission_only(self):
         trace=self.chained_trace().replace(
             self.frame("_run","prior=previous_recovery_receipt(receiver,mandate)"),

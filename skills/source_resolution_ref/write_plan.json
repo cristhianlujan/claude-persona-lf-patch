@@ -1,0 +1,120 @@
+{
+  "status": "CANDIDATE_NO_WRITE",
+  "operation": "CREACION_SKILL_LF",
+  "operation_revision_sha256": "8a8a058393e120df56688c571120899bea47a0a0135102abe9ddd87b7192a52f",
+  "write_route": "ACTUALIZACION_DB_LF_VIA_TRAIN",
+  "skill_code": "SOURCE_RESOLUTION_REF",
+  "preconditions": [
+    "exact approved source revision and operation binding",
+    "explicit LF and SALY business scope authority",
+    "D03/G05 producer source contract and occurrence receipts, including LF",
+    "owner authorization; no activation implied by registration",
+    "readback of destination and conflict-free keys"
+  ],
+  "actions": [
+    {
+      "target": "public.lf_activos",
+      "key": {
+        "codigo_activo": "SOURCE_RESOLUTION_REF"
+      },
+      "plan": {
+        "tipo_activo": "SKILL",
+        "ruta_esperada": "skills/source_resolution_ref/SKILL.md"
+      },
+      "pending": "governed registration fields and revision"
+    },
+    {
+      "target": "public.lf_skill_catalog_v1",
+      "key": {
+        "skill_code": "SOURCE_RESOLUTION_REF"
+      },
+      "plan": {
+        "description": "Resolve official context-bound references without authorizing use",
+        "required_operation": "EJECUCION_PERFIL_LF",
+        "handler_fn": "public.lf_skill_h_source_resolution_ref_v1",
+        "effect": "READ_ONLY",
+        "input_required": [
+          "execution_id",
+          "request"
+        ]
+      },
+      "pending": "catalog readiness only after authorized admission; P5 existing operation association must be verified, not inferred"
+    },
+    {
+      "target": "public.lf_skill_selection_registry_v1",
+      "key": {
+        "skill_code": "SOURCE_RESOLUTION_REF"
+      },
+      "plan": {
+        "source_kind": "CAPABILITY_REFERENCE",
+        "source_ref": "github://cristhianlujan/claude-persona-lf-patch/skills/source_resolution_ref/SKILL.md",
+        "descriptor_status": "CURRENT",
+        "descriptor": {
+          "schema_version": "LF_SKILL_SELECTION_DESCRIPTOR_V1",
+          "selection_evidence": [
+            {
+              "kind": "PURPOSE",
+              "value": "Resolve declared official source at bound context before consumption",
+              "source_section": "contract"
+            },
+            {
+              "kind": "ACTIVATION",
+              "value": "Select for admitted read-only source contracts with exact execution, source and context binding",
+              "source_section": "contract"
+            },
+            {
+              "kind": "BOUNDARY",
+              "value": "Reject undeclared sources, foreign business and version drift; no acquisition, approval or generation authority",
+              "source_section": "contract"
+            }
+          ]
+        }
+      },
+      "pending": "exact published source_revision and manifest digest; descriptor admission after authorization"
+    },
+    {
+      "target": "public.lf_skill_selector_policy_v1",
+      "key": {
+        "profile_code": "PERFIL-UI-ARCHITECT",
+        "skill_code": "SOURCE_RESOLUTION_REF",
+        "required_operation": "EJECUCION_PERFIL_LF"
+      },
+      "plan": {
+        "channels": [
+          "PRODUCTO"
+        ],
+        "allowed_effects": [
+          "READ_ONLY"
+        ],
+        "selection_mode": "SEMANTIC_OPTIONAL",
+        "enabled": false,
+        "owner_decision_required": true,
+        "applicability_contract": {
+          "evaluation": "PARENT_RUN_BUSINESS_EXACT",
+          "scope_evidence": "RUN_MANIFEST_ROUTER_PROFILE_HANDOFF",
+          "effect_authority": false,
+          "selection_businesses": [
+            "LF",
+            "SALY"
+          ],
+          "only_if_applicable": false
+        }
+      },
+      "pending": "verify policy evidence, transversal authority and selector compatibility; P5 association requires actual consumer authority, no invented profile"
+    }
+  ],
+  "rollback": [
+    "before activation discard candidate; no DB writes performed",
+    "if registered, disable association first and verify zero active new admissions",
+    "retain historical invocation, evidence and descriptor revisions; revert by governed Train using exact readback of prior rows, do not delete receipt history",
+    "restore prior inventory subscription until adapter parity and rollback verified; no direct grants or Router changes"
+  ],
+  "not_authorized": [
+    "publication",
+    "enablement",
+    "generation",
+    "media policy edits",
+    "registered visual assets",
+    "permissions"
+  ]
+}

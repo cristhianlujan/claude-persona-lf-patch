@@ -3014,15 +3014,60 @@ def native_atomic_admission_abort(source, log, load_source, run_id):
         return False
 
 
-def native_setup_failure_before_admission(source,log,load_source=None):
+def historical_pre_admission_observations_only(log, current_run_id):
+    """Distinguish authenticated historical observations from current repair.
+    Every observation must match its paired exact bootstrap proof, in order.
+    Unpaired/current/authority-bearing incidents remain a hard blocker.
+    """
+    pending=None
+    for line in log.splitlines():
+        if "LF_RECOVERY_INCIDENT=" in line:
+            if pending is not None or not str(current_run_id or "").isdigit():
+                return False
+            try:
+                record=json.loads(line.split("LF_RECOVERY_INCIDENT=",1)[1])
+                incident=record["incident"]
+                obs=incident["observations"]
+                attempt=record["attempts_readback"]
+                if not (record.get("authority_verified") is False and record.get("effect_authority") is False
+                        and incident.get("effect_authority") is False and incident.get("origin")=="GitHub Actions"
+                        and obs.get("admission_started") is False and obs.get("attempts_charged") is False
+                        and type(obs.get("run_id")) is int and 0<obs["run_id"]<int(current_run_id)
+                        and type(obs.get("job_id")) is int and obs["job_id"]>0 and obs.get("run_attempt")==1
+                        and obs.get("conclusion")=="failure"
+                        and re.fullmatch(r"[0-9a-f]{40}",obs.get("head_sha",""))
+                        and re.fullmatch(r"[0-9a-f]{64}",obs.get("terminal_log_sha256",""))
+                        and incident.get("artifact_sha256")==obs["terminal_log_sha256"]
+                        and incident.get("mandate")=="unadmitted:"+obs["head_sha"]
+                        and attempt.get("mandate")==incident["mandate"] and attempt.get("verified") is False
+                        and attempt.get("reason")=="Pre-admission observation only"):
+                    return False
+                pending={k:obs[k] for k in ("run_id","job_id","head_sha","terminal_log_sha256",
+                                           "admission_started","attempts_charged")}
+            except (ValueError,KeyError,TypeError,AttributeError):
+                return False
+        elif "LF_NATIVE_PRE_ADMISSION_SETUP_FAILURE=" in line or "LF_PASE_PRE_ADMISSION_SETUP_FAILURE=" in line:
+            try:
+                proof=json.loads(line.split("SETUP_FAILURE=",1)[1])
+            except (ValueError,IndexError):
+                return False
+            if pending is None or proof!=pending:
+                return False
+            pending=None
+    return pending is None
+
+
+def native_setup_failure_before_admission(source,log,load_source=None,*,current_run_id=None):
     """Prove the old native runner failed before either parent or child admission."""
     import ast
     try:
         if any(marker in log for marker in (
                 "NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=",
                 "NATIVE_PG17_CONSUMED=", "NATIVE_CLAIM_TRANSPORT=",
-                "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=", "LF_RECOVERY_INCIDENT=",
+                "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=",
                 "NATIVE_PG17_PARENT_TERMINAL=")):
+            return False
+        if not historical_pre_admission_observations_only(log,current_run_id):
             return False
         lines=source.splitlines()
         try:
@@ -3228,7 +3273,7 @@ def native_setup_failure_before_admission(source,log,load_source=None):
                 return False
             if re.search(r'File "[^"\n]+", line \d+, in require\s*\n',last):
                 return bool(frame("require","raise RuntimeError(code)"))
-            allowed={"raise RuntimeError(code) from exc","raise RuntimeError(code) from correction_exc"}
+            allowed={"raise RuntimeError(code) from exc","raise RuntimeError(code) from correction_exc","raise RuntimeError(code) from foreign_exc"}
             if not 0<inner<=len(lines) or lines[inner-1].strip() not in allowed:
                 return False
             chained=re.search(r'line '+str(inner)+r', in previous_recovery_receipt\s*\n[ \t]*'
@@ -3439,7 +3484,7 @@ def verified_native_bootstrap_failure(receiver,run,job):
         fetched = subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
                                  capture_output=True,encoding="utf-8",timeout=30,check=False)
         return fetched.stdout if fetched.returncode==0 else None
-    if not (native_setup_failure_before_admission(source.stdout,decoded,historical_source)
+    if not (native_setup_failure_before_admission(source.stdout,decoded,historical_source,current_run_id=run['id'])
             or native_atomic_admission_abort(source.stdout,decoded,historical_source,run["id"])
             or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)
             or native_tracking_bootstrap_failure(decoded,historical_source,run,job,receiver.pr_number)):

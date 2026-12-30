@@ -1,0 +1,61 @@
+{
+  "schema_version": "LF_SKILL_CANDIDATE_MANIFEST_V1",
+  "skill_code": "SOURCE_RESOLUTION_REF",
+  "version": "0.3.0",
+  "status": "CANDIDATO",
+  "business_scope": "TRANSVERSAL",
+  "effect": "READ_ONLY",
+  "runtime": "NO_HABILITADO",
+  "files": [
+    "SKILL.md",
+    "handler.sql",
+    "tests/lf_scope.mjs",
+    "write_plan.json"
+  ],
+  "source_contracts": {
+    "SALY": {
+      "source_ref": "supabase://saly.resolve_identity",
+      "business": "SALY",
+      "project": "SALY-001",
+      "provider": "saly.resolve_identity"
+    },
+    "LF": {
+      "source_ref": "supabase://saly.resolve_identity",
+      "business": "LF",
+      "project": "LF",
+      "provider": "saly.resolve_identity"
+    }
+  },
+  "source_policy_ref": "SOURCE_RESOLUTION_POLICY@1.4.0",
+  "source_policy_manifest_sha256": "499cb12d3380bd7428efc18503179feaca4cd0a7d4da793757aa6e52eaa92566",
+  "handler_fn": "public.lf_skill_h_source_resolution_ref_v1",
+  "input_required": [
+    "execution_id",
+    "request"
+  ],
+  "consumer_operations": [
+    "EJECUCION_P5_SALY",
+    "EJECUCION_PERFIL_LF"
+  ],
+  "tests": [
+    "tests/lf_scope.mjs",
+    "../../supabase/tests/lf_saly_resolver_candidate.mjs"
+  ],
+  "selection_evidence": [
+    {
+      "kind": "PURPOSE",
+      "value": "Resolve declared official source at bound context before consumption",
+      "source_section": "contract"
+    },
+    {
+      "kind": "ACTIVATION",
+      "value": "Select for admitted read-only source contracts with exact execution, source and context binding",
+      "source_section": "contract"
+    },
+    {
+      "kind": "BOUNDARY",
+      "value": "Reject undeclared sources, foreign business and version drift; no acquisition, approval or generation authority",
+      "source_section": "contract"
+    }
+  ]
+}

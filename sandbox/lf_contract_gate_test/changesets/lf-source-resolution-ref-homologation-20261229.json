@@ -1,0 +1,18 @@
+{
+  "solution_ref": "lf-source-resolution-ref-homologation-20261229",
+  "paths": {
+    "supabase/tests/lf_saly_resolver_candidate.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/source_resolution_ref_homologation_20261229.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-source-resolution-ref-homologation-20261229.json": "CHANGESET_MANIFEST",
+    "skills/source_resolution_ref/SKILL.md": "TRANSVERSAL_ASSETS",
+    "skills/source_resolution_ref/manifest.json": "TRANSVERSAL_ASSETS",
+    "skills/source_resolution_ref/handler.sql": "RUNTIME_TESTING",
+    "skills/source_resolution_ref/tests/lf_scope.mjs": "RUNTIME_TESTING",
+    "skills/source_resolution_ref/write_plan.json": "TRANSVERSAL_ASSETS",
+    "docs/harness/consumo/source_resolution_ref.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/adaptive_harness/source_resolution_ref_continuation_plan.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_program_continuity.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING"
+  }
+}
