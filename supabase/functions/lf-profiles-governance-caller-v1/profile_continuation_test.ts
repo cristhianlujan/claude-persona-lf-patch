@@ -876,6 +876,30 @@ Deno.test("skill invoke: registered named skill and unlabelled README leave owne
   }
 });
 
+Deno.test("skill invoke: historical owners preserve declaration or registered README evidence", async()=>{
+  for (const item of [
+    {code:"ACT-0045",root:"skills/profile_creator",readme:"- ACT-0045 is the governing asset for an example.",declared:"ACT-0045"},
+    {code:"ACT-0046",root:"skills/learning_engine",readme:"- ACT-0046 governs an example as CANDIDATE / READ_ONLY.",declared:"ACT-0046"},
+    {code:"LF_JUDGE_UPDATER",root:"skills/lf_judge_updater",readme:"# Candidate\nHistorical reference only.",declared:null},
+  ]) {
+    const n=skillNetwork(updateParent,{status:200,body:{status:"BLOCKED",blocking_code:"SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED"}});
+    const wrapped=async(input:string|URL|Request,init?:RequestInit)=>{
+      if(String(input).includes("/README.md?ref="))
+        return new Response(JSON.stringify({type:"file",encoding:"base64",sha:readmeSha,content:btoa(item.readme)}),{status:200});
+      return n.fetchFn(input,init);
+    };
+    const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+      execution_id:id,skill_code:"SKILL_UPDATE_APPLY",
+      input:{target_code:item.code,target_path:item.root+"/SKILL.md"}
+    },config,wrapped,sha,updateCaller);
+    eq(out.status,409);
+    eq(usedSkillInvoker(n),true);
+    const call=n.calls.find(c=>c.url.endsWith("/lf_skill_invoke_v1"));
+    const proof=((call?.body?.p_input as Record<string,unknown>)._trusted as Record<string,unknown>).github_owner;
+    eq(proof,{asset_code:item.code,root_path:item.root,readme_path:item.root+"/README.md",readme_blob_sha:readmeSha,main_sha:mainSha,declared_asset_code:item.declared,skill_blob_sha:blobSha});
+  }
+});
+
 // Existing native profile OIDC route: child step records only in the canonical
 // ACTUALIZACION_SKILL_LF ledger; no new router or backend.
 const skillChildId="EXEC-SKILL-49797550002EE84C";

@@ -573,6 +573,7 @@ async function trustedSkillContext(
     // skills may declare the code in the README title or authority line.
     const declarations = [
       ...content.matchAll(/(?:^|\n)\s*(?:[-*]\s*)?([A-Z][A-Z0-9_-]{3,159})\s+is\s+the\s+governing\s+asset\b/gi),
+      ...content.matchAll(/(?:^|\n)\s*(?:[-*]\s*)?([A-Z][A-Z0-9_-]{3,159})\s+governs\b/gi),
       ...content.matchAll(/(?:^|\n)\s*(?:[-*]\s*)?(?:source|governing)\s+authority\s*:\s*([A-Z][A-Z0-9_-]{3,159})\b/gi),
       ...content.matchAll(/(?:^|\n)\s*Operational identity:\s*([A-Z][A-Z0-9_-]{3,159})\b/gi),
       ...content.matchAll(/(?:^|\n)#\s+([A-Z][A-Z0-9_-]{3,159})(?=\s*(?:[·:]|$))/gm),

@@ -307,7 +307,6 @@ BEGIN
     'no_write_performed',true,'source_revision',v_t->>'main_sha');
 END
 $function$;
-\i :migration_path
 CREATE FUNCTION public.lf_skill_child_caller_manifest_v1(p_skill text) RETURNS jsonb LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'FIXTURE_REACHED_CALLER_LOOKUP'; END $$;
 INSERT INTO public.lf_activos(codigo_activo,tipo_activo,nombre_canonico,estado_operativo,ruta_esperada,created_by_execution_id)
 VALUES('EXAMPLE_NAMED','SKILL','Synthetic skill','READ_ONLY','skills/example_named/SKILL.md','FIXTURE-REGISTRATION');
@@ -318,7 +317,73 @@ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_typ
 ('FIXTURE-REGISTRATION','ACTUALIZACION_DB_LF','MIGRATION','fixture','COMPLETED','{"producer":"lf-migration-merge-train"}',NULL),
 ('FIXTURE-PARENT','EJECUCION_PERFIL_LF','PERFIL','FIXTURE_PROFILE','IN_PROGRESS','{"read_only":true,"no_write":true,"promotion_allowed":false,"router_profile_handoff":{"router_authorization_receipt":{"profile_execution_allowed":true}}}',repeat('f',64));
 INSERT INTO public.lf_profile_write_authority_v1(profile_code,operation_code,status) VALUES('FIXTURE_PROFILE','ACTUALIZACION_SKILL_LF','ACTIVE');
-INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,status) SELECT 'ACTUALIZACION_SKILL_LF','step_'||n,'ACTIVE_ENFORCEMENT' FROM generate_series(1,14) n;
+INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,status)
+SELECT 'ACTUALIZACION_SKILL_LF',CASE WHEN n=1 THEN 'skill_resolve' ELSE 'step_'||n END,n,'ACTIVE_ENFORCEMENT' FROM generate_series(1,14) n;
+-- Invented history, same three public skill identities and canonical roots.
+INSERT INTO public.lf_activos(codigo_activo,tipo_activo,nombre_canonico,estado_operativo,ruta_esperada,metadata)
+SELECT code,'SKILL','Synthetic historical skill','READ_ONLY',root||'/SKILL.md',
+  CASE WHEN code='LF_JUDGE_UPDATER' THEN jsonb_build_object('governed_skill_owner_v1',
+    jsonb_build_object('asset_code',code,'root_path',root,'readme_blob_sha',repeat('e',40))) ELSE '{}'::jsonb END
+FROM (VALUES ('ACT-0045','skills/profile_creator'),('ACT-0046','skills/learning_engine'),('LF_JUDGE_UPDATER','skills/lf_judge_updater')) t(code,root);
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status)
+SELECT 'FIXTURE-HIST-'||code,'ACTUALIZACION_SKILL_LF','SKILL',code,'cristhianlujan/claude-persona-lf-patch',root||'/SKILL.md','COMPLETED'
+FROM (VALUES ('ACT-0045','skills/profile_creator'),('ACT-0046','skills/learning_engine'),('LF_JUDGE_UPDATER','skills/lf_judge_updater')) t(code,root);
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload)
+SELECT e.execution_id,c.step_order,c.step_id,'STEP_PASS_WITH_EVIDENCE',
+  CASE WHEN c.step_id='skill_resolve' THEN jsonb_build_object('codigo_activo',e.target_code,'repo_path',regexp_replace(e.target_path,'/SKILL.md
+DO $test$
+DECLARE mode text;p jsonb;target text;root text;blob text;actual text;expected text;
+BEGIN
+ FOREACH mode IN ARRAY ARRAY['registered','unregistered','wrong_folder','stale_blob','inactive','parent_denied'] LOOP
+  target:=CASE WHEN mode='unregistered' THEN 'UNKNOWN_SKILL' ELSE 'EXAMPLE_NAMED' END;
+  root:=CASE WHEN mode='wrong_folder' THEN 'skills/another' ELSE 'skills/example_named' END;
+  blob:=CASE WHEN mode='stale_blob' THEN repeat('c',40) ELSE repeat('a',40) END;
+  UPDATE public.lf_activos SET estado_operativo=CASE WHEN mode='inactive' THEN 'RETIRED' ELSE 'READ_ONLY' END;
+  UPDATE public.lf_operation_execution SET manifest=jsonb_set(manifest,'{promotion_allowed}',to_jsonb(mode='parent_denied')) WHERE execution_id='FIXTURE-PARENT';
+  p:=jsonb_build_object('target_code',target,'target_path',root||'/SKILL.md','_trusted',
+    jsonb_build_object('main_sha',repeat('b',40),'target_blob_sha',blob,'caller',
+      jsonb_build_object('method','GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1','repository','cristhianlujan/claude-persona-lf-patch','run_id','12345','workflow_sha',repeat('d',40)),
+      'github_owner',jsonb_build_object('asset_code',target,'root_path',root,'readme_path',root||'/README.md','readme_blob_sha',repeat('e',40),'main_sha',repeat('b',40),'declared_asset_code',target,'skill_blob_sha',blob)));
+  DELETE FROM public.lf_skill_invocation_v1;
+  INSERT INTO public.lf_skill_invocation_v1(skill_run_id,skill_code,parent_execution_id,profile_code,status,input_sha256,child_execution_id)
+  VALUES('RUN-0123456789ABCDEF','SKILL_UPDATE_APPLY','FIXTURE-PARENT','FIXTURE_PROFILE','COMPLETED',encode(extensions.digest(convert_to(p::text,'UTF8'),'sha256'),'hex'),'FIXTURE-CHILD');
+  expected:=CASE mode WHEN 'registered' THEN 'FIXTURE_REACHED_CALLER_LOOKUP' WHEN 'unregistered' THEN 'SKILL_UPDATE_CHILD_ASSET_NOT_CURRENT' WHEN 'parent_denied' THEN 'SKILL_UPDATE_CHILD_PARENT_NOT_AUTHORIZED' ELSE 'SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED' END;
+  BEGIN
+    PERFORM public.lf_skill_o_skill_update_v1('FIXTURE-CHILD',p,'FIXTURE-PARENT','RUN-0123456789ABCDEF',repeat('f',64));
+    RAISE EXCEPTION 'UNEXPECTED_RETURN';
+  EXCEPTION WHEN OTHERS THEN actual:=SQLERRM; END;
+  IF actual IS DISTINCT FROM expected THEN RAISE EXCEPTION 'OWNER_PROBE % actual=% expected=%',mode,actual,expected; END IF;
+  RAISE NOTICE 'PASS %',mode;
+ END LOOP;
+ IF EXISTS(SELECT 1 FROM public.lf_operation_execution WHERE execution_id='FIXTURE-CHILD') THEN RAISE EXCEPTION 'UNEXPECTED_CHILD';END IF;
+END $test$;
+\echo REGISTERED_OWNER_PG17_PROBE_PASS
+,''),'exact_skill_resolved',true) ELSE '{}'::jsonb END
+FROM public.lf_operation_execution e CROSS JOIN public.lf_operation_step_contracts c WHERE e.execution_id LIKE 'FIXTURE-HIST-%';
+
+CREATE FUNCTION public.fixture_historical_owner_probe(p_phase text) RETURNS void LANGUAGE plpgsql AS $probe$
+DECLARE item record; p jsonb; actual text;
+BEGIN
+ FOR item IN SELECT * FROM (VALUES ('ACT-0045','skills/profile_creator'),('ACT-0046','skills/learning_engine'),('LF_JUDGE_UPDATER','skills/lf_judge_updater')) t(code,root) LOOP
+  p:=jsonb_build_object('target_code',item.code,'target_path',item.root||'/SKILL.md','_trusted',
+    jsonb_build_object('main_sha',repeat('b',40),'target_blob_sha',repeat('a',40),'caller',
+      jsonb_build_object('method','GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1','repository','cristhianlujan/claude-persona-lf-patch','run_id','12345','workflow_sha',repeat('d',40)),
+      'github_owner',jsonb_build_object('asset_code',item.code,'root_path',item.root,'readme_path',item.root||'/README.md','readme_blob_sha',repeat('e',40),'main_sha',repeat('b',40),'declared_asset_code',CASE WHEN item.code='LF_JUDGE_UPDATER' THEN NULL ELSE item.code END,'skill_blob_sha',repeat('a',40))));
+  DELETE FROM public.lf_skill_invocation_v1;
+  INSERT INTO public.lf_skill_invocation_v1(skill_run_id,skill_code,parent_execution_id,profile_code,status,input_sha256,child_execution_id)
+  VALUES('RUN-0123456789ABCDEF','SKILL_UPDATE_APPLY','FIXTURE-PARENT','FIXTURE_PROFILE','COMPLETED',encode(extensions.digest(convert_to(p::text,'UTF8'),'sha256'),'hex'),'FIXTURE-CHILD');
+  BEGIN
+    PERFORM public.lf_skill_o_skill_update_v1('FIXTURE-CHILD',p,'FIXTURE-PARENT','RUN-0123456789ABCDEF',repeat('f',64));
+    RAISE EXCEPTION 'UNEXPECTED_RETURN';
+  EXCEPTION WHEN OTHERS THEN actual:=SQLERRM; END;
+  IF actual IS DISTINCT FROM 'FIXTURE_REACHED_CALLER_LOOKUP' THEN RAISE EXCEPTION 'HISTORY_PROBE % % actual=%',p_phase,item.code,actual; END IF;
+  RAISE NOTICE 'HISTORY_PASS % %',p_phase,item.code;
+ END LOOP;
+END $probe$;
+SELECT public.fixture_historical_owner_probe('before');
+\i :migration_path
+SELECT public.fixture_historical_owner_probe('after');
+DROP FUNCTION public.fixture_historical_owner_probe(text);
 DO $test$
 DECLARE mode text;p jsonb;target text;root text;blob text;actual text;expected text;
 BEGIN
