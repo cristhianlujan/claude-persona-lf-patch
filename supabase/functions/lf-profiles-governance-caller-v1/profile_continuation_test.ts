@@ -2772,3 +2772,63 @@ Deno.test("private V3 FAIL uses the existing bridge, with only hashes and failed
     }
   }
 });
+
+
+Deno.test("DOC input transport resolves the current stage and returns only provider metadata",async()=>{
+  const content="SYNTHETIC-DOC-PRIVATE-MARKER";
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(content))),b=>b.toString(16).padStart(2,"0")).join("");
+  const ref={kind:"document_input",repository:"test/private",repository_id:42,commit:sha,sha256:hash};
+  const stageRef="supabase://public.lf_eventos/123#context_receipt";
+  const wf=repo+"/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main";
+  const handoff={profile_code:"PROFILE-A",business:"TEST",channel:"PROGRAMACION",
+    router_authorization_receipt:{profile_code:"PROFILE-A",profile_execution_allowed:true,effect_authority:false}};
+  const manifest={executor_mode:"GPT_NATIVE",executor_provider:"OPENAI_CHATGPT_NATIVE",read_only:true,
+    no_write:true,governed_repair_write:false,caller_repository:repo,caller_workflow_ref:wf,router_profile_handoff:handoff};
+  const identity={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",
+    event_name:"issues",repository:repo,workflow_ref:wf,run_id:"12345",workflow_sha:sha};
+  const asset="DOC-FIXTURE", skill="FIXTURE_SKILL", path="docs/index.json";
+  const declared={repository:ref.repository,repository_id:ref.repository_id,commit:sha,sha256:hash,
+    path,version:"0.3.1",asset_code:asset,business:"TEST",module:"MODULE",profile_code:"PROFILE-A",skill_code:skill};
+  const row={codigo_activo:asset,tipo_activo:"DOC",subtipo_activo:"PROGRAMMING_SPEC",estado_documental:"CANDIDATO",
+    estado_operativo:"READ_ONLY",runtime_estado:"CANDIDATE_READ_ONLY",version:"0.3.1",
+    url:"github://test/private@"+sha+"/"+path,raw_payload:{source_binding:declared}};
+  const scope={schema_version:"LF_PROFILE_CONTEXT_SOURCE_V1",status:"RESOLVED",resolution_method:"PINNED_QUALIFIED_CONTEXT_MATERIAL",
+    target_type:"MODULE",subject_ref:"MODULE",business:"TEST",canonical_read_only:true,effect_authority:false,
+    downstream_execution_allowed:false,context:{asset_code:asset,skill_code:skill}};
+  for(const mode of ["ok","unresolved","other_skill","pin_mismatch","wrong_identity","extra_path"]) {
+    let reads=0;
+    const fetcher=async(u:string|URL|Request,init?:RequestInit)=>{
+      const url=String(u);
+      if(url.includes("/rest/v1/lf_operation_execution?"))return Response.json([{
+        execution_id:id,status:"IN_PROGRESS",operation_code:"EJECUCION_PERFIL_LF",
+        target_type:"PERFIL",target_code:"PROFILE-A",target_repo:repo,target_path:"profiles/profile_a/SKILL.md",manifest}]);
+      if(url.endsWith("/rpc/lf_profile_execution_channel_context_v1")){
+        const body=JSON.parse(init?.body as string);
+        eq(body,{p_execution_id:id,p_base_context:{},p_handoff:handoff,p_step_id:"execute_profile"});
+        return Response.json(mode==="unresolved"?{status:"BLOCKED"}:{
+          status:"READY",server_validated:true,context_stage_id:"execute_profile",context_receipt_ref:stageRef,
+          context_receipt_digest:digest,context_capsule:{stage_context:{step_id:"execute_profile",channel_context:{source_context:scope}}}});
+      }
+      if(url.includes("/rest/v1/lf_operation_execution_steps?"))return Response.json([{
+        status:"STEP_PASS_WITH_EVIDENCE",evidence_payload:{skill_selection_closed:true,skill_execution_receipts:[
+          {skill_code:mode==="other_skill"?"OTHER_SKILL":skill,status:"DEFERRED_NATIVE_SPEC_REQUIRED",effect_authorized:false}]}}]);
+      if(url.includes("/rest/v1/lf_activos?"))return Response.json([mode==="pin_mismatch"?{...row,raw_payload:{source_binding:{...declared,sha256:"f".repeat(64)}}}:row]);
+      reads++;
+      if(url.includes("/installation/repositories"))return Response.json({total_count:1,repositories:[
+        {full_name:ref.repository,id:42,private:true,owner:{id:23},archived:false,fork:false}]});
+      if(url.endsWith("/repos/test/lf"))return Response.json({owner:{id:23}});
+      if(url.endsWith("/contents/"+path+"?ref="+sha))return Response.json({type:"file",path,encoding:"base64",size:content.length,content:btoa(content)});
+      throw Error("unexpected URL");
+    };
+    const response=await handleProfileContinuation(PROFILE_SOURCE_BIND_ACTION,
+      {action:PROFILE_SOURCE_BIND_ACTION,execution_id:id,private_material_ref:mode==="extra_path"?{...ref,path:"wrong"}:ref},
+      config,fetcher,sha,mode==="wrong_identity"?{...identity,event_name:"workflow_dispatch"}:identity,"fixture",true);
+    const body=await response.json();
+    if(mode==="ok"){
+      eq(response.status,200);eq(body.outcome,"PRIVATE_DOCUMENT_READBACK_READY");eq(body.source_sha256,hash);
+      eq(body.profile_completed,false);eq(body.context_receipt_ref,stageRef);eq(reads,3);
+    }else{eq(body.outcome,"BLOCKED");eq(reads,0);}
+    eq(JSON.stringify(body).includes(content),false);
+    eq(JSON.stringify(body).includes(path),false);
+  }
+});

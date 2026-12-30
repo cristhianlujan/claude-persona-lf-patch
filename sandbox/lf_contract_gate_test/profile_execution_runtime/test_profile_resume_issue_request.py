@@ -101,6 +101,34 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         with patch.dict(os.environ, self.env, clear=True):
             return self.get_request()
 
+    def test_private_document_input_uses_existing_transport_and_never_emits_bytes(self):
+        eid="EXEC-PROFILE-GATE2-EXAMPLE"
+        ref={"repository":"test-owner/private-store","repository_id":42,"commit":"a"*40,
+             "sha256":"b"*64,"kind":"document_input"}
+        body={"schema_version":SCHEMA,"execution_id":eid,"private_material_ref":ref}
+        self.event["issue"]["body"]=json.dumps(body)
+        req=self.check()
+        self.assertEqual(req,{"kind":"PRIVATE_DOCUMENT_REFERENCE","execution_id":eid,"ref":ref})
+        g=self.get_request.__globals__
+        self.assertEqual(g["private_source_repository"](req,"test-owner/test-repo"),"private-store")
+        self.event["issue"]["body"]=json.dumps({**body,"private_material_ref":{**ref,"path":"untrusted"}})
+        with self.assertRaisesRegex(ValueError,"PRIVATE_REFERENCE_INVALID"):
+            self.check()
+        reply={"outcome":"PRIVATE_DOCUMENT_READBACK_READY","execution_id":eid,"source_sha256":ref["sha256"],
+               "resolver_id":"LF_GITHUB_SOURCE_READBACK_V1","context_receipt_ref":"supabase://public.lf_eventos/1#context_receipt",
+               "context_receipt_digest":"sha256:"+"c"*64,"workflow_run_id":"12345","material_public":False,
+               "effect_authority":False,"profile_completed":False}
+        for valid in (True,False):
+            response=reply if valid else {**reply,"material":{"secret":"PRIVATE-DOC-MARKER"}}
+            with patch.dict(g,{"_PRIVATE_NATIVE_READ_TOKEN":"fixture","oidc":lambda:"fixture",
+                "call_json":lambda *a:(200,response)}),patch.dict(os.environ,{"GITHUB_RUN_ID":"12345"}), \
+                patch.object(Path,"cwd",return_value=Path(self.tmp.name)),patch("builtins.print") as log:
+                self.assertEqual(g["run_private_document_reference"](req),0 if valid else 1)
+                raw=(Path(self.tmp.name)/"profile-native-continuation.json").read_text()
+                self.assertNotIn("PRIVATE-DOC-MARKER",raw+str(log.call_args))
+                self.assertFalse(json.loads(raw)["profile_completed"])
+                self.assertFalse((Path(self.tmp.name)/"profile-native-output.json").exists())
+
     def test_private_reference_only_resume_contract(self):
         ref={"repository":"test-owner/private-store","repository_id":42,"commit":"a"*40,
              "sha256":"b"*64,"kind":"profile_output"}
