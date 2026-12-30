@@ -222,4 +222,5 @@ BEGIN
 END $sandbox_contract$;
 \ir test_d03_producer_ledger_pg17.sql
 \ir test_d03_generic_materializer_pg17.sql
+\ir test_zero_cost_producer_pg17.sql
 ROLLBACK;
