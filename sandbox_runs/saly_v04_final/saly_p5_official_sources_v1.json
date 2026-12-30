@@ -7,7 +7,7 @@
    "client_codes": "select coalesce(jsonb_agg(distinct c.client_code order by c.client_code),'[]'::jsonb)::text from saly.client_companies c join saly.proyecto p on p.id=c.project_id where p.codigo='SALY-001' and c.state='SEALED'",
    "commercial": "select jsonb_build_object('moments',(select coalesce(jsonb_agg(jsonb_build_object('code',m.moment_code,'level',m.level,'name',m.name,'purpose',m.purpose,'formats',m.formats,'cta_types',m.cta_types,'tone',m.tone,'main_message',m.main_message,'definition_status',m.definition_status) order by m.level,m.ordinal),'[]'::jsonb) from saly.campaign_moments m where m.project_id=p.id),'tiers',(select coalesce(jsonb_agg(jsonb_build_object('schedule',t.schedule_label,'from',t.amount_from::text,'to',t.amount_to::text,'commission',t.commission_pen::text,'includes_igv',t.includes_igv) order by t.schedule_label,t.amount_from),'[]'::jsonb) from saly.commission_tiers t where t.project_id=p.id),'rules',(select coalesce(jsonb_agg(jsonb_build_object('code',r.rule_code,'kind',r.kind,'statement',r.statement,'applies_when',r.applies_when,'source',r.source) order by r.rule_code),'[]'::jsonb) from saly.commercial_rules r where r.project_id=p.id and r.status='ACTIVE'))::text from saly.proyecto p where p.codigo='SALY-001'",
    "company_profile": "select saly.company_profile_v1('SALY-001')::text",
-   "identity_approved": "select coalesce(jsonb_agg(jsonb_build_object('code',element_code,'family',family,'version',version_number,'channel',channel_code,'value',value_json->'value') order by element_code),'[]'::jsonb)::text from saly.v_identity_current where project_code='SALY-001'",
+   "identity_approved": "select coalesce(jsonb_agg(jsonb_build_object('code',element_code,'family',family,'version',c.version_number,'channel',c.channel_code,'value',c.value_json->'value','mediums',v.metadata->'applies_to') order by element_code),'[]'::jsonb)::text from saly.v_identity_current c join saly.identity_versions v on v.id=c.version_id where project_code='SALY-001'",
    "identity_pending": "select coalesce(jsonb_agg(jsonb_build_object('code',e.code,'status',e.status,'approval',v.approval_status,'version',v.version_number,'channel',v.channel_code,'value',v.value_json->'value','usage_rule',v.metadata->'usage_rule') order by e.code),'[]'::jsonb)::text from saly.identity_elements e join saly.proyecto p on p.id=e.project_id join saly.identity_versions v on v.element_id=e.id where p.codigo='SALY-001' and e.code = any(array['candidate.saly_p4_v046.color.campaign.coral_humano','candidate.saly_p4_v046.color.campaign.lima_electrico','candidate.saly_p4_v046.color.ecosystem.info.icon','candidate.saly_p4_v046.color.ecosystem.info.surface','candidate.saly_p4_v046.color.ecosystem.saly_rewards.border','candidate.saly_p4_v046.font.weight.500']) and v.version_number=(select max(x.version_number) from saly.identity_versions x where x.element_id=e.id and x.channel_code=v.channel_code and x.audience_code=v.audience_code)"
   }
  },
@@ -732,13 +732,16 @@
    }
   },
   "identity_approved": {
-   "jsonb_md5": "4ca091f57c36b6dd3b0a01150c182124",
+   "jsonb_md5": "bb914d92182cccf28ecebec8a84519d3",
    "reader": "saly.v_identity_current",
    "value": [
     {
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.accessibility.supports_font_scaling",
      "family": "RULE",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": true,
      "version": 2
     },
@@ -746,6 +749,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.accessibility.touch_target_min_px",
      "family": "RULE",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": 44,
      "version": 2
     },
@@ -753,6 +759,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.accessibility.use_color_as_sole_signal",
      "family": "RULE",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": false,
      "version": 2
     },
@@ -760,6 +769,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.color.accent.benefits.purple",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "#923CF3",
      "version": 2
     },
@@ -767,6 +779,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.color.accent.reward.gold.700",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "#9D6800",
      "version": 2
     },
@@ -774,6 +789,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.color.accent.reward.yellow",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "#F6B400",
      "version": 2
     },
@@ -781,6 +799,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.color.brand.green.600",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "#008200",
      "version": 2
     },
@@ -788,6 +809,10 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.color.ink.gray.600",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP",
+      "REDES_SOCIALES"
+     ],
      "value": "#5C6577",
      "version": 2
     },
@@ -795,6 +820,10 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.color.ink.navy.900",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP",
+      "REDES_SOCIALES"
+     ],
      "value": "#081631",
      "version": 2
     },
@@ -802,6 +831,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.color.stroke.gray.200",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "#E4E8E8",
      "version": 2
     },
@@ -809,6 +841,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.color.surface.canvas",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "#F5F7F7",
      "version": 2
     },
@@ -816,6 +851,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.color.surface.mint",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "#EAF9EE",
      "version": 2
     },
@@ -823,6 +861,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.color.surface.reward",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "#FFF9E9",
      "version": 2
     },
@@ -830,6 +871,10 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.color.surface.white",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP",
+      "REDES_SOCIALES"
+     ],
      "value": "#FFFFFF",
      "version": 2
     },
@@ -837,6 +882,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.radius.radius.button.primary",
      "family": "LAYOUT",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": 14,
      "version": 2
     },
@@ -844,6 +892,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.radius.radius.card.hero",
      "family": "LAYOUT",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": 24,
      "version": 2
     },
@@ -851,6 +902,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.radius.radius.card.secondary",
      "family": "LAYOUT",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": 16,
      "version": 2
     },
@@ -858,6 +912,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.radius.radius.pill",
      "family": "LAYOUT",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": 999,
      "version": 2
     },
@@ -865,6 +922,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.semantic.color.action.primary.bg",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "{color.brand.green.600}",
      "version": 2
     },
@@ -872,6 +932,10 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.semantic.color.action.primary.text",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP",
+      "REDES_SOCIALES"
+     ],
      "value": "{color.surface.white}",
      "version": 2
     },
@@ -879,6 +943,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.semantic.color.border.subtle",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "{color.stroke.gray.200}",
      "version": 2
     },
@@ -886,6 +953,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.semantic.color.module.benefits.icon",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "{color.accent.benefits.purple}",
      "version": 2
     },
@@ -893,6 +963,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.semantic.color.module.plus.bg",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "{color.surface.mint}",
      "version": 2
     },
@@ -900,6 +973,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.semantic.color.module.plus.icon",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "{color.brand.green.600}",
      "version": 2
     },
@@ -907,6 +983,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.semantic.color.module.rewards.bg",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "{color.surface.reward}",
      "version": 2
     },
@@ -914,6 +993,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.semantic.color.module.rewards.icon",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "{color.accent.reward.gold.700}",
      "version": 2
     },
@@ -921,6 +1003,10 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.semantic.color.surface.card",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP",
+      "REDES_SOCIALES"
+     ],
      "value": "{color.surface.white}",
      "version": 2
     },
@@ -928,6 +1014,10 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.semantic.color.surface.page",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP",
+      "REDES_SOCIALES"
+     ],
      "value": "{color.surface.white}",
      "version": 2
     },
@@ -935,6 +1025,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.semantic.color.surface.subtle",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "{color.surface.canvas}",
      "version": 2
     },
@@ -942,6 +1035,10 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.semantic.color.text.primary",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP",
+      "REDES_SOCIALES"
+     ],
      "value": "{color.ink.navy.900}",
      "version": 2
     },
@@ -949,6 +1046,10 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.semantic.color.text.secondary",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP",
+      "REDES_SOCIALES"
+     ],
      "value": "{color.ink.gray.600}",
      "version": 2
     },
@@ -956,6 +1057,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.spacing.space.12",
      "family": "SPACING",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": 12,
      "version": 2
     },
@@ -963,6 +1067,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.spacing.space.16",
      "family": "SPACING",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": 16,
      "version": 2
     },
@@ -970,6 +1077,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.spacing.space.24",
      "family": "SPACING",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": 24,
      "version": 2
     },
@@ -977,6 +1087,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.spacing.space.32",
      "family": "SPACING",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": 32,
      "version": 2
     },
@@ -984,6 +1097,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.spacing.space.4",
      "family": "SPACING",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": 4,
      "version": 2
     },
@@ -991,6 +1107,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.spacing.space.48",
      "family": "SPACING",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": 48,
      "version": 2
     },
@@ -998,6 +1117,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.spacing.space.8",
      "family": "SPACING",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": 8,
      "version": 2
     },
@@ -1005,6 +1127,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.typography.font.amount.hero",
      "family": "TYPOGRAPHY",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": {
       "line_height_px": 56,
       "size_px": 48,
@@ -1016,6 +1141,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.typography.font.body.default",
      "family": "TYPOGRAPHY",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": {
       "line_height_px": 24,
       "size_px": 16,
@@ -1027,6 +1155,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.typography.font.body.secondary",
      "family": "TYPOGRAPHY",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": {
       "line_height_px": 20,
       "size_px": 14,
@@ -1038,6 +1169,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.typography.font.button.primary",
      "family": "TYPOGRAPHY",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": {
       "line_height_px": 24,
       "size_px": 16,
@@ -1049,6 +1183,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.typography.font.caption",
      "family": "TYPOGRAPHY",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": {
       "line_height_px": 16,
       "size_px": 12,
@@ -1060,6 +1197,10 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.typography.font.family.base",
      "family": "TYPOGRAPHY",
+     "mediums": [
+      "PROTOTIPO_APP",
+      "REDES_SOCIALES"
+     ],
      "value": "Inter, system-ui, sans-serif",
      "version": 2
     },
@@ -1067,6 +1208,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.typography.font.heading.card",
      "family": "TYPOGRAPHY",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": {
       "line_height_px": 28,
       "size_px": 20,
@@ -1078,6 +1222,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_ds_v1.typography.font.heading.section",
      "family": "TYPOGRAPHY",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": {
       "line_height_px": 30,
       "size_px": 22,
@@ -1089,6 +1236,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_home_v3.color.surface.benefits",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "#F4E7FD",
      "version": 2
     },
@@ -1096,6 +1246,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_home_v3.elevation.card.hero",
      "family": "LAYOUT",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": {
       "blur": 16,
       "color": "#081631",
@@ -1110,6 +1263,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_home_v3.semantic.color.module.benefits.bg",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "{color.surface.benefits}",
      "version": 2
     },
@@ -1117,6 +1273,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_home_v3.semantic.color.navigation.active",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "{color.action.primary.bg}",
      "version": 2
     },
@@ -1124,6 +1283,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_home_v3.semantic.color.navigation.background",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "{color.surface.white}",
      "version": 2
     },
@@ -1131,6 +1293,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_home_v3.semantic.color.navigation.inactive",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "{color.ink.gray.600}",
      "version": 2
     },
@@ -1138,6 +1303,9 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_home_v3.semantic.color.notification.badge",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP"
+     ],
      "value": "#E62F40",
      "version": 2
     },
@@ -1145,6 +1313,7 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_p4_v046.color.campaign.coral_humano",
      "family": "COLOR",
+     "mediums": null,
      "value": {
       "alpha": 1,
       "colorSpace": "srgb",
@@ -1161,6 +1330,7 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_p4_v046.color.campaign.lima_electrico",
      "family": "COLOR",
+     "mediums": null,
      "value": {
       "alpha": 1,
       "colorSpace": "srgb",
@@ -1177,6 +1347,10 @@
      "channel": "GLOBAL",
      "code": "color.action.primary.bg",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP",
+      "REDES_SOCIALES"
+     ],
      "value": "#008200",
      "version": 1
     },
@@ -1184,6 +1358,10 @@
      "channel": "GLOBAL",
      "code": "color.brand.primary",
      "family": "COLOR",
+     "mediums": [
+      "PROTOTIPO_APP",
+      "REDES_SOCIALES"
+     ],
      "value": "#00C853",
      "version": 1
     }

@@ -495,10 +495,10 @@ class ChecklistTest(unittest.TestCase):
         self.assertTrue(all(v["minimo"] == min(v["contrastes"].values()) for v in refs.values()))
         # Source changes affect the expectation; there is no hard-coded ratio.
         edited = list(self.guides)
-        edited[1] = edited[1].replace("`tech` #F5F7F7", "`tech` #E0E0E0")
+        edited[1] = edited[1].replace("`white` #FFFFFF", "`white` #E0E0E0")
         self.assertNotEqual(refs, self.scope["referencias_logo"](edited))
         edited = list(self.guides)
-        edited[1] = edited[1].replace('"fondos": ["white", "tech"]', '"fondos": ["desconocido"]')
+        edited[1] = edited[1].replace('"fondos": ["white"]', '"fondos": ["desconocido"]')
         with self.assertRaisesRegex(ValueError,"Referencia de fondo"):
             self.scope["referencias_logo"](edited)
         original = deepcopy(self.criteria)

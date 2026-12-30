@@ -10,9 +10,9 @@ En 6–9 conserva fuentes, elecciones y descartes. Compara medidas completas, gr
 
 ## Identidad
 
-**Colores por rol:** `white` #FFFFFF, `tech` #F5F7F7, `line` #E4E8E8, `ink` #081631, `secondary` #5C6577, `brand` #00C853, `cta` #008200, `on_cta` #FFFFFF, `lime` #B8F227, `rewards_bg` #FFF9E9, `rewards_fg` #9D6800, `rewards_border` #F5E4B3, `benefits_bg` #F4E7FD, `benefits_fg` #923CF3, `plus_bg` #EAF9EE, `plus_fg` #008200, `info_bg` #EFF8FF, `info_fg` #0284C7, `coral` #F26B52.
+**Colores por rol:** `white` #FFFFFF, `ink` #081631, `secondary` #5C6577, `brand` #00C853, `cta` #008200, `on_cta` #FFFFFF, `lime` #B8F227, `coral` #F26B52.
 
-**Fondos admitidos:** `white`, `tech`, `brand`, `plus_bg`.
+**Fondos admitidos:** `white`, `brand`.
 
 **El botón nunca usa:** `coral`, `lime`.
 
@@ -37,7 +37,7 @@ En 6–9 conserva fuentes, elecciones y descartes. Compara medidas completas, gr
 
 **Logo oficial:** `assets/saly/logo_primary_transparent_asset9.png`. No lo redibujes, deformes ni cambies de color.
 
-**Referencia de contraste del logo:** {"activo_sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995", "fondos": ["white", "tech"]}
+**Referencia de contraste del logo:** {"activo_sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995", "fondos": ["white"]}
 
 Referencias neutras autorizadas para contraste de la firma (no ubicaciones ni fondos exclusivos). El mínimo de cada color se deriva del menor contraste en estos roles de identidad; no uses todos los fondos generales.
 
