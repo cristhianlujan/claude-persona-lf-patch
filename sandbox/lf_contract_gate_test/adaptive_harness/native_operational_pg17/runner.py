@@ -3809,7 +3809,16 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         ci_module=init["modular_configuration"]["snapshot"]["policy_payload"]["modules"].get("ci")
         candidate=Path(__file__).resolve().parents[2]/"transversal_assets/d06_live_ci.py"
         if candidate.is_file() and isinstance(ci_module,dict) and ci_module.get("activation")!="DISABLED":
-            d06_ci=runpy.run_path(str(candidate))["consume_live_ci"](receiver,eid,init,native_wait_policy())
+            try:
+                d06_ci=runpy.run_path(str(candidate))["consume_live_ci"](receiver,eid,init,native_wait_policy())
+            except RuntimeError as exc:
+                # The D06 adapter detects a stale exact head at its recorder.
+                # Resolve that same transition through the existing source-attempt
+                # lifecycle: only an independently proven merge is superseded.
+                # A changed or recovered head without merge remains a refusal.
+                if str(exc)=="NATIVE_HEAD_CHANGED":
+                    require_current(receiver,"NATIVE_HEAD_CHANGED")
+                raise
             if d06_ci["receipt"].get("decision") not in ("LEGACY","PERMITIR"):
                 error=RuntimeError("D06_CI_CONTINUATION_REQUIRED:"+compact(d06_ci["receipt"]))
                 error.wait_evidence={"next_action":(d06_ci["receipt"].get("wait") or {}).get("next_action")
