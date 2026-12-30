@@ -75,11 +75,22 @@ class Incremental(unittest.TestCase):
              "descripcion": "Véase R-2." if k == "R-1" else ""} for k in ("R-1","R-2","R-3","R-4","R-5")],
             "valores": [{"clave": "X.P", "hash": "new", "reglas": ["R-4"]}]}
         self.assertEqual(entregar.incremental(nucleo, anterior), {"rehacer":["R-1","R-4"],
-            "revisar":["R-2"],"igual":["R-3"],"no_citada":["R-5"],"estado":"ACTUALIZAR"})
+            "revisar":["R-2"],"igual":["R-3"],"no_citada":["R-5"],"estado":"ACTUALIZAR","valores":"COMPARADOS"})
         nucleo["vigentes"][0]["version"] = 1
         nucleo["valores"][0]["hash"] = "old"
         self.assertEqual(entregar.incremental(nucleo, anterior)["estado"], "AL_DIA")
 
+
+    def test_anterior_sin_valores(self):
+        anterior = {"negocio": "X", "modulo": "M", "versiones": [
+            {"regla": "R-1", "version": 1, "hash": "a"}]}
+        nucleo = {"negocio": "X", "modulo": "M", "vigentes": anterior["versiones"],
+                  "valores": [{"clave": "X.P", "hash": "b", "reglas": ["R-1"]}]}
+        delta = entregar.incremental(nucleo, anterior)
+        self.assertEqual((delta["igual"], delta["rehacer"], delta["valores"]), (["R-1"], [], "SIN_COMPARAR"))
+        anterior["valores_nucleo"] = []
+        delta = entregar.incremental(nucleo, anterior)
+        self.assertEqual((delta["rehacer"], delta["valores"]), (["R-1"], "COMPARADOS"))
 
     def test_abreviatura_univoca(self):
         anterior = {"negocio":"X","modulo":"M","versiones":[

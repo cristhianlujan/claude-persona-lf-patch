@@ -74,7 +74,9 @@ select jsonb_build_object('negocio', 'SALY', 'modulo', m.nodo, 'leido_en', now()
     from (select x#>>'{}' clave, jsonb_agg(distinct e.regla order by e.regla) reglas
       from saly.nucleo_reglas_efectivas_v1(m.nodo,now()) e join saly.nucleo_regla_versiones v using(regla,version)
       cross join lateral jsonb_path_query(v.condicion,'strict $.**.param') x group by 1) p
-    join saly.config_global c on c.scope||'.'||c.config_key=p.clave),
+    join (select distinct on (scope,config_key) *
+          from saly.config_global where valid_from <= now()
+          order by scope,config_key,valid_from desc) c on c.scope||'.'||c.config_key=p.clave),
   'pendientes', (select coalesce(jsonb_agg(jsonb_build_object('regla', regla, 'situacion', u.situacion,
       'version_en_uso', u.version_en_uso, 'version_vigente', u.version_vigente, 'en_pruebas', t.situacion) order by regla), '[]')
     from saly.nucleo_cola_trabajo_v2(p_nodo => m.nodo) u
@@ -83,4 +85,19 @@ from (values ('LOGIN_B2B', array['SALY-LOGIN-A13'])) m(nodo, citadas);
 ```
 Trae también lo que está al día, para no suponerlo. Una regla que no llegue en `pendientes` queda sin comprobar.
 
-Para LF, además de sustituir el esquema normativo por `lf_ops`, usar `public.lf_global_config` para los valores. Aportar aparte en `nucleo.json` la sección opcional `aportados` con `mapa`, `prototipo` y `pendientes`, cada uno como objeto con `ref` y `hash` SHA-256; `ficha_anterior` identifica de igual modo el JSON de la última entrega. No copiar su contenido al repositorio.
+Para LF, además de sustituir el esquema normativo por `lf_ops`, usar `public.lf_global_config` en el mismo subselect DISTINCT ON: solo la fila de mayor valid_from <= now() por (scope, config_key), igual que nucleo_param_valor_v1. Esa función devuelve solo el valor; aquí también se necesita estado, fecha y huella de la misma fila. Aportar aparte en `nucleo.json` la sección opcional `aportados` con `mapa`, `prototipo` y `pendientes`, cada uno como objeto con `ref` y `hash` SHA-256; `ficha_anterior` identifica de igual modo el JSON de la última entrega. No copiar su contenido al repositorio.
+
+### Regresión de vigencia (datos inventados, solo lectura)
+
+```sql
+with synthetic(scope,config_key,config_value,valid_from) as (
+  values ('TEST','P','3',now()-interval '2 days'),
+         ('TEST','P','5',now()-interval '1 day'),
+         ('TEST','P','9',now()+interval '1 day')
+), current_values as (
+  select distinct on (scope,config_key) * from synthetic
+  where valid_from <= now() order by scope,config_key,valid_from desc
+)
+select count(*)=1 and min(config_value)='5' as pass from current_values;
+```
+El resultado exigido es true (ni la versión histórica ni la futura son vigentes).

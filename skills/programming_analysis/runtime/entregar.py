@@ -90,12 +90,14 @@ def incremental(nucleo, anterior):
     actuales = {v["regla"]: v for v in nucleo["vigentes"]}
     rehacer = {k for k, pin in previas.items()
                if k not in actuales or pin != (actuales[k]["version"], actuales[k]["hash"])}
-    viejos = {v["clave"]: v for v in anterior.get("valores_nucleo", [])}
-    nuevos = {v["clave"]: v for v in inventario(nucleo)}
-    for k in set(viejos) | set(nuevos):
-        a, b = viejos.get(k, {}), nuevos.get(k, {})
-        if a.get("hash") != b.get("hash"):
-            rehacer.update(set(a.get("reglas", []) + b.get("reglas", [])) & previas.keys())
+    compara_valores = "valores_nucleo" in anterior
+    if compara_valores:
+        viejos = {v["clave"]: v for v in anterior["valores_nucleo"]}
+        nuevos = {v["clave"]: v for v in inventario(nucleo)}
+        for k in set(viejos) | set(nuevos):
+            a, b = viejos.get(k, {}), nuevos.get(k, {})
+            if a.get("hash") != b.get("hash"):
+                rehacer.update(set(a.get("reglas", []) + b.get("reglas", [])) & previas.keys())
     revisar = set()
     sufijos = {}
     for codigo in set(actuales) | set(previas):
@@ -111,6 +113,7 @@ def incremental(nucleo, anterior):
     salida = {"rehacer": sorted(rehacer), "revisar": sorted(revisar),
               "igual": sorted(previas.keys() - rehacer - revisar),
               "no_citada": sorted(actuales.keys() - previas.keys())}
+    salida["valores"] = "COMPARADOS" if compara_valores else "SIN_COMPARAR"
     salida["estado"] = "AL_DIA" if not (rehacer or revisar) else "ACTUALIZAR"
     return salida
 
