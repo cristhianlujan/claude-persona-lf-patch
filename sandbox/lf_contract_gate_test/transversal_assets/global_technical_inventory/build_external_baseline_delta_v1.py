@@ -25,6 +25,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
@@ -109,83 +110,59 @@ def _exact_checkout_bytes(checkout: Path, path: str) -> bytes:
         raise DeltaBuildError(f"DELTA_REPO_FILE_READ_FAILED:{path}") from exc
 
 
+def _history_pass(checkout: Path, paths: list[str], *, first_parent: bool = False) -> dict[str, str]:
+    # Preserve Git's path-limited history simplification and the order of the original
+    # pass. Once every requested path is resolved, older commits cannot affect it.
+    command = ["git", "-C", str(checkout), "log", "--format=@@%H", "--name-only", "--no-renames"]
+    if first_parent:
+        command.append("--diff-merges=first-parent")
+    command.extend(["HEAD", "--", *paths])
+    remaining = set(paths)
+    result: dict[str, str] = {}
+    current_commit: str | None = None
+    with subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8"
+    ) as proc:
+        assert proc.stdout is not None
+        stopped = False
+        try:
+            for raw_line in proc.stdout:
+                line = raw_line.rstrip("\r\n")
+                if line.startswith("@@"):
+                    current_commit = line[2:]
+                    if not HEX40.fullmatch(current_commit):
+                        _fail("DELTA_FILE_HISTORY_COMMIT_INVALID")
+                elif line in remaining:
+                    if current_commit is None:
+                        _fail("DELTA_FILE_HISTORY_PARSE_INVALID")
+                    result[line] = current_commit
+                    remaining.remove(line)
+                    if not remaining:
+                        break
+        finally:
+            # The full pass must succeed. Only terminate our own Git reader when
+            # the required prefix is complete or parsing raised an exception.
+            if not remaining and proc.poll() is None:
+                proc.terminate()
+                stopped = True
+            proc.stdout.close()
+        if proc.wait() != 0 and not stopped:
+            _fail("DELTA_GIT_COMMAND_FAILED:log")
+    return result
+
+
 def _last_commits_one_pass(checkout: Path, paths: Iterable[str]) -> dict[str, str]:
     wanted = list(dict.fromkeys(paths))
     if not wanted:
         return {}
     if any("\n" in path or "\r" in path for path in wanted):
         _fail("DELTA_REPO_PATH_NEWLINE_UNSUPPORTED")
-
-    # First history traversal for every requested path. Git emits newest commits
-    # first, therefore the first occurrence of a path is its last commit at HEAD.
-    output = _git(
-        checkout,
-        "log",
-        "--format=@@%H",
-        "--name-only",
-        "--no-renames",
-        "HEAD",
-        "--",
-        *wanted,
-    )
-    wanted_set = set(wanted)
-    result: dict[str, str] = {}
-    current_commit: str | None = None
-    for raw_line in output.splitlines():
-        line = raw_line.strip("\r")
-        if not line:
-            continue
-        if line.startswith("@@"):
-            commit = line[2:]
-            if not HEX40.fullmatch(commit):
-                _fail("DELTA_FILE_HISTORY_COMMIT_INVALID")
-            current_commit = commit
-            continue
-        if line in wanted_set and line not in result:
-            if current_commit is None:
-                _fail("DELTA_FILE_HISTORY_PARSE_INVALID")
-            result[line] = current_commit
-            if len(result) == len(wanted_set):
-                break
-
-    missing = sorted(wanted_set - set(result))
+    result = _history_pass(checkout, wanted)
+    missing = sorted(set(wanted) - result.keys())
     if missing:
-        # Default git log omits merge commits whose file is introduced by the
-        # merge resolution itself. Retry only unresolved paths with the merge's
-        # first-parent delta; resolved paths keep their original result.
-        merge_output = _git(
-            checkout,
-            "log",
-            "--format=@@%H",
-            "--name-only",
-            "--no-renames",
-            "--diff-merges=first-parent",
-            "HEAD",
-            "--",
-            *missing,
-        )
-        merge_wanted = set(missing)
-        merge_result: dict[str, str] = {}
-        current_commit = None
-        for raw_line in merge_output.splitlines():
-            line = raw_line.strip("\r")
-            if not line:
-                continue
-            if line.startswith("@@"):
-                commit = line[2:]
-                if not HEX40.fullmatch(commit):
-                    _fail("DELTA_FILE_HISTORY_COMMIT_INVALID")
-                current_commit = commit
-                continue
-            if line in merge_wanted and line not in merge_result:
-                if current_commit is None:
-                    _fail("DELTA_FILE_HISTORY_PARSE_INVALID")
-                merge_result[line] = current_commit
-                if len(merge_result) == len(merge_wanted):
-                    break
-        result.update(merge_result)
-
-    missing = sorted(wanted_set - set(result))
+        # Merge resolutions can be absent from default history.
+        result.update(_history_pass(checkout, missing, first_parent=True))
+    missing = sorted(set(wanted) - result.keys())
     if missing:
         _fail(f"DELTA_FILE_LAST_COMMIT_MISSING:{missing[0]}")
     return result
@@ -269,9 +246,12 @@ def _repo_delta_items(
         if not isinstance(blob, str) or not HEX40.fullmatch(blob):
             _fail(f"DELTA_REPO_BLOB_INVALID:{row['path']}")
 
+    history_start = time.perf_counter()
     last_commits = _last_commits_one_pass(
         checkout, (row["path"] for row in present_rows)
     )
+    print(f"LF_DELTA_PHASE history paths={len(present_rows)} ms={(time.perf_counter()-history_start)*1000:.2f}", file=os.sys.stderr, flush=True)
+    read_start = time.perf_counter()
     items: list[dict[str, Any]] = []
     for row in delta_rows:
         path = row["path"]
@@ -314,6 +294,7 @@ def _repo_delta_items(
                 "extension": _extension(path),
             }
         )
+    print(f"LF_DELTA_PHASE repository_bytes paths={len(present_rows)} ms={(time.perf_counter()-read_start)*1000:.2f}", file=os.sys.stderr, flush=True)
     return items
 
 
@@ -387,7 +368,9 @@ def build_delta(report_path: Path, checkout: Path, github_sha: str) -> dict[str,
         _fail("DELTA_CHECKOUT_SHA_MISMATCH")
 
     repo_items = _repo_delta_items(report, checkout)
+    edge_start = time.perf_counter()
     edge_items = _edge_delta_items(report)
+    print(f"LF_DELTA_PHASE edge ms={(time.perf_counter()-edge_start)*1000:.2f}", file=os.sys.stderr, flush=True)
     all_items = sorted(
         [*repo_items, *edge_items],
         key=lambda item: (item["kind"], item.get("path") or item.get("slug") or ""),
@@ -445,11 +428,13 @@ def main() -> int:
         print(str(exc), file=os.sys.stderr)
         return 2
 
+    serialization_start = time.perf_counter()
     payload = json.dumps(delta, sort_keys=True, ensure_ascii=False, indent=2) + "\n"
     if args.output:
         args.output.write_text(payload, encoding="utf-8")
     else:
         print(payload, end="")
+    print(f"LF_DELTA_PHASE output ms={(time.perf_counter()-serialization_start)*1000:.2f}", file=os.sys.stderr, flush=True)
     return 0
 
 

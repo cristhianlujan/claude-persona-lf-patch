@@ -1,0 +1,9 @@
+# External baseline delta · history traversal
+
+The job 52757170447 on dc7009ad reached the delta builder at 13:12:58 UTC and was cancelled at 13:30:44. Snapshot, tree, detector and PLAN_ONLY observation had succeeded. The job provided no internal phase timings. This candidate addresses the observed full-history buffering in the builder. The next complete checkout must confirm the distribution of cost.
+
+The original Git call waits for the entire path-limited history before reading the first hit per path. The candidate consumes the same Git arguments in order and stops the reader only when every path has a first hit. A missing path still needs full completion, and only unresolved paths use the original first-parent merge fallback. It retains byte-level checkout checks and does not change the JSON contract, workflow, timeout, permissions or authority. The builder logs phase durations to stderr, leaving stdout and the output file intact.
+
+The local comparison used a disposable Git repository with 2315 paths and 251 commits. All paths were changed in the newest commit, so the test measures the early-stop case. The first pass took 9467.75 ms before and 813.28 ms after. Reading exact bytes took 6562.60 and 6144.11 ms. Total build time was 16758.95 and 7894.60 ms. Both sorted JSON serializations matched byte for byte across 794580 bytes. This single Windows comparison is not production timing. The preceding checkout was shallow. No measured production speedup is claimed.
+
+The 12 local tests cover exact SHA, duplicate rejection, missing paths, first-parent fallback, checkout divergence and failure before all paths arrive. The fixture fixes local line ending conversion to keep checkout and Git bytes equal. Reversion restores the two original Python files and removes the qualification note and changeset. No persistent state or migration is introduced.

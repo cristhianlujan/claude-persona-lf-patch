@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-baseline-delta-stream-6045",
+  "paths": {
+    "sandbox/lf_contract_gate_test/transversal_assets/global_technical_inventory/build_external_baseline_delta_v1.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/transversal_assets/global_technical_inventory/test_build_external_baseline_delta_v1.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_baseline_delta_stream_qualification.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-baseline-delta-stream-6045.json": "CHANGESET_MANIFEST"
+  }
+}
