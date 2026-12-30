@@ -57,3 +57,26 @@ no fuga SQL/roles, metadatos presentes o faltantes, vacío, y read-only.
 No se afirma que el fixture proyectado ejecute la extensión nativa real;
 la consulta también se comprueba por lectura autorizada en la vista nativa.
 Resultado PG17, PASE y juez se registran por sus recibos exact-head, no aquí.
+
+## Recuperación del carrier (sin cambio de alcance)
+
+El job 163095282995 del primer evento de este PR terminó
+`NATIVE_STEP_CONFIG_INVALID` en `prepare_steps`, antes de admisión.
+La fuente vigente del runner admite hasta cuatro criterios, cada uno de 1 a
+100 caracteres. Los cuatro criterios originales se condensan sin eliminar
+las obligaciones anteriores, con estas longitudes comprobadas:
+
+- PG17: three baseline ranks match one read; role dedup, nested, weighted mean, ties and bounds. (94)
+- PG17: null/zero/overflow, decimal IDs/counters, empty/missing metadata, read-only; hide text/roles. (99)
+- Reset/dealloc and LF lexical limits; full ranking, no reset, attribution or percentile claims. (94)
+- Exact-head PASE/PG17; draft/no effects, migration, Router, workflow, new control or grants. (91)
+
+La evidencia se sigue evaluando contra los 13 dominios de la prueba, no se
+transfiere juicio histórico ni se modifica el receptor.
+
+Primer evento preservado como evidencia histórica, no como pase nuevo:
+PASE run 52699527962/job 163095281492 SUCCESS, head
+5e623f537e5cbdda86e055a4e911645d826e6da5, PG17.12:
+`PG08_QUERY_OBSERVABILITY_PG17_PASS 13/13 baseline_reads=3 candidate_reads=1 role_dedup=true stats_projected=true read_only=true`.
+Autopruebas Núcleo 17/17, mutación negativa detectada, 17/17 tras rollback.
+El carrier revisado debe repetir PASE en el nuevo SHA y emitir su juicio real.
