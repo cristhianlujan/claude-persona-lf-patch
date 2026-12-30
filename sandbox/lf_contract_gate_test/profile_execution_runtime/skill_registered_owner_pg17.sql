@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 -- Disposable PG17 projection. Actual function definitions, synthetic rows.
 -- Router validation is stubbed ONLY in this fixture. No claim of actual invocation.
-SELECT current_database()='lf_skill_registered_owner_sandbox' AND current_setting('server_version_num')::int BETWEEN 170000 AND 179999 AND inet_server_addr()=:'expected_server_addr'::inet AND to_regclass('public.lf_activos') IS NULL AS safe_target \gset
+SELECT current_database()='lf_skillowner_sandbox' AND current_setting('server_version_num')::int BETWEEN 170000 AND 179999 AND inet_server_addr()=:'expected_server_addr'::inet AND to_regclass('public.lf_activos') IS NULL AS safe_target \gset
 \if :safe_target
 \else
  SELECT 1/0;

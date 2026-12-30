@@ -3381,7 +3381,7 @@ jobs:
 
   skill-first-update-owner-pg17:
     name: Skill first update ownership PG17
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-skill-first-update-ownership-v1' }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'fix/lf-skill-first-update-ownership-v1' || github.head_ref == 'draft/skill-registered-owner-first-update-20261230') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -3417,7 +3417,15 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          candidates=(supabase/migrations/*_lf_skill_first_update_ownership_v1.sql)
+          fixture=sandbox/lf_contract_gate_test/profile_execution_runtime/skill_first_update_owner_pg17.sql
+          markers="OWNER_NO_TRAIN_ROLLBACK OWNER_INCOMPLETE_CREATION_ROLLBACK OWNER_REGISTRATION_WITHOUT_FAKE_HISTORY OWNER_PG17_PROJECTION_PASS"
+          if [[ "${{ github.head_ref }}" == "draft/skill-registered-owner-first-update-20261230" ]]; then
+            candidates=(supabase/migrations/*_lf_skill_update_registered_owner_v1.sql)
+            fixture=sandbox/lf_contract_gate_test/profile_execution_runtime/skill_registered_owner_pg17.sql
+            markers="REGISTERED_OWNER_PG17_PROBE_PASS"
+          else
+            candidates=(supabase/migrations/*_lf_skill_first_update_ownership_v1.sql)
+          fi
           test "${#candidates[@]}" = 1
           migration="${candidates[0]}"
           test "$PGHOST" = 127.0.0.1
@@ -3428,9 +3436,9 @@ jobs:
           expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
           test -n "$expected_server_addr"
           mkdir -p .lf_ci/skill_first_update_owner
-          sha256sum "$migration" sandbox/lf_contract_gate_test/profile_execution_runtime/skill_first_update_owner_pg17.sql | tee .lf_ci/skill_first_update_owner/sources.sha256
-          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$(basename "$migration" .sql)" -f sandbox/lf_contract_gate_test/profile_execution_runtime/skill_first_update_owner_pg17.sql 2>&1 | tee .lf_ci/skill_first_update_owner/replay.log
-          for marker in OWNER_NO_TRAIN_ROLLBACK OWNER_INCOMPLETE_CREATION_ROLLBACK OWNER_REGISTRATION_WITHOUT_FAKE_HISTORY OWNER_PG17_PROJECTION_PASS; do
+          sha256sum "$migration" "$fixture" | tee .lf_ci/skill_first_update_owner/sources.sha256
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$(basename "$migration" .sql)" -f "$fixture" 2>&1 | tee .lf_ci/skill_first_update_owner/replay.log
+          for marker in $markers; do
             grep -F "$marker" .lf_ci/skill_first_update_owner/replay.log
           done
 
