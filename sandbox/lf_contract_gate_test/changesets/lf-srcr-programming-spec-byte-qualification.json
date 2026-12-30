@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-srcr-programming-spec-byte-qualification",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/source_producer_multifamily_qualification.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-srcr-programming-spec-byte-qualification.json": "CHANGESET_MANIFEST"
+  }
+}
