@@ -75,4 +75,42 @@ DECLARE f regprocedure; d text; BEGIN
     -- C2 código repetido$n$);
  EXECUTE d;
 END $fixtures$;
+-- Casos históricos del evaluador: simular política anterior solo dentro de la transacción de prueba.
+DO $evalfixture$
+DECLARE f regprocedure; d text; BEGIN
+ f:='saly.nucleo_autotest_evaluacion_v1()'::regprocedure; d:=pg_get_functiondef(f);
+ IF strpos(d,$o$    r := saly.nucleo_regla_proponer_v1(base || jsonb_build_object('codigo','ZZT-EV-2','clave','zzt_ev_dos','pruebas', (base->'pruebas') - 2));$o$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$o$    r := saly.nucleo_regla_proponer_v1(base || jsonb_build_object('codigo','ZZT-EV-2','clave','zzt_ev_dos','pruebas', (base->'pruebas') - 2));$o$,$n$    -- Reproducir una versión anterior a la exigencia de cobertura; revertir la política antes de evaluar.
+    UPDATE saly.nucleo_casuisticas SET estado='RETIRADA' WHERE codigo='SOBRE_EL_LIMITE';
+    r := saly.nucleo_regla_proponer_v1(base || jsonb_build_object('codigo','ZZT-EV-2','clave','zzt_ev_dos','pruebas', (base->'pruebas') - 2));
+    UPDATE saly.nucleo_casuisticas SET estado='ACTIVA' WHERE codigo='SOBRE_EL_LIMITE';
+    IF r->>'resultado' <> 'CANDIDATA' THEN RAISE EXCEPTION 'NUCLEO_AUTOTEST_FALLA: legacy candidate (%)',r; END IF;$n$);
+ IF strpos(d,$o$    r := saly.nucleo_regla_proponer_v1(base || jsonb_build_object('codigo','ZZT-EV-3','clave','zzt_ev_tres','pruebas', (base->'pruebas') - 2));$o$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$o$    r := saly.nucleo_regla_proponer_v1(base || jsonb_build_object('codigo','ZZT-EV-3','clave','zzt_ev_tres','pruebas', (base->'pruebas') - 2));$o$,$n$    -- Reproducir una versión anterior a la exigencia de cobertura; revertir la política antes de evaluar.
+    UPDATE saly.nucleo_casuisticas SET estado='RETIRADA' WHERE codigo='SOBRE_EL_LIMITE';
+    r := saly.nucleo_regla_proponer_v1(base || jsonb_build_object('codigo','ZZT-EV-3','clave','zzt_ev_tres','pruebas', (base->'pruebas') - 2));
+    UPDATE saly.nucleo_casuisticas SET estado='ACTIVA' WHERE codigo='SOBRE_EL_LIMITE';
+    IF r->>'resultado' <> 'CANDIDATA' THEN RAISE EXCEPTION 'NUCLEO_AUTOTEST_FALLA: legacy candidate (%)',r; END IF;$n$);
+ IF strpos(d,$o$         jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.EV_MUESTRA','mas',-1)),'esperado',false))));$o$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$o$         jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.EV_MUESTRA','mas',-1)),'esperado',false))));$o$,$n$         jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.EV_MUESTRA','mas',-1)),'esperado',false),
+         jsonb_build_object('casuistica','SOBRE_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.EV_MUESTRA','mas',1)),'esperado',true))));$n$);
+ EXECUTE d;
+ f:='lf_ops.nucleo_autotest_evaluacion_v1()'::regprocedure; d:=pg_get_functiondef(f);
+ IF strpos(d,$o$    r := lf_ops.nucleo_regla_proponer_v1(base || jsonb_build_object('codigo','ZZT-EV-2','clave','zzt_ev_dos','pruebas', (base->'pruebas') - 2));$o$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$o$    r := lf_ops.nucleo_regla_proponer_v1(base || jsonb_build_object('codigo','ZZT-EV-2','clave','zzt_ev_dos','pruebas', (base->'pruebas') - 2));$o$,$n$    -- Reproducir una versión anterior a la exigencia de cobertura; revertir la política antes de evaluar.
+    UPDATE lf_ops.nucleo_casuisticas SET estado='RETIRADA' WHERE codigo='SOBRE_EL_LIMITE';
+    r := lf_ops.nucleo_regla_proponer_v1(base || jsonb_build_object('codigo','ZZT-EV-2','clave','zzt_ev_dos','pruebas', (base->'pruebas') - 2));
+    UPDATE lf_ops.nucleo_casuisticas SET estado='ACTIVA' WHERE codigo='SOBRE_EL_LIMITE';
+    IF r->>'resultado' <> 'CANDIDATA' THEN RAISE EXCEPTION 'NUCLEO_AUTOTEST_FALLA: legacy candidate (%)',r; END IF;$n$);
+ IF strpos(d,$o$    r := lf_ops.nucleo_regla_proponer_v1(base || jsonb_build_object('codigo','ZZT-EV-3','clave','zzt_ev_tres','pruebas', (base->'pruebas') - 2));$o$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$o$    r := lf_ops.nucleo_regla_proponer_v1(base || jsonb_build_object('codigo','ZZT-EV-3','clave','zzt_ev_tres','pruebas', (base->'pruebas') - 2));$o$,$n$    -- Reproducir una versión anterior a la exigencia de cobertura; revertir la política antes de evaluar.
+    UPDATE lf_ops.nucleo_casuisticas SET estado='RETIRADA' WHERE codigo='SOBRE_EL_LIMITE';
+    r := lf_ops.nucleo_regla_proponer_v1(base || jsonb_build_object('codigo','ZZT-EV-3','clave','zzt_ev_tres','pruebas', (base->'pruebas') - 2));
+    UPDATE lf_ops.nucleo_casuisticas SET estado='ACTIVA' WHERE codigo='SOBRE_EL_LIMITE';
+    IF r->>'resultado' <> 'CANDIDATA' THEN RAISE EXCEPTION 'NUCLEO_AUTOTEST_FALLA: legacy candidate (%)',r; END IF;$n$);
+ IF strpos(d,$o$         jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.EV_MUESTRA','mas',-1)),'esperado',false))));$o$)=0 THEN RAISE EXCEPTION 'AUTOTEST_FIXTURE_ANCHOR_MISSING'; END IF;
+ d:=replace(d,$o$         jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.EV_MUESTRA','mas',-1)),'esperado',false))));$o$,$n$         jsonb_build_object('casuistica','BAJO_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.EV_MUESTRA','mas',-1)),'esperado',false),
+         jsonb_build_object('casuistica','SOBRE_EL_LIMITE','entrada',jsonb_build_object('zzt_intentos',jsonb_build_object('param','ZZT.EV_MUESTRA','mas',1)),'esperado',true))));$n$);
+ EXECUTE d;
+END $evalfixture$;
 COMMIT;
