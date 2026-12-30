@@ -2539,6 +2539,218 @@ class PostMergeReconciliation(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"UNRELATED_FAILURE"):
                 m["run"](self.receiver(),None)
 
+    def run_d06_recorder_fixture(self, receiver, folder, dispatch, *, poll_error=None, claim_fixture=False):
+        """Exercise the real D06 recorder guard through consume_operation.
+        Provider and replay SQL are fixture ports; no judgment is generated.
+        """
+        from contextlib import ExitStack
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        import os
+        d06_path=Path(__file__).resolve().parents[2]/"transversal_assets/d06_live_ci.py"
+        actual_run_path=runpy.run_path
+        d06=actual_run_path(str(d06_path))
+        pin=Mock(return_value={"key":"fixture-pin"})
+        receipt={"schema_version":"LF_D06_PACKAGE_ENFORCEMENT_CANDIDATE_V1",
+                 "receipt_sha256":"d"*64,"decision":"LEGACY"}
+        revision="e"*64
+        event=Path(folder)/"event.json"
+        event.write_text(json.dumps({"pull_request":{"base":{"sha":"f"*40}}}))
+        original_gh=receiver.gh
+        def gh(path,*args):
+            if "/actions/workflows/" in path:
+                return {"path":".github/workflows/pase.yml","id":11}
+            return original_gh(path)
+        receiver.gh=gh
+        receiver.event_sha="b"*40
+        receiver.issue=42
+        commands=[]
+        def sql(query,eid,cursor,**params):
+            commands.append(query)
+            if "event_contract_ref" in query:
+                return {"operation_revision_sha256":revision,"effect_scope":"NO_EFFECT"}
+            if "lf_native_sandbox_claim_v1" in query and claim_fixture:
+                return {"state":"CLAIMED","dispatch_claim":{"lease_fence":1},
+                    "contract_pin_sha256":"a"*64,"dispatch_claim_sha256":"b"*64,
+                    "contract":{"task":{"kind":"EVALUATE"}}}
+            if "UPDATE private.lf_harness_dispatch_v1" in query:
+                self.assertEqual(params["run_id"],receiver.run)
+                self.assertIn("candidate_head_sha",query)
+                self.assertIn("event_sha",query)
+                return {"closed":[{"status":"SUPERSEDED"}],"effect_authority":False}
+            if "open_dispatches" in query:
+                return {"open_dispatches":0}
+            self.fail("unexpected fixture SQL: "+query)
+        receiver.sql=sql
+        def poll(**ports):
+            if poll_error is not None:
+                raise RuntimeError(poll_error)
+            ports["record"](receipt)
+            return receipt
+        def replay(*,argv,live_ci):
+            self.assertEqual(argv,["--base","f"*40,"--head",receiver.head])
+            return live_ci("fixture",lambda *_:SimpleNamespace(stdout="f"))
+        def load(path,*args,**kwargs):
+            name=Path(path).name
+            if name=="d06_live_ci.py": return d06
+            if name=="d06_package_enforcement.py": return {"poll_current":poll}
+            if name=="run_pg17.py": return {"main":replay}
+            return actual_run_path(path,*args,**kwargs)
+        checkpoint={"exit_gate":{}}
+        saved_checkpoint=Mock(return_value=checkpoint)
+        offer={"state":"OPEN","offer":{"dispatch_id":1,"cursor_step":"fixture"},
+               "offer_sha256":"a"*64}
+        init={"offer":offer,"modular_configuration":{"operation_revision_sha256":revision,
+            "snapshot":{"policy_payload":{"modules":{"ci":{"activation":"CANDIDATE"}}}}}}
+        def operation(r, native_dispatch):
+            return m["consume_operation"](r,native_dispatch,{},"fixture-owner",
+                "fixture-execution",[],init,Path(folder)/"native-issue-dispatch-receipt.json")
+        with ExitStack() as stack:
+            stack.enter_context(patch.dict(os.environ,{"GITHUB_EVENT_PATH":str(event),"TEST_DIR":folder}))
+            stack.enter_context(patch.dict(d06["consume_live_ci"].__globals__,{"record_pin":pin}))
+            stack.enter_context(patch.object(runpy,"run_path",side_effect=load))
+            stack.enter_context(patch.dict(m["run"].__globals__,{
+                "_run":operation,
+                "native_wait_policy":lambda:{"wait_limit":None,"window":1,"windows":1},
+                "failure_checkpoint":saved_checkpoint,
+                "recovery_continuity_checkpoint":lambda *_:None}))
+            try:
+                result=m["run"](receiver,dispatch)
+            except RuntimeError as exc:
+                result=exc
+        return result,pin,saved_checkpoint,commands
+
+    def test_d06_recorder_merge_before_claim_reconciles_exact_source(self):
+        import tempfile
+        from unittest.mock import Mock
+        for head in (self.head,self.synced):
+            with self.subTest(merged_head=head), tempfile.TemporaryDirectory() as tmp:
+                self.pr["head"]["sha"]=head
+                dispatch=Mock(side_effect=AssertionError("CLAIM must not be emitted"))
+                result,pin,checkpoint,commands=self.run_d06_recorder_fixture(self.receiver(),tmp,dispatch)
+                self.assertEqual(result,0)
+                pin.assert_not_called()
+                checkpoint.assert_not_called()
+                dispatch.assert_not_called()
+                receipt=json.loads((Path(tmp)/"native-issue-dispatch-receipt.json").read_text())
+                self.assertEqual(receipt["state"],"SUPERSEDED_BY_MERGE")
+                self.assertEqual(receipt["candidate_head_sha"],self.head)
+                self.assertEqual(receipt["merged_head_sha"],head)
+                self.assertEqual(receipt["open_dispatches"],0)
+                self.assertEqual(receipt["next_action"],"RECOVER_CANONICAL_PARENT_CONTRACT")
+                self.assertFalse(receipt["parent_completion_attested"])
+                self.assertFalse(receipt["terminal_response_allowed"])
+                self.assertFalse(receipt["effect_authority"])
+                self.assertEqual(sum("UPDATE private.lf_harness_dispatch_v1" in q for q in commands),1)
+
+    def test_d06_recorder_stale_nonmerge_never_reconciles(self):
+        import tempfile
+        from unittest.mock import Mock
+        original=copy.deepcopy(self.pr)
+        for case in ("open_new_head","closed_unmerged","foreign_pr","foreign_source","foreign_base","divergent"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                self.pr=copy.deepcopy(original)
+                r=self.receiver()
+                if case=="open_new_head":
+                    self.pr.update(state="open",merged=False)
+                elif case=="closed_unmerged":
+                    self.pr["merged"]=False
+                elif case=="foreign_pr":
+                    self.pr["number"]+=1
+                elif case=="foreign_source":
+                    self.pr["head"]["repo"]["full_name"]="other/repo"
+                elif case=="foreign_base":
+                    self.pr["base"]["ref"]="fork"
+                else:
+                    prior=r.gh
+                    r.gh=lambda path: {"status":"diverged","behind_by":1} if "/compare/" in path else prior(path)
+                dispatch=Mock(side_effect=AssertionError("CLAIM must not be emitted"))
+                result,pin,checkpoint,commands=self.run_d06_recorder_fixture(r,tmp,dispatch)
+                self.assertIsInstance(result,RuntimeError)
+                self.assertEqual(str(result),"NATIVE_HEAD_CHANGED")
+                pin.assert_not_called()
+                dispatch.assert_not_called()
+                checkpoint.assert_called_once()
+                self.assertEqual(checkpoint.call_args.args[-1],"NATIVE_HEAD_CHANGED")
+                self.assertFalse(any("UPDATE private.lf_harness_dispatch_v1" in q for q in commands))
+
+    def test_d06_recorder_current_head_reaches_original_claim_boundary(self):
+        import tempfile
+        from unittest.mock import Mock
+        self.pr.update(state="open",merged=False)
+        self.pr["head"]["sha"]=self.head
+        r=self.receiver()
+        r.head_current=lambda: True
+        dispatch=Mock(side_effect=RuntimeError("FIXTURE_STOP_AT_CLAIM"))
+        with tempfile.TemporaryDirectory() as tmp:
+            result,pin,checkpoint,commands=self.run_d06_recorder_fixture(r,tmp,dispatch)
+        self.assertEqual(str(result),"FIXTURE_STOP_AT_CLAIM")
+        pin.assert_called_once()
+        dispatch.assert_called_once()
+        self.assertEqual(dispatch.call_args.args[0]["binding"]["phase"],"CLAIM")
+        self.assertEqual(dispatch.call_args.args[0]["binding"]["head_sha"],self.head)
+        checkpoint.assert_called_once()
+
+    def test_d06_recorder_head_recovers_after_refusal_does_not_accept(self):
+        import tempfile
+        from unittest.mock import Mock
+        r=self.receiver()
+        r.head_current=Mock(side_effect=[False,True])
+        dispatch=Mock(side_effect=AssertionError("CLAIM must not be emitted"))
+        with tempfile.TemporaryDirectory() as tmp:
+            result,pin,checkpoint,commands=self.run_d06_recorder_fixture(r,tmp,dispatch)
+        self.assertEqual(str(result),"NATIVE_HEAD_CHANGED")
+        self.assertGreaterEqual(r.head_current.call_count,1)
+        dispatch.assert_not_called()
+        pin.assert_not_called()
+        checkpoint.assert_called_once()
+
+    def test_d06_completed_then_merge_during_evaluation_preserves_lifecycle(self):
+        import tempfile
+        from unittest.mock import Mock
+        self.pr.update(state="open",merged=False)
+        self.pr["head"]["sha"]=self.head
+        r=self.receiver()
+        r.head_current=lambda: True
+        def dispatch(request):
+            binding=request["binding"]
+            if binding["phase"]=="CLAIM":
+                return {"material":request["reply_format"],"response_ref":"fixture"}
+            if binding["lease_fence"]==2:
+                raise RuntimeError("NATIVE_CONTRACT_CLAIM_READBACK_REQUIRED")
+            self.assertEqual(binding["phase"],"EVALUATE")
+            self.assertEqual(binding["lease_fence"],1)
+            self.pr.update(state="closed",merged=True)
+            r.head_current=lambda: False
+            m["require_current"](r,"NATIVE_HEAD_CHANGED")
+        call=Mock(side_effect=dispatch)
+        with tempfile.TemporaryDirectory() as tmp:
+            result,pin,checkpoint,commands=self.run_d06_recorder_fixture(r,tmp,call,claim_fixture=True)
+            self.assertEqual(result,0)
+            receipt=json.loads((Path(tmp)/"native-issue-dispatch-receipt.json").read_text())
+        self.assertEqual(call.call_count,3)
+        pin.assert_called_once()
+        checkpoint.assert_not_called()
+        self.assertEqual(receipt["state"],"SUPERSEDED_BY_MERGE")
+        self.assertFalse(receipt["parent_completion_attested"])
+        self.assertFalse(receipt["terminal_response_allowed"])
+        self.assertFalse(receipt["effect_authority"])
+        self.assertFalse(any("lf_harness_record_step_leased_v1" in q for q in commands))
+
+    def test_d06_unrelated_failure_is_not_reclassified_even_after_merge(self):
+        import tempfile
+        from unittest.mock import Mock
+        r=self.receiver()
+        dispatch=Mock()
+        with tempfile.TemporaryDirectory() as tmp:
+            result,pin,checkpoint,commands=self.run_d06_recorder_fixture(
+                r,tmp,dispatch,poll_error="D06_CI_UNRELATED_FAILURE")
+        self.assertEqual(str(result),"D06_CI_UNRELATED_FAILURE")
+        dispatch.assert_not_called()
+        pin.assert_not_called()
+        checkpoint.assert_called_once()
+        self.assertFalse(any("UPDATE private.lf_harness_dispatch_v1" in q for q in commands))
+
 
 class GovernedMaterialization(unittest.TestCase):
     def test_exact_sandbox_operation_declaration_pg17(self):

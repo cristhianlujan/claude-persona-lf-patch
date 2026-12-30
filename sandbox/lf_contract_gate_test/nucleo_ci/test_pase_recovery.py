@@ -86,6 +86,26 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
         read=lambda path:(p.ROOT/path).read_text(encoding="utf-8")
         check=m["native_tracking_bootstrap_failure"]
         self.assertTrue(check(trace,read,run,job,7))
+        # Preserve reviewed historical workflow pins as the exact source allow-set
+        # grows. The current checkout exercises actual byte-level acceptance and
+        # the mutations below; old full sources are retained by commit reference.
+        import ast
+        import inspect
+        import re
+        tree=ast.parse(inspect.getsource(check))
+        assignment=next(n for n in ast.walk(tree) if isinstance(n,ast.Assign)
+                        and any(isinstance(k,ast.Name) and k.id=="pins" for k in n.targets))
+        workflow_pins=ast.literal_eval(assignment.value)[run["path"]]
+        self.assertIsInstance(workflow_pins,tuple)
+        self.assertTrue({
+            "fc49641005e8875218ad5f7b0a9e79a20a0c6d00a7b7d3fb447dc4915fa1cbd1",
+            "557d5dede3dd978bf74dc5e41661e8d1ab33c7d66a9b3c6d52345ac19544b616",
+            "4423666d83c057bdb6c632e1394fc78be2b229d9c8af7b32571c3ddbfbc58a27",
+        }.issubset(workflow_pins))
+        self.assertTrue(all(re.fullmatch(r"[0-9a-f]{64}",h) for h in workflow_pins))
+        self.assertEqual(len(workflow_pins),len(set(workflow_pins)))
+        self.assertIn(hashlib.sha256(read(run["path"]).encode("utf-8")).hexdigest(),workflow_pins)
+        self.assertFalse(check(trace,lambda path:read(path).replace("Actual main and active issue polling","Changed evidence label") if path==run["path"] else read(path),run,job,7))
         for bad in ("",trace+trace,trace.replace("2512","2199"),trace.replace("2557","2244"),trace.replace("HEAD_SHA","OTHER"),
                     trace.replace("TRACKING_ISSUE:","TRACKING_ISSUE: 4"),
                     trace.replace("return cls()","return other()"),trace.replace("exit code 1","exit code 0"),
