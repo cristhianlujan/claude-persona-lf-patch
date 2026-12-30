@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 import unittest
+import subprocess
+import tempfile
+from pathlib import Path
+from unittest import mock
 
-from detect_external_currentness_v1 import build_report
+from detect_external_currentness_v1 import build_report, snapshot_checkout_tree
 
 
 def policy():
@@ -304,6 +308,107 @@ class ExternalCurrentnessDetectorTest(unittest.TestCase):
         )
         self.assertTrue(report["pass_unknown_currentness"])
 
+
+
+class CheckoutTreeSnapshotTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.git("init", "-q")
+        self.git("config", "user.name", "Synthetic Fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        self.git("config", "core.autocrlf", "false")
+        (self.root / "nested").mkdir()
+        (self.root / "nested/niño\tline\n.txt").write_bytes(b"unicode-path\n")
+        (self.root / "regular").write_bytes(b"original\n")
+        (self.root / "run.sh").write_bytes(b"#!/bin/sh\n")
+        (self.root / "run.sh").chmod(0o755)
+        (self.root / "link").symlink_to("regular")
+        self.git("add", "--all")
+        self.git("commit", "-qm", "initial")
+        initial = self.git("rev-parse", "HEAD").decode().strip()
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{initial},module")
+        self.git("commit", "-qm", "gitlink")
+        self.head = self.git("rev-parse", "HEAD").decode().strip()
+        self.old = initial
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-C", str(self.root), *args])
+
+    def test_exact_full_tree_and_legacy_consumer_equivalence(self):
+        # Untracked and modified worktree files must never enter the snapshot.
+        (self.root / "regular").write_bytes(b"working-tree edit\n")
+        (self.root / "untracked").write_text("not committed")
+        snapshot = snapshot_checkout_tree(self.root, self.head)
+        self.assertEqual(snapshot["sha"], self.head)
+        self.assertEqual(snapshot["root_tree_sha"], self.git("rev-parse", "HEAD^{tree}").decode().strip())
+        self.assertNotEqual(snapshot["root_tree_sha"], self.head)
+        self.assertIs(snapshot["truncated"], False)
+        entries = {item["path"]: item for item in snapshot["tree"]}
+        expected = {"nested": ("040000", "tree"),
+                    "nested/niño\tline\n.txt": ("100644", "blob"),
+                    "regular": ("100644", "blob"), "run.sh": ("100755", "blob"),
+                    "link": ("120000", "blob"), "module": ("160000", "commit")}
+        self.assertEqual(set(entries), set(expected))
+        for name, (mode, kind) in expected.items():
+            self.assertEqual((entries[name]["mode"], entries[name]["type"]), (mode, kind))
+            oid = self.git("rev-parse", f"{self.head}:{name}").decode().strip()
+            self.assertEqual(entries[name]["sha"], oid)
+        # Legacy REST-shaped input and projected local input classify identically;
+        # their full input digests differ honestly.
+        legacy = {"sha": self.head, "truncated": False, "tree": [
+            dict(item, url=f"https://example.invalid/{item['sha']}") for item in snapshot["tree"]]}
+        inventory = [{"object_ref": "repo://regular", "metadata": {"git_blob": entries["regular"]["sha"]}},
+                     {"object_ref": "repo://missing", "metadata": {"git_blob": "old"}}]
+        edge = {"functions": []}
+        before = build_report(legacy, inventory, edge, [], policy())
+        after = build_report(snapshot, inventory, edge, [], policy())
+        self.assertEqual(before["repository"], after["repository"])
+        self.assertEqual(before["edge"], after["edge"])
+        self.assertEqual(before["pass_unknown_currentness"], after["pass_unknown_currentness"])
+        self.assertNotEqual(before["input_sha256"]["git_tree"], after["input_sha256"]["git_tree"])
+        self.assertEqual(snapshot, snapshot_checkout_tree(self.root, self.head))
+
+    def test_mismatched_and_malformed_commit_fail_closed(self):
+        for bad, code in ((self.old, "GITHUB_TREE_SHA_MISMATCH"),
+                          ("main", "GITHUB_TREE_COMMIT_SHA_INVALID"),
+                          ("f"*40, "GITHUB_TREE_SHA_MISMATCH")):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, code):
+                snapshot_checkout_tree(self.root, bad)
+
+    def test_replaced_commit_cannot_change_bound_tree(self):
+        expected = snapshot_checkout_tree(self.root, self.head)
+        self.git("replace", self.head, self.old)
+        self.assertEqual(snapshot_checkout_tree(self.root, self.head), expected)
+
+    def test_missing_root_tree_object_fails_closed(self):
+        oid = self.git("rev-parse", "HEAD^{tree}").decode().strip()
+        (self.root / ".git/objects" / oid[:2] / oid[2:]).unlink()
+        with self.assertRaisesRegex(ValueError, "GITHUB_TREE_CHECKOUT_READ_FAILED"):
+            snapshot_checkout_tree(self.root, self.head)
+
+    def test_missing_tree_object_fails_closed(self):
+        oid = self.git("rev-parse", "HEAD:nested").decode().strip()
+        (self.root / ".git/objects" / oid[:2] / oid[2:]).unlink()
+        with self.assertRaisesRegex(ValueError, "GITHUB_TREE_CHECKOUT_READ_FAILED:ls-tree"):
+            snapshot_checkout_tree(self.root, self.head)
+
+    def test_incomplete_duplicate_non_utf8_records_fail_closed(self):
+        original = subprocess.run
+        oid = b"a" * 40
+        record = b"100644 blob " + oid + b"\tfixture"
+        for raw, code in ((record, "GITHUB_TREE_INCOMPLETE"),
+                          (record+b"\0"+record+b"\0", "GITHUB_TREE_ENTRY_INVALID"),
+                          (record+b"\xff\0", "GITHUB_TREE_ENTRY_INVALID"),
+                          (b"160000 blob "+oid+b"\tfixture\0", "GITHUB_TREE_ENTRY_INVALID")):
+            def fake_run(cmd, **kwargs):
+                if "ls-tree" in cmd:
+                    return subprocess.CompletedProcess(cmd, 0, raw, b"")
+                return original(cmd, **kwargs)
+            with self.subTest(raw=raw), mock.patch("detect_external_currentness_v1.subprocess.run", side_effect=fake_run):
+                with self.assertRaisesRegex(ValueError, code):
+                    snapshot_checkout_tree(self.root, self.head)
 
 if __name__ == "__main__":
     unittest.main()
