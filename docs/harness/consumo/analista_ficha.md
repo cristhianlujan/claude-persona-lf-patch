@@ -3,11 +3,11 @@
 
 - **Qué hace:** controla una ficha contra las reglas publicadas y dice si se puede programar.
 - **Para quién es:** el Analista, al terminar de llenar la ficha. Skill: [`PROGRAMMING_ANALYSIS_LF`](../../../skills/programming_analysis/SKILL.md).
-- **Estado:** solo lectura; no escribe en la base. La usa el perfil `PERFIL-PROGRAMMING-ANALYSIS-LF` desde que queda habilitado; antes, el catálogo la rechaza.
+- **Estado:** solo lectura; no escribe en la base. La usa el perfil `PERFIL-PROGRAMMING-ANALYSIS-LF` con estado READY en el catálogo.
 
 ## Llamada
 ```
-python3 -B skills/programming_analysis/runtime/entregar.py --ficha CARPETA --trazas trazas.json --nucleo nucleo.json --validador COPIA [--completar] [--juez juez.json] --salida entrega.json
+python3 -B skills/programming_analysis/runtime/entregar.py --ficha CARPETA --trazas trazas.json --nucleo nucleo.json --validador COPIA [--anterior ENTREGA] [--completar] [--juez juez.json] --salida entrega.json
 ```
 
 | Entrada | Qué es |
@@ -86,3 +86,7 @@ jq -c --arg f "$(jq -cS .ficha_sha256 entrega.json | tr -d '\n' | sha256sum | cu
 
 ## Privacidad
 Este repositorio es público: las fichas, trazas y entregas reales no se suben aquí.
+
+## Revisión incremental
+
+`--anterior` recibe el JSON de la última entrega del mismo módulo. `incremental` indica las reglas a rehacer por versión/huella o valor cambiado, las que requieren revisar por una referencia de texto, las iguales y las no citadas. `AL_DIA` solo significa que no hay cambios frente a esa ficha; `cambios.cambia` sigue comparando con el código en uso. Conservar `valores_nucleo` para la próxima revisión. Si la entrega histórica no contiene esa clave, `incremental.valores` será `SIN_COMPARAR` y solo se comparan reglas; si existe (incluso vacía), será `COMPARADOS`. Ver consulta 5 para fuentes externas por referencia.
