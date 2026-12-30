@@ -620,7 +620,7 @@ const mainSha="c".repeat(40),blobSha="d".repeat(40),readmeSha="e".repeat(40);
 const gh:{fail:boolean;dir:boolean;ownerValid:boolean;ownerMissing:boolean}={
   fail:false,dir:false,ownerValid:true,ownerMissing:false};
 const ownerProof={asset_code:"ACT-0045",root_path:"skills/profile_creator",
-  readme_path:"skills/profile_creator/README.md",readme_blob_sha:readmeSha,main_sha:mainSha};
+  readme_path:"skills/profile_creator/README.md",readme_blob_sha:readmeSha,main_sha:mainSha,declared_asset_code:"ACT-0045",skill_blob_sha:blobSha};
 const callerId={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:repo,workflow_ref:oidc.workflow_ref,run_id:"100",workflow_sha:sha};
 function skillNetwork(overrides:Record<string,unknown>={},invoke:{status:number;body:unknown}={status:200,body:{status:"COMPLETED",skill_run_id:"RUN-0123456789ABCDEFABCD",child_execution_id:"EXEC-SKILL-0123456789ABCDEF",effect_verified:false,next_action:"VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE"}}){
   const n=network(overrides);
@@ -852,32 +852,51 @@ Deno.test("skill invoke: current README owner mismatch or absence stops before S
 
 
 
-Deno.test("skill invoke: first-update exact owner bootstrap reaches SQL but does not grant authority", async()=>{
-  const fixtures = [
-    {target_code:"ACT-0043",root:"skills/skill_creator",readme_sha:"f1e27d68ad593ce48a4ff9fc0b5146cdbf830fa2",content:"Operational identity: ACT-0043 — SKILL_CREATOR_LF_20260517_v0.2_CANDIDATO\nHistorical provenance only: ACT-0045"},
-    {target_code:"LF_JUDGE_UPDATER",root:"skills/lf_judge_updater",readme_sha:"31bbc41b863dc9ffdf07aeae788cdd367f2b3319",content:"# Candidate\nACT-0043 child EXEC-SKILL-4F7370443A29DBD6."},
-  ];
-  for(const item of fixtures){
-    for(const mode of ["exact","wrong-blob","wrong-content","wrong-root"]){
-      const root=mode==="wrong-root"?"skills/other":item.root;
-      const n=skillNetwork(updateParent,{status:200,body:{status:"BLOCKED",blocking_code:"SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED"}});
-      const wrapped=async(input:string|URL|Request,init?:RequestInit)=>{
-        const url=String(input);
-        if(url.includes("/contents/skills/")&&url.includes("/README.md?ref=")){
-          const content=mode==="wrong-content"?"Historical citation only":item.content;
-          return new Response(JSON.stringify({type:"file",encoding:"base64",sha:mode==="wrong-blob"?"a".repeat(40):item.readme_sha,content:btoa(String.fromCharCode(...new TextEncoder().encode(content)))}),{status:200});
-        }
-        return n.fetchFn(input,init);
-      };
-      const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
-        execution_id:id,skill_code:"SKILL_UPDATE_APPLY",
-        input:{target_code:item.target_code,target_path:root+"/SKILL.md"}
-      },config,wrapped,sha,updateCaller);
-      eq(out.status,409);
-      const b=await out.json();
-      eq(b.code,mode==="exact"?"SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED":"SKILL_UPDATE_OWNER_DECLARATION_MISMATCH");
-      eq(usedSkillInvoker(n),mode==="exact");
-    }
+Deno.test("skill invoke: registered named skill and unlabelled README leave ownership to SQL", async()=>{
+  for (const mode of ["named","no-declaration","wrong-root","old-hash","unregistered"]) {
+    const root=mode==="wrong-root"?"skills/other":"skills/example_named";
+    const target=mode==="unregistered"?"UNREGISTERED_SKILL":"EXAMPLE_NAMED";
+    const n=skillNetwork(updateParent,{status:200,body:{status:"BLOCKED",blocking_code:"SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED"}});
+    const wrapped=async(input:string|URL|Request,init?:RequestInit)=>{
+      const url=String(input);
+      if(url.includes("/README.md?ref=")){
+        const content=mode==="no-declaration"?"# Candidate":"# "+target+" · v1";
+        return new Response(JSON.stringify({type:"file",encoding:"base64",sha:readmeSha,content:btoa(String.fromCharCode(...new TextEncoder().encode(content)))}),{status:200});
+      }
+      if(mode==="old-hash"&&url.includes("/SKILL.md?ref="))
+        return new Response(JSON.stringify({type:"file",sha:"a".repeat(40)}),{status:200});
+      return n.fetchFn(input,init);
+    };
+    const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+      execution_id:id,skill_code:"SKILL_UPDATE_APPLY",
+      input:{target_code:target,target_path:root+"/SKILL.md"}
+    },config,wrapped,sha,updateCaller);
+    eq(out.status,409);eq((await out.json()).code,"SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED");
+    eq(usedSkillInvoker(n),true);
+  }
+});
+
+Deno.test("skill invoke: historical owners preserve declaration or registered README evidence", async()=>{
+  for (const item of [
+    {code:"ACT-0045",root:"skills/profile_creator",readme:"- ACT-0045 is the governing asset for an example.",declared:"ACT-0045"},
+    {code:"ACT-0046",root:"skills/learning_engine",readme:"- ACT-0046 governs an example as CANDIDATE / READ_ONLY.\n- ACT-0045 governs an adjacent workflow when requested.",declared:"ACT-0046"},
+    {code:"LF_JUDGE_UPDATER",root:"skills/lf_judge_updater",readme:"# Candidate\nHistorical reference only.",declared:null},
+  ]) {
+    const n=skillNetwork(updateParent,{status:200,body:{status:"BLOCKED",blocking_code:"SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED"}});
+    const wrapped=async(input:string|URL|Request,init?:RequestInit)=>{
+      if(String(input).includes("/README.md?ref="))
+        return new Response(JSON.stringify({type:"file",encoding:"base64",sha:readmeSha,content:btoa(item.readme)}),{status:200});
+      return n.fetchFn(input,init);
+    };
+    const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+      execution_id:id,skill_code:"SKILL_UPDATE_APPLY",
+      input:{target_code:item.code,target_path:item.root+"/SKILL.md"}
+    },config,wrapped,sha,updateCaller);
+    eq(out.status,409);
+    eq(usedSkillInvoker(n),true);
+    const call=n.calls.find(c=>c.url.endsWith("/lf_skill_invoke_v1"));
+    const proof=((call?.body?.p_input as Record<string,unknown>)._trusted as Record<string,unknown>).github_owner;
+    eq(proof,{asset_code:item.code,root_path:item.root,readme_path:item.root+"/README.md",readme_blob_sha:readmeSha,main_sha:mainSha,declared_asset_code:item.declared,skill_blob_sha:blobSha});
   }
 });
 
