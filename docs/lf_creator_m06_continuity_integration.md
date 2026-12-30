@@ -34,6 +34,8 @@ Stage M06 of `sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.
 
 ## Bounded repair (D07)
 
+The isolated fixture supplies the receiver repository, PR and first attempt for both the run and its job. This lets the existing observer bind the incident to the log reference. A foreign run, different head or different attempt must leave the exclusion unproven. The fixture exercises the production verifier without granting an operational effect.
+
 `repair_state` first requires the complete history: the PR's earlier runs from the existing discovery (`prior_runs_of_current_pr`), must each contribute their archive (HISTORY_UNATTESTED, HISTORY_INCOMPLETE, HISTORY_FOREIGN_ARCHIVE); a run is excluded only when the existing verifier `verified_native_bootstrap_failure` accepts that exact run and its own job; the verifier fetches the terminal log by job id and the source at the run's head, so a valid log of another run cannot be borrowed (EXCLUSION_UNPROVEN otherwise), so an empty or partial list cannot reopen the initial budget. Then it calls the existing archive chain and budget. Tests show the cumulative count (1, 2, 3 attempts), BUDGET_EXHAUSTED at the limit, and rejection of a chain that forgets its prior archive, changes mandate or exceeds 3. An owner policy can only lower the budget. PR #5987 is the live case: a rejected run did not reset the budget and the next run recovered the earlier archive.
 
 ## Learning and EKB disposition

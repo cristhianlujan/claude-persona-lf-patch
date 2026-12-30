@@ -1,0 +1,10 @@
+{
+  "solution_ref": "lf-m06-bootstrap-proof-6045",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/construction_contracts/continuity_integration.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_creator_m06_continuity_integration.py": "RUNTIME_TESTING",
+    "docs/lf_creator_m06_continuity_integration.md": "TRANSVERSAL_ASSETS",
+    "docs/harness/PLAN_MAESTRO.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-m06-bootstrap-proof-6045.json": "CHANGESET_MANIFEST"
+  }
+}
