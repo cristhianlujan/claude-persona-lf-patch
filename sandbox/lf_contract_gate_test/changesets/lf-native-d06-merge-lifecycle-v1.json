@@ -4,6 +4,7 @@
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/native_d06_merge_lifecycle_qualification.md": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-native-d06-merge-lifecycle-v1.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-native-d06-merge-lifecycle-v1.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py": "RUNTIME_TESTING"
   }
 }

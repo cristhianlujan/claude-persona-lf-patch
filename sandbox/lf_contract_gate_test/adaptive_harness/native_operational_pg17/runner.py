@@ -2947,8 +2947,13 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
         if [line[len(key):].strip() for line in lines[:pos] if line.startswith(key)] != [expected]:
             return False
     pins = {
-        ".github/workflows/saly-creative-order-create-pg17.yml":
+        ".github/workflows/saly-creative-order-create-pg17.yml": (
             "fc49641005e8875218ad5f7b0a9e79a20a0c6d00a7b7d3fb447dc4915fa1cbd1",
+            # #8575 reviewed fanout; #8568 reviewed skill-owner job. Native
+            # receiver block, pinned script/patch and traceback frames unchanged.
+            "557d5dede3dd978bf74dc5e41661e8d1ab33c7d66a9b3c6d52345ac19544b616",
+            "4423666d83c057bdb6c632e1394fc78be2b229d9c8af7b32571c3ddbfbc58a27",
+        ),
         "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch":
             "55129fda659b74776b4f612ffa872d1fc6fa35db548aca94186a271d0d26d8a9",
     }
