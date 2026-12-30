@@ -88,6 +88,42 @@ Si falta, la respuesta trae `result.aviso` con la familia y los perfiles que pue
 
 Los colores, letras y medidas aprobados están en `saly.v_identity_current`. No los copies a `config_global`.
 
+### Si la regla depende de una medida o un color
+
+La condición no cita la identidad ni lleva el número. Usa un hecho `boolean` que dice si la pantalla incumple el valor aprobado. Quien evalúa la pantalla lee el valor vigente, compara y entrega el hecho. Es la forma de las reglas publicadas de esta familia en `lf_ops`.
+
+Ejemplo, zona táctil mínima. En `catalogo`:
+
+```json
+"hechos":[{"codigo":"zona_tactil_bajo_minimo","tipo_dato":"boolean","unidad":"ninguna",
+  "descripcion":"Algún control mide menos que candidate.saly_ds_v1.accessibility.touch_target_min_px, vigente en saly.v_identity_current"}],
+"vocabulario":[{"familia":"DESIGN_SYSTEM","hecho":"zona_tactil_bajo_minimo","origen":"CURADO"}]
+```
+
+En `payload`:
+
+```json
+"condicion":{"op":"=","izq":{"hecho":"zona_tactil_bajo_minimo"},"der":{"lit":true}},
+"pruebas":[{"casuistica":"SE_CUMPLE","entrada":{"zona_tactil_bajo_minimo":true},"esperado":true},
+           {"casuistica":"NO_SE_CUMPLE","entrada":{"zona_tactil_bajo_minimo":false},"esperado":false}]
+```
+
+- La descripción de la regla nombra el código del elemento, no el número ni la versión. Si el valor cambia, la regla sigue sirviendo.
+- La evidencia de cada evaluación anota `element_code`, `version_id`, el valor aprobado y el valor medido.
+- Las pruebas de la regla comprueban la condición. La medición se comprueba al evaluar la pantalla.
+- `param` queda para los valores que viven en `config_global`, como un tiempo o un máximo de intentos.
+
+### Si el valor todavía no está en la identidad
+
+Entra por [PR con una migración](cambiar_la_base.md#camino-normal), con el OK del dueño para cada valor. Antes busca si ya existe uno aprobado que sirva.
+
+| Caso | Qué lleva la migración |
+|---|---|
+| Valor nuevo | Una fila `ACTIVE` en `saly.identity_elements` y su versión `APPROVED` en `saly.identity_versions`, con `valid_from` y la decisión del dueño en `approval_reference` |
+| Cambia uno vigente | Cierra la versión anterior con `valid_to` y agrega la siguiente desde ese momento. La base rechaza dos aprobadas a la vez. Afecta a todas las pantallas que lo usan |
+
+Ejemplo publicado: `supabase/migrations/20261124173258_lf_saly_activate_three_accent_colors_v1.sql`. Si el dueño aún no decide, la versión entra como `CANDIDATE` y ninguna regla la usa.
+
 ## Candidata devuelta de una regla ya publicada
 
 El juicio salió `DEVOLVER` y la regla ya tiene una versión publicada. `REVISION` no aplica y `CAMBIO` se rechaza mientras la candidata siga abierta. Envía las dos filas en un solo Issue, en este orden:
@@ -121,6 +157,7 @@ La respuesta trae una fila por regla. `RECHAZADA` incluye **todos** los controle
 | `NUCLEO_DESCARTE_SIN_MOTIVO`, `NUCLEO_DESCARTE_AUTORIDAD_NO_VIGENTE` | Motivo de al menos 10 caracteres y una autoridad vigente del negocio |
 | Control 4 «Datos dentro del vocabulario» | Usa un hecho de la familia o dalo de alta en `catalogo` |
 | Control 5 «Sin datos fijos» | Cambia el número por `{"param":"SCOPE.CLAVE"}` |
+| Control 5 «Sin datos fijos» con un color o una medida | [Usa un hecho que compara contra la identidad](#si-la-regla-depende-de-una-medida-o-un-color) |
 | Control 6 «Parámetros existen» | [Carga el valor](cambiar_la_base.md#ejemplo-cargar-un-valor) y vuelve a proponer |
 | Control 10 «SIN_CAMBIOS» | La propuesta es igual a la vigente |
 | `BLOCK_SCOPE_SEMANTICS_UNATTESTED` | Entraste por el Router. [Qué hacer](cambiar_la_base.md#si-el-router-respondió-bloqueado) |
