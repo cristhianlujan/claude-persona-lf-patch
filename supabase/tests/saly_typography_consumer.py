@@ -8,7 +8,7 @@ from saly_creative_blueprint_handoff_v1 import identity_context
 from saly_p5_chat_delivery_v1 import ASSETS, medidas_distribucion, traits
 ROOTS={
 'sandbox_runs/saly_v04_final/saly_p5_run_v1_convenio_state.json':'af47ec53823248f36ad14a2cba8889ef540458a6',
-'scripts/saly_p5_official_sources_v1.py':'64034ecb4449caed2b75907553e9377b5c54c199',
+'scripts/saly_p5_official_sources_v1.py':'ea7e0009a45b76a72b7541a2c729f633c1910066',
 'sandbox_runs/saly_v04_final/saly_p5_official_sources_v1.json':'58e5da95691833edd6764c89c9b9474cc6811171',
 'sandbox_runs/saly_v04_final/saly_design_tokens_v049.w3c.json':'4cfda0dc05b4d6c702abc3ddc606e68d35ff8270',
 'skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json':'8516c2fe5c25f92b18eab965a67d247d06c093d8',

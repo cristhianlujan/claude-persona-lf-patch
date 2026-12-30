@@ -364,8 +364,83 @@ def logo_locator_record(snapshot):
     return deepcopy(snapshot["sources"]["brand_logo"]["value"])
 
 
-def official_identity(identity, snapshot, snapshot_sha256):
+def contextual_identity(readback):
+    """Consume the existing R06/R09 readback and candidate policy projection.
+
+    This is a non-effect boundary, not a second resolver or admission authority.
+    The carrier passes the exact persisted JSONB bytes and the existing policy
+    selector output; the consumer does not look up tokens in the global snapshot.
+    """
+    r = readback["receipt"]
+    output_text, input_text, policy_text = (readback[k] for k in ("output_text", "input_text", "policy_text"))
+    output, request, policy = (json.loads(x) for x in (output_text, input_text, policy_text))
+    request_context = request["request"]
+    scope = readback["projection"]
+    require(r["status"] == "COMPLETED" and r["skill_code"] == "SALY_RESOLVE_IDENTITY_REF"
+            and r["parent_execution_id"] == readback["parent_execution_id"] == request["execution_id"]
+            and r["input_sha256"] == sha256(input_text.encode()).hexdigest()
+            and r["evidence_ref"] == "SKILLRUN:" + r["skill_run_id"] + ":" + sha256(output_text.encode()).hexdigest()
+            and output == r["output"] and output["status"] == "COMPLETED"
+            and output["manifest_sha256"] == readback["manifest_sha256"]
+            and output["generation_authorized"] is False and output["effect_authority"] is False,
+            "OFFICIAL_CONTEXT_RECEIPT_MISMATCH")
+    require(sha256(policy_text.encode()).hexdigest() == readback["policy_sha256"]
+            and policy["effect_authority"] is False
+            and policy["project"] == request_context["project"] == PROJECT
+            and policy["business"] == "SALY",
+            "OFFICIAL_CONTEXT_POLICY_MISMATCH")
+    lanes = [x for x in policy["version_bound_scope"] if x["lane"] == "P5"
+             and x["receipt"] == r["skill_run_id"] and x["request"] == request_context]
+    require(len(lanes) == 1 and any(c["operation_code"] == "EJECUCION_P5_SALY"
+            and all(request_context.get(k) == c[k] for k in ("operation_code", "target", "channel", "audience", "medium", "purpose"))
+            for c in policy["contexts"]), "OFFICIAL_CONTEXT_SCOPE_MISMATCH")
+    rows = {x["element_code"]: x for x in output["resolved"]}
+    pinned = {x["code"]: x for x in lanes[0]["scope_review"]}
+    selected = {x["code"]: x for x in scope["selected"]}
+    require(scope["generation_authorized"] is False and scope["reason"] == "CANDIDATE_NOT_OPERATIONAL"
+            and len(rows) == len(output["resolved"]) == len(pinned) == scope["visible"]
+            and rows.keys() == pinned.keys()
+            and len(selected) == len(scope["selected"])
+            and scope["blocked"] == len(rows) - len(selected)
+            and all(code in rows and code in pinned
+                    and x["version_id"] == rows[code]["version_id"] == pinned[code]["version_id"]
+                    and x["scope"] == "CANDIDATE_ONLY"
+                    and pinned[code]["decision"] != "PRESERVE_RESTRICTION"
+                    and x["use"] in ("P5_COMMON_MEDIA_CANDIDATE", "P5_VISUAL_CTA_CANDIDATE")
+                    and all(d in selected for d in pinned[code]["alias_path"])
+                    for code, x in selected.items()), "OFFICIAL_CONTEXT_SELECTION_MISMATCH")
+    pair = policy["contextual_use"]["cta_pair"]
+    pair_codes = {pair["background_code"], pair["text_code"]}
+    require(not (pair_codes & selected.keys()) or pair_codes <= selected.keys(),
+            "OFFICIAL_CONTEXT_CTA_INCOMPLETE")
+    # Resolve only admitted values with the existing alias implementation; no
+    # padding from the advertising manifest, pending rows or historical snapshot.
+    projected = [{"code": code, "value": rows[code]["value_json"]["value"]}
+                 for code in selected]
+    colors = {}
+    for role, code in ROLE_MAP.items():
+        if code in selected:
+            value, path = _resolve(code, projected)
+            require(isinstance(value, str) and HEX.fullmatch(value) is not None,
+                    "OFFICIAL_CONTEXT_COLOR:" + code)
+            colors[role] = {"hex": value.upper(), "path": path, "version_id": selected[code]["version_id"]}
+    font_family = None
+    if FONT_FAMILY_CODE in selected:
+        font_family, _ = _resolve(FONT_FAMILY_CODE, projected)
+        require(isinstance(font_family, str) and font_family.strip(), "OFFICIAL_CONTEXT_FONT")
+    return {"source": "R06_R09_CONTEXTUAL_CANDIDATE", "receipt_ref": r["evidence_ref"],
+            "parent_execution_id": r["parent_execution_id"], "manifest_sha256": readback["manifest_sha256"],
+            "policy_sha256": readback["policy_sha256"], "context": deepcopy(request_context),
+            "visible_codes": sorted(rows), "selected_codes": sorted(selected),
+            "colors": colors, "omitted_roles": sorted(set(ROLE_MAP) - set(colors)),
+            "font_family": font_family, "resources_verified": False,
+            "generation_authorized": False, "effect_authority": False}
+
+
+def official_identity(identity, snapshot, snapshot_sha256, *, contextual_readback=None):
     """Replace the identity values P5 uses with the official ones; structure keeps its source."""
+    if contextual_readback is not None:
+        return contextual_identity(contextual_readback)
     roles = palette(snapshot)
     fonts = typography(snapshot)
     result = deepcopy(identity)

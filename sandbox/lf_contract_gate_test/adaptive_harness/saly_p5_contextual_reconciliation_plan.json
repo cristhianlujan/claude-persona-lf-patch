@@ -1,0 +1,14 @@
+{
+  "stages": [
+    {
+      "id": "P5_CONTEXTUAL_CONSUMER",
+      "depends_on": [],
+      "acceptance": [
+        "P5 consumes the exact persisted R06/R09 receipt and pinned context at its existing entry.",
+        "P5 exposes all 57 tokens; only selected roles and atomic CTA enter readback; no snapshot fallback.",
+        "Historical replay preserved; missing, foreign, altered or stale receipt/context denied.",
+        "Exact PASE/PG17 passes, no generation or effect, Home unchanged and no publication."
+      ]
+    }
+  ]
+}

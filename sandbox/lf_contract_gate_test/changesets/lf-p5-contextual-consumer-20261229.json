@@ -1,0 +1,17 @@
+{
+  "solution_ref": "lf-p5-contextual-consumer-20261229",
+  "paths": {
+    "scripts/saly_p5_chain_v1.py": "RUNTIME_TESTING",
+    "scripts/saly_p5_official_sources_v1.py": "RUNTIME_TESTING",
+    "supabase/tests/lf_saly_resolver_candidate.mjs": "RUNTIME_TESTING",
+    "supabase/tests/lf_saly_policy_registry_candidate.mjs": "RUNTIME_TESTING",
+    "supabase/tests/lf_saly_identity_candidate.mjs": "RUNTIME_TESTING",
+    "supabase/tests/saly_identity_consumer.py": "RUNTIME_TESTING",
+    "supabase/tests/saly_typography_consumer.py": "RUNTIME_TESTING",
+    "supabase/tests/saly_identity_matrix_candidate.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/saly_p5_contextual_reconciliation_plan.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-p5-contextual-consumer-20261229.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "supabase/tests/fixtures/saly_design_family_admission_preflight_v1.json": "RUNTIME_TESTING"
+  }
+}
