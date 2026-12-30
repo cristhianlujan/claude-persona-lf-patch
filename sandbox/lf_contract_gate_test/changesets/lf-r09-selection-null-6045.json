@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-r09-selection-null-6045",
+  "paths": {
+    "supabase/tests/lf_r09_reference_materialization_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-r09-selection-null-6045.json": "CHANGESET_MANIFEST"
+  }
+}

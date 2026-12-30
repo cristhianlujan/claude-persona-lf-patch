@@ -84,6 +84,46 @@ LANGUAGE sql AS $f$ SELECT jsonb_build_object('outcome','FIXTURE_CAPTURE_ONLY','
     assert.equal(singlePlan.skill_selection_status,'SKILL_SELECTION_PENDING_FINDING');
     assert.equal(singlePlan.skills.length,0);
     assert.equal(singlePlan.skill_candidates.length,1);
+    // Exercise the selector and the real plan and bind paths inside an isolated savepoint.
+    await q('SAVEPOINT selection_guard');
+    const selector = 'public.lf_profile_skill_selection_prepare_context_v1(text,text,jsonb,jsonb)';
+    const definition = await v('SELECT pg_get_functiondef($1::regprocedure) value',[selector]);
+    const originalHash = await v('SELECT md5(prosrc) value FROM pg_proc WHERE oid=$1::regprocedure',[selector]);
+    assert.equal(originalHash,'a7f134eb457bef5d526708bcea4b8493');
+    const choice = entryDecision(single);
+    const {evidence_refs,review_mode,...bare} = choice;
+    const invalid = [
+      bare, {...bare,evidence_refs}, {...bare,review_mode}, {...choice,review_mode:null},
+      {...choice,evidence_refs:null}, {...choice,evidence_refs:{}}, {...choice,evidence_refs:[]}
+    ];
+    const plan = decision => v('SELECT public.lf_profile_execution_plan_for_run_v1($1,$2::jsonb) value',[single,sqljson(decision)]);
+    const snapshot = () => v(`SELECT jsonb_build_object(
+      'manifest',manifest,
+      'late',(SELECT count(*) FROM public.lf_profile_skill_late_receipt_v1 WHERE parent_execution_id=$1),
+      'receipts',(SELECT count(*) FROM public.lf_profile_skill_selection_receipt_v1 WHERE parent_execution_id=$1)
+    ) value FROM public.lf_operation_execution WHERE execution_id=$1`,[single]);
+    const initial = await snapshot();
+    for(const decision of invalid.slice(0,4)) assert.equal((await plan(decision)).status,'READY');
+    const oldGuard = "jsonb_typeof(v_refs)<>'array' OR jsonb_array_length(v_refs)=0\n       OR p_decision->>'review_mode'<>'CURRENT_CONTEXT_REVIEW'";
+    const newGuard = "CASE WHEN jsonb_typeof(v_refs)='array' THEN jsonb_array_length(v_refs)=0 ELSE true END\n       OR p_decision->>'review_mode' IS DISTINCT FROM 'CURRENT_CONTEXT_REVIEW'";
+    await db.exec(patch(definition,oldGuard,newGuard));
+    for(const decision of invalid){
+      for(const result of [await plan(decision),await bind(single,decision)]){
+        assert.equal(result.status,'BLOCKED');
+        assert.equal(result.blocking_code,'SKILL_SELECTION_EVIDENCE_INVALID');
+      }
+      assert.deepEqual(await snapshot(),initial);
+    }
+    assert.equal((await plan({selected_skill_codes:[],reason:'No eligible work'})).status,'READY');
+    assert.equal((await plan({...choice,descriptor_revisions:{[skill]:'stale'}})).blocking_code,'SKILL_SELECTION_SOURCE_STALE');
+    assert.equal((await bind(single,choice)).status,'BOUND');
+    assert.equal((await bind(single,choice)).status,'ALREADY_BOUND');
+    assert.equal((await bind(single,bare)).blocking_code,'SKILL_BIND_REPLAY_DIFFERENT_DECISION');
+    await q('ROLLBACK TO SAVEPOINT selection_guard');
+    await q('RELEASE SAVEPOINT selection_guard');
+    assert.equal(await v('SELECT md5(prosrc) value FROM pg_proc WHERE oid=$1::regprocedure',[selector]),originalHash);
+    assert.deepEqual(await snapshot(),initial);
+    console.log('R09_SELECTION_GUARD_PG17_PASS baseline=4 rejected=7 plan_bind=true replay=true rollback=true');
     for(const [i,p] of snap.profiles.entries()){
       const id=ids[i];
       const discovered=await entry(id);
