@@ -3421,6 +3421,36 @@ ROLLBACK;
         print("LF_D07_PG17_DIRECT_MANDATE_CONTINUITY=1,2,2; ARCHIVE_DIGEST_VERIFIED",flush=True)
 
 class D06P3IndependentCandidate(unittest.TestCase):
+    def test_evaluation_projects_only_current_d06_readback(self):
+        from types import SimpleNamespace
+        receiver=SimpleNamespace(repo="owner/repo",pr_number=9,head="a"*40)
+        subject={"repository":receiver.repo,"pr":9,"head_sha":receiver.head,"run_id":"7",
+                 "run_attempt":1,"check_name":"PASE"}
+        digest="b"*64
+        receipt={"expected_subject":subject,"receipt_sha256":digest,"package_digest":"c"*64,
+                 "decision":"LEGACY","effect_authority":False,
+                 "observation_projection":{"g05":{"schema_version":"ci-run-observation/v1",
+                                                 "verified":True,"subject_verified":True},
+                                           "facts":{"ci_observation_state":"TERMINAL_PASS"}}}
+        record={k:receipt[k] for k in ("receipt_sha256","package_digest","decision","effect_authority")}
+        record.update(key="native-d06-ci:"+digest,sha256="d"*64)
+        ci={"receipt":receipt,"records":[record]}
+        project=m["d06_evaluation_readback"]
+        view=project(receiver,ci)
+        self.assertEqual(view["pin_sha256"],record["sha256"])
+        self.assertEqual(view["g05"],receipt["observation_projection"]["g05"])
+        self.assertEqual(view["decision"],"LEGACY")
+        self.assertNotIn("expected_subject",view)
+        receipt["observation_projection"]["g05"]["verified"]=False
+        self.assertIs(project(receiver,ci)["g05"]["verified"],False)
+        for target,key,value in ((subject,"head_sha","e"*40),(subject,"pr",11),
+                                 (record,"receipt_sha256","f"*64),(record,"effect_authority",True)):
+            original=target[key]
+            target[key]=value
+            with self.assertRaisesRegex(RuntimeError,"D06_CI_RECEIPT_READBACK_MISMATCH"):
+                project(receiver,ci)
+            target[key]=original
+
     def test_descriptor_is_independent_of_installation(self):
         assets = Path(__file__).resolve().parents[2] / "transversal_assets"
         descriptor = json.loads((assets / "d06_p3_contract_candidate_v1.json").read_text())

@@ -3891,6 +3891,31 @@ def require_recovery_budget(consumer,policy,used):
     return recovery
 
 
+def d06_evaluation_readback(receiver,ci):
+    """Project only the pinned CI observation into the native evaluation."""
+    receipt=ci["receipt"]
+    subject=receipt["expected_subject"]
+    projection=receipt.get("observation_projection") or {}
+    g05=projection.get("g05") or {}
+    record=ci["records"][-1]
+    digest=receipt["receipt_sha256"]
+    helper=Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
+    report=runpy.run_path(str(helper))["ValidationReport"](name="native-d06-readback")
+    code="D06_CI_RECEIPT_READBACK_MISMATCH"
+    report.check("subject",subject.get("repository")==receiver.repo and subject.get("pr")==receiver.pr_number
+                 and subject.get("head_sha")==receiver.head,code)
+    report.check("receipt",record.get("receipt_sha256")==digest and record.get("key")=="native-d06-ci:"+digest
+                 and record.get("package_digest")==receipt["package_digest"]
+                 and record.get("decision")==receipt["decision"]
+                 and re.fullmatch("[0-9a-f]{64}",record.get("sha256") or "") is not None,code)
+    report.check("authority",receipt.get("effect_authority") is False and record.get("effect_authority") is False,code)
+    report.raise_if_failed()
+    return {"receipt_sha256":digest,"pin_sha256":record["sha256"],"decision":receipt["decision"],
+            "run_id":subject.get("run_id"),"run_attempt":subject.get("run_attempt"),
+            "check_name":subject.get("check_name"),"observation_state":(projection.get("facts") or {}).get("ci_observation_state"),
+            "g05":{k:g05.get(k) for k in ("schema_version","verified","subject_verified")}}
+
+
 def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None,
                       before_dispatch=None,specialized_prior=None):
     history=[]
@@ -3938,6 +3963,8 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                   "dispatch_claim_sha256":claimed["dispatch_claim_sha256"],"lease_fence":claimed["dispatch_claim"]["lease_fence"]}
             task={"contract":claimed["contract"],"dispatch_claim":claimed["dispatch_claim"],"prior_receipts":list(history),
                   "instruction":"Evalúa realmente los criterios registrados en la sesión activa, usando los archivos exactos y los recibos anteriores. No declares independencia."}
+            if d06_ci is not None:
+                task["d06_ci_readback"]=d06_evaluation_readback(receiver,d06_ci)
             history.append({"binding":bind,"contract":claimed["contract"],"claim":claimed["dispatch_claim"],"receipt":{"state":"CLAIMED_NOT_CONSUMED"}})
             reply_format={"verdict":"PASS | FAIL | BLOCKED","findings":[{"criterion":"exact criterion","verdict":"PASS | FAIL | BLOCKED","reason":"actual evidence and conclusion","evidence_ref":"exact registered ref"}]}
             if claimed["contract"]["task"].get("kind")=="BUILD_CANDIDATE":
