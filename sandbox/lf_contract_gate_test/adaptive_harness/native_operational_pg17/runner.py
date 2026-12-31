@@ -4252,6 +4252,9 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
          "admission":init["admission"],"modular_configuration":snapshot,"head_sha":receiver.head,"run_id":receiver.run,
          "independent_judge_attested":False,"official_edge_oidc_attested":False,"effect_authority":False,
          "production_write":False,"paid_model_api_calls":0,"schema_projection":True}
+        if "automatic_successor" in init:
+            receipt["automatic_successor"]=init["automatic_successor"]
+            receipt["verified_parent"]=init["verified_parent"]
         if d06_ci is not None:
             receipt["d06_ci"]=d06_ci
         continuity=recovery_continuity_checkpoint(receiver,eid,history,prior_child,init)
@@ -4286,6 +4289,9 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 evidence["learning_preparation"]=consumer["prepare_learning"](
                     {"state":"JUDGMENT_CONSISTENT","verdict":"FAIL",
                      "recovery_evidence":dict(evidence)},h["native_response_ref"])
+        if "automatic_successor" in init:
+            checkpoint["automatic_successor"]=init["automatic_successor"]
+            checkpoint["verified_parent"]=init["verified_parent"]
         if prior_child is not None:
             checkpoint["child_receipt"]=prior_child
         # A failing continuity readback must not erase the actual observed
@@ -4435,6 +4441,78 @@ def recover_parallel_fault(receiver, parent, ids, binding, offer, bind, receipt_
     raise failure
 
 
+def prepare_local_successor(receiver, api, program, root):
+    """Only a pinned entry stage can opt into one in-run successor."""
+    if not program:
+        return None
+    stages=api["load_plan"](receiver,program["_spec"])
+    entry=stages[program["stage_id"]]
+    if "automatic_successor" not in entry:
+        return None
+    stage=stages[entry["automatic_successor"]]
+    steps=stage["steps"]
+    require(program["entry_stage"] and program["closes_stage"]
+            and stage["depends_on"]==[program["stage_id"]]
+            and "automatic_successor" not in stage and len(steps)==1
+            and steps[0].get("kind")=="EVALUATE"
+            and set(steps[0])=={"step_id","kind","criteria","purpose","source_paths"},
+            "NATIVE_AUTOMATIC_SUCCESSOR_INVALID")
+    api["acceptance_coverage"](stage,{"steps":steps})
+    prepare_steps(receiver,root,steps)
+    return {"program":{**{k:program[k] for k in ("plan_path","plan_ref","plan_sha256")},
+                       "stage_id":stage["id"],"closes_stage":True},
+            "scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","steps":steps}
+
+
+def start_local_successor(receiver, api, successor, parent, mandate, template, op):
+    """Reconcile an authenticated exit with one deterministic PG17 execution."""
+    gate=parent["exit_gate"]
+    delivery=parent["continuation_handoff"]
+    material=delivery["material"]
+    original={k:v for k,v in parent.items() if k!="continuation_handoff"}
+    require(gate["state"]=="TERMINAL_READBACK_VERIFIED" and gate["parent_completion_attested"]
+            and gate["open_dispatches"]==0 and not gate["lease_held"]
+            and parent["recovery_continuity"]["attempts_used"]==0
+            and material["execution_id"]==parent["execution_id"]
+            and material["receipt_sha256"]==hashlib.sha256((compact(original)+"\n").encode()).hexdigest(),
+            "NATIVE_AUTOMATIC_PARENT_UNVERIFIED")
+    item={"exit_comment_id":delivery["comment_id"],"receipt_sha256":material["receipt_sha256"]}
+    require(api["read_exit"](receiver,item)==material,"NATIVE_AUTOMATIC_EXIT_DRIFT")
+    program=verify_program_stage(api,receiver,{**successor,"predecessors":[item]},mandate)
+    require(program["program_sha256"]==material["program"]["program_sha256"]
+            and program["predecessors"][0]["local_mandate"]==mandate,
+            "NATIVE_AUTOMATIC_PROGRAM_DRIFT")
+    program=api["enable_exclusive_stage"](receiver,program)
+    eid=parent["execution_id"]+"-SUCCESSOR"
+    steps=successor["steps"]
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+
+    def readback():
+        return receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
+          'execution_id',e.execution_id,'program',e.manifest->'native_program_binding',
+          'request_matches',e.request_sha256=private.lf_canonical_sha256_v1(:'steps'::jsonb),
+          'dispatch_count',(SELECT count(*) FROM private.lf_harness_dispatch_v1 d WHERE d.execution_id=e.execution_id),
+          'offer',private.lf_native_sandbox_offer_v1(e.execution_id))
+          FROM public.lf_operation_execution e WHERE e.execution_id=:'eid'
+          AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+          AND e.manifest->'direct_mandate'=:'mandate'::jsonb),'{}'::jsonb);""",
+          eid,"",steps=compact(steps),run_id=receiver.run,mandate=compact(mandate))
+
+    current=readback()
+    init=None
+    if not current:
+        init=admit_operation(receiver,eid,op+"_SUCCESSOR",steps,template,{},successor["scope"],mandate,program=program)
+        init.update(direct_mandate=mandate,prior_recovery=None,mandate_role="child",local_parent_execution_id=eid)
+        current=readback()
+    require(current["program"]==admitted_program_binding(program) and current["request_matches"]
+            and current["dispatch_count"]==1 and current["offer"]["state"]=="OPEN"
+            and (init is None or init["offer"]==current["offer"]),"NATIVE_AUTOMATIC_DISPATCH_DRIFT")
+    program=claim_program_stage(api,receiver,program)
+    reservation=api["read_predecessor_admission"](receiver,program["_identity"],program["_spec"],program["predecessors"])
+    require(reservation["comment_id"]==program["admission_comment_id"],"NATIVE_AUTOMATIC_RESERVATION_DRIFT")
+    return init,program,current
+
+
 def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,parent_steps,
                           continuation_template,config,mandate,receipt_path,*,program=None):
     """One isolated, pinned parent, two independent claims and one join."""
@@ -4448,6 +4526,10 @@ def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,p
     if program is not None:
         require(program["entry_stage"] and not program["predecessors"] and program["closes_stage"]
                 and not config.get("crash_probe"),"NATIVE_PARALLEL_PROGRAM_ENTRY_REQUIRED")
+    api=runpy.run_path(str(Path(__file__).with_name("program_continuity.py")))
+    successor=prepare_local_successor(receiver,api,program,Path.cwd())
+    if successor is not None:
+        require(not config.get("shared_recovery"),"NATIVE_AUTOMATIC_SHARED_RECOVERY_UNSUPPORTED")
     parent=eid+"-PARENT"
     ids=[eid+"-A",eid+"-B"]
     shared=config.get("shared_recovery",False)
@@ -4601,6 +4683,25 @@ def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,p
     receipt_path.write_text(compact(result)+"\n")
     print("NATIVE_PG17_PARENT_TERMINAL="+compact(result["exit_gate"]),flush=True)
     publish_exit_continuation(receiver,result,receipt_path,mandate,program)
+    if successor is not None:
+        init,stage,first=start_local_successor(receiver,api,successor,result,mandate,continuation_template,op)
+        replay,replayed_stage,second=start_local_successor(receiver,api,successor,result,mandate,continuation_template,op)
+        require(init is not None and replay is None and first==second
+                and stage["admission_comment_id"]==replayed_stage["admission_comment_id"],
+                "NATIVE_AUTOMATIC_DUPLICATE_DISPATCH")
+        proof={"parent_exit":result["continuation_handoff"]["comment_id"],
+               "reservation":stage["admission_comment_id"],"dispatch":first["offer"]["offer"]["dispatch_id"],
+               "execution_id":first["execution_id"],"dispatch_count":first["dispatch_count"],
+               "replay":"SAME_DISPATCH","effect_authority":False}
+        print("NATIVE_AUTOMATIC_SUCCESSOR="+compact(proof),flush=True)
+        init["automatic_successor"]=proof
+        init["verified_parent"]=result
+        final=consume_operation(receiver,native_dispatch,consumer,owner,first["execution_id"],
+                                successor["steps"],init,receipt_path)
+        require(len(final["final"]["dispatches"])==1 and len(final["history"])==1
+                and final["history"][0]["binding"]["dispatch_id"]==proof["dispatch"]
+                and final["exit_gate"]["contracts_consumed"]==1,"NATIVE_AUTOMATIC_DUPLICATE_DISPATCH")
+        publish_exit_continuation(receiver,final,receipt_path,mandate,stage)
     return 0
 
 
