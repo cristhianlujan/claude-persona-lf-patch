@@ -11,3 +11,7 @@ La prueba abre un padre nuevo y dos operaciones hijas en el mismo contenedor ais
 La admisión histórica 8241863954 unió dos ejecuciones independientes. El nuevo caso debe verificar el padre común, dos leases activos, rechazo de la unión parcial, replay idempotente de la primera prueba y reanudación del trabajo restante. El receptor debe cerrar tres operaciones, preservar los recibos originales y liberar todos los leases. El presupuesto usa el ledger de las tres operaciones. Un fallo de juicio concurrente requiere una frontera propia de reparación y se detiene sin reiniciar el presupuesto.
 
 La prueba delimita una recuperación parcial dentro del mismo contenedor. La recuperación tras destruir el contenedor y la certificación operacional son obligaciones separadas.
+
+## Ensayo de fallo y recuperación
+
+En un escenario independiente se exige que la segunda hija demuestre la existencia del recibo terminal de la primera antes de que esta reciba su juicio. La ausencia real debe producir un rechazo registrado. Se conserva el lease de la primera hija durante la prueba. Antes del reinicio se verifica el rechazo y se guarda el checkpoint fuera de PostgreSQL. El ensayo reinicia exclusivamente el contenedor desechable de la corrida y contrasta la identidad de los despachos, las cantidades de recibos, los intentos, los fences y el rechazo. Se continúa la primera hija con su claim existente y se verifica la negativa de cierre del padre. El fallo conserva su carácter no terminal. El intento no autoriza volver a juzgar sin evidencia nueva ni abrir otro despacho.

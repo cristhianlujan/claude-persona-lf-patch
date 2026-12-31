@@ -2166,7 +2166,7 @@ def direct_mandate_identity(receiver,config,*,tracking_issue=None):
               "parent_steps":config.get("parent_steps")}
     # Optional staged-program binding is part of the owner mandate only when
     # declared, so legacy mandate digests are unchanged.
-    for key in ("program","predecessors","parallel_children"):
+    for key in ("program","predecessors","parallel_children","crash_probe"):
         if key in config:
             material[key]=config[key]
     require(config["scope"]=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
@@ -4052,6 +4052,96 @@ def parent_activation_readback(bound,binding,child,*,partial=False):
             "NATIVE_PARENT_CONTINUATION_READBACK_REQUIRED")
     return offer
 
+def recover_parallel_fault(receiver, parent, ids, binding, offer, bind, receipt_path, first, second, release, observed):
+    """Exercise the crash boundary only in the disposable CI PostgreSQL fixture."""
+    require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_RUN_ID")==receiver.run
+            and os.environ.get("LF_NATIVE_OPERATIONAL_SANDBOX")=="true"
+            and os.environ.get("SUPABASE_ENV")=="sandbox"
+            and os.environ.get("LF_COST_MODE")=="ZERO_COST_ONLY"
+            and re.fullmatch(r"[0-9]+",receiver.run),"NATIVE_CRASH_FIXTURE_REQUIRED")
+    container="lf-native-"+receiver.run
+    identity=subprocess.check_output(["docker","inspect","--format",
+        "{{.Id}} {{.Name}} {{.Config.Image}} {{.State.Running}}",container],text=True).split()
+    require(len(identity)==4 and identity[1:]==["/"+container,"postgres:17","true"]
+            and re.fullmatch(r"[0-9a-f]{64}",identity[0]),"NATIVE_CRASH_FIXTURE_REQUIRED")
+
+    def snapshot():
+        return receiver.sql("""SELECT jsonb_build_object(
+          'postmaster',pg_postmaster_start_time(),
+          'state',jsonb_agg(jsonb_build_object('id',e.execution_id,'status',e.status,
+              'lease_fence',e.lease_fence,'lease_expires_at',e.lease_expires_at,
+              'dispatch',d.dispatch_id,'dispatch_status',d.status,
+              'receipt_count',(SELECT count(*) FROM private.lf_execution_pins_v1 p
+                   WHERE p.execution_id=e.execution_id AND p.pin_key LIKE 'native-consumed:%'),
+              'refusal_count',(SELECT count(*) FROM private.lf_harness_step_refusals_v1 r
+                   WHERE r.execution_id=e.execution_id),
+              'attempts',(SELECT count(*) FROM private.lf_operation_step_attempts_v1 a
+                   WHERE a.execution_id=e.execution_id)) ORDER BY e.execution_id))
+          FROM public.lf_operation_execution e LEFT JOIN private.lf_harness_dispatch_v1 d USING(execution_id)
+          WHERE e.execution_id IN (:'eid',:'first',:'second')
+            AND private.lf_native_sandbox_parent_link_v1(e.execution_id)->>'parent_execution_id'=:'eid';""",
+            parent,"",first=ids[0],second=ids[1])
+
+    failure=None
+    try:
+        second.result()
+    except RuntimeError as exc:
+        failure=exc
+    require(str(failure)=="NATIVE_PARALLEL_REPAIR_REQUIRES_SHARED_LEDGER","NATIVE_EXPECTED_REFUSAL_MISSING")
+    rejected=json.loads(receipt_path.with_name("child-1.json").read_text())
+    history=rejected["history"]
+    require(len(history)==1 and history[0]["receipt"]["state"]=="BLOCKED","NATIVE_EXPECTED_REFUSAL_MISSING")
+    refusal=repair_readback(receiver,history[0]["binding"])
+    require(refusal.get("code")==history[0]["receipt"]["code"] and refusal.get("refusal_id"),
+            "NATIVE_EXPECTED_REFUSAL_MISSING")
+    before=snapshot()
+    require(len(before["state"])==3 and before["state"][0]["dispatch_status"]=="CLAIMED"
+            and before["state"][1]["refusal_count"]==1 and before["state"][1]["receipt_count"]==0
+            and offer(parent).get("code")=="NATIVE_PARENT_CHILD_TERMINAL_REQUIRED",
+            "NATIVE_FAILURE_ISOLATION_UNVERIFIED")
+    checkpoint=failure_checkpoint(receiver,parent,[],offer(parent),str(failure))
+    checkpoint.update(parallel_claims=observed,failed_child=rejected,refusal=refusal,pre_crash=before)
+    receipt_path.write_text(compact(checkpoint)+"\n")
+    # Stop only the exact fixture created by this workflow. No external database,
+    # process or volume is selected. Restart the same writable layer.
+    subprocess.run(["docker","kill","--signal=SIGKILL",identity[0]],check=True,timeout=20)
+    stopped=subprocess.check_output(["docker","inspect","--format","{{.State.Running}} {{.State.ExitCode}}",identity[0]],text=True)
+    require(stopped.strip()=="false 137","NATIVE_CRASH_NOT_VERIFIED")
+    subprocess.run(["docker","start",identity[0]],check=True,timeout=20)
+    for _ in range(45):
+        probe=subprocess.run(["docker","exec",identity[0],"pg_isready","-h","127.0.0.1","-d","postgres"],
+                             capture_output=True,timeout=5)
+        if probe.returncode==0:
+            break
+        time.sleep(1)
+    else:
+        raise RuntimeError("NATIVE_RECOVERY_NOT_READY")
+    after=snapshot()
+    require(after["postmaster"]!=before["postmaster"] and after["state"]==before["state"]
+            and repair_readback(receiver,history[0]["binding"])==refusal
+            and offer(parent).get("code")=="NATIVE_PARENT_CHILD_TERMINAL_REQUIRED",
+            "NATIVE_CRASH_READBACK_MISMATCH")
+    checkpoint.update(post_crash=after,container_exit=137)
+    receipt_path.write_text(compact(checkpoint)+"\n")
+    print("NATIVE_CRASH_READBACK="+compact({"before":before,"after":after,"exit":137}),flush=True)
+    release.set()
+    child=first.result()
+    proof=bind(ids[0])
+    parent_activation_readback(proof,binding,child,partial=True)
+    replay=bind(ids[0])
+    require(replay.get("state")=="REPLAY_BOUND" and replay.get("proof_sha256")==proof.get("proof_sha256")
+            and bind(ids[1]).get("code")=="NATIVE_CHILD_TERMINAL_UNVERIFIED"
+            and offer(parent).get("code")=="NATIVE_PARENT_CHILD_TERMINAL_REQUIRED",
+            "NATIVE_FAILURE_ISOLATION_UNVERIFIED")
+    checkpoint.update(child_receipts=[child],partial_recovery={"first":proof,"replay":replay},
+                      final_readback=snapshot())
+    checkpoint["exit_gate"]["canonical_readback"]=failure_checkpoint(receiver,parent,[],offer(parent),str(failure))["exit_gate"]["canonical_readback"]
+    receipt_path.write_text(compact(checkpoint)+"\n")
+    print("NATIVE_RECOVERED_SIBLING="+compact({"receipt":child["history"][0]["receipt"]["receipt_sha256"],
+                "parent":offer(parent),"replay":replay["state"],"failed":ids[1]}),flush=True)
+    raise failure
+
+
 def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,parent_steps,
                           continuation_template,config,mandate,receipt_path):
     """One isolated, pinned parent, two independent claims and one join."""
@@ -4125,7 +4215,7 @@ def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,p
     def run_child(i):
         def after_claim():
             ready.wait(timeout=150)
-            if i:
+            if i != int(config.get("crash_probe",False)):
                 require(release.wait(timeout=150),"NATIVE_PARTIAL_RECOVERY_TIMEOUT")
         init=children[i]
         init["after_claim"]=after_claim
@@ -4134,6 +4224,9 @@ def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,p
     with ThreadPoolExecutor(max_workers=2) as pool:
         first,second=[pool.submit(run_child,i) for i in range(2)]
         try:
+            if config.get("crash_probe"):
+                return recover_parallel_fault(receiver,parent,ids,binding,offer,bind,receipt_path,
+                                              first,second,release,observed)
             left=first.result()
             partial=bind(ids[0])
             require(partial.get("state")=="BOUND" and partial.get("offer",{}).get("code")=="NATIVE_PARENT_CHILD_TERMINAL_REQUIRED",
@@ -4190,7 +4283,8 @@ def _run(receiver,native_dispatch):
     require(len(matches)==1,"NATIVE_OPERATION_CONFIG_REQUIRED")
     config=json.loads(matches[0]); steps=config["steps"]
     if "parallel_children" in config:
-        require(config["parallel_children"] is True and set(config)=={"scope","steps","parent_steps","parallel_children"}
+        require(config["parallel_children"] is True and set(config)-{"crash_probe"}=={"scope","steps","parent_steps","parallel_children"}
+                and ("crash_probe" not in config or config["crash_probe"] is True)
                 and len(steps)==2 and len(config["parent_steps"])==1
                 and all(s.get("kind")=="EVALUATE" and "specialized_review" not in s
                         for s in steps+config["parent_steps"]),"NATIVE_PARALLEL_CONTRACT_INVALID")
