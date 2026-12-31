@@ -746,7 +746,12 @@ class ReceiptAndBenchmark(unittest.TestCase):
     def test_attempt_telemetry_current_sources_and_unknown_coverage(self):
         import runpy
         script=Path(__file__).resolve().parents[4]/"scripts/lf_profile_native_resume.py"
+        import hashlib, subprocess
         from unittest.mock import patch
+        committed=subprocess.check_output(["git","show","HEAD:scripts/lf_profile_native_resume.py"],
+                                          cwd=script.parents[1])
+        self.assertEqual(hashlib.sha256(committed).hexdigest(),
+                         "746f7fbae43fd0f5110568e26cbeffc03df03665906b1e3f7e63644b6a10ddb7")
         with patch.dict("os.environ", {"LF_PROFILE_EDGE_URL":"http://127.0.0.1:1"}):
             summarize=runpy.run_path(str(script),run_name="telemetry_fixture")["summarize_attempt_telemetry"]
         rows=[
