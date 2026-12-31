@@ -743,6 +743,36 @@ class ReceiptAndBenchmark(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"ATTEMPT_TELEMETRY_IDENTITY_INVALID"):
             m["summarize_attempt_telemetry"](execution_id="fixture",trusted_attempts=rows+rows[:1])
 
+    def test_attempt_telemetry_current_sources_and_unknown_coverage(self):
+        import runpy
+        script=Path(__file__).resolve().parents[4]/"scripts/lf_profile_native_resume.py"
+        from unittest.mock import patch
+        with patch.dict("os.environ", {"LF_PROFILE_EDGE_URL":"http://127.0.0.1:1"}):
+            summarize=runpy.run_path(str(script),run_name="telemetry_fixture")["summarize_attempt_telemetry"]
+        rows=[
+            {"execution_id":"fixture","attempt_id":1,"telemetry_source":"HARNESS_OBSERVED",
+             "edge_ms":84,"context_reads":1,"harness_overhead_ms":3.910},
+            {"execution_id":"fixture","attempt_id":2,"telemetry_source":"HARNESS_OBSERVED",
+             "edge_ms":None,"wall_ms_since_previous_attempt":0},
+            {"execution_id":"fixture","attempt_id":3,"telemetry_source":"HARNESS_OBSERVED_AND_AGENT_REPORTED",
+             "context_bytes_in":128,"worker_ms":0,"judge_ms":7}
+        ]
+        groups=summarize(execution_id="fixture",trusted_attempts=rows)["groups"]
+        observed=groups["HARNESS_OBSERVED"]["fields"]
+        self.assertEqual(observed["edge_ms"],{"count":1,"sum":84,"unknown":1})
+        self.assertEqual(observed["context_reads"],{"count":1,"sum":1,"unknown":1})
+        self.assertEqual(observed["wall_ms_since_previous_attempt"],{"count":1,"sum":0,"unknown":1})
+        self.assertEqual(observed["judge_ms"],{"count":0,"sum":None,"unknown":2})
+        reported=groups["HARNESS_OBSERVED_AND_AGENT_REPORTED"]["fields"]
+        self.assertEqual(reported["worker_ms"]["sum"],0)
+        self.assertEqual(reported["judge_ms"]["sum"],7)
+        self.assertEqual(reported["context_bytes_in"]["sum"],128)
+        for field,value in (("edge_ms",-1),("context_reads",True),("context_bytes_in",float("inf"))):
+            with self.assertRaisesRegex(ValueError,"ATTEMPT_TELEMETRY_VALUE_INVALID"):
+                summarize(execution_id="fixture",trusted_attempts=[{**rows[0],field:value}])
+        with self.assertRaisesRegex(ValueError,"ATTEMPT_TELEMETRY_IDENTITY_INVALID"):
+            summarize(execution_id="fixture",trusted_attempts=[{**rows[0],"telemetry_source":"UNKNOWN"}])
+
     def test_semantic_benchmark_denominators_and_exact_identity(self):
         from native_evaluation_consumer import measure_specialized_benchmark
         rev="a"*64;material={"subject":"fixture"};subject=digest(material);cases=[];obs=[]

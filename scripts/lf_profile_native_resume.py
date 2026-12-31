@@ -2423,12 +2423,14 @@ def summarize_attempt_telemetry(*, execution_id, trusted_attempts):
     Unknown native usage never becomes zero. No new telemetry writer or RUN.
     """
     fields=("worker_ms","tokens_in","tokens_out","model_calls","judge_ms",
-            "judge_tokens_in","judge_tokens_out","judge_model_calls","harness_overhead_ms","artifact_bytes")
+            "judge_tokens_in","judge_tokens_out","judge_model_calls","harness_overhead_ms","artifact_bytes",
+            "edge_ms","context_reads","context_bytes_in","wall_ms_since_previous_attempt")
     rows={};groups={}
     for row in trusted_attempts:
         if (not isinstance(row,dict) or row.get("execution_id")!=execution_id
                 or type(row.get("attempt_id")) is not int or row["attempt_id"]<=0
-                or row["attempt_id"] in rows or row.get("telemetry_source") not in ("MEASURED","ESTIMATED")):
+                or row["attempt_id"] in rows or row.get("telemetry_source") not in ("MEASURED","ESTIMATED",
+                    "HARNESS_OBSERVED","HARNESS_OBSERVED_AND_AGENT_REPORTED")):
             raise ValueError("ATTEMPT_TELEMETRY_IDENTITY_INVALID")
         rows[row["attempt_id"]]=row
         group=groups.setdefault(row["telemetry_source"],{"attempts":0,"fields":
