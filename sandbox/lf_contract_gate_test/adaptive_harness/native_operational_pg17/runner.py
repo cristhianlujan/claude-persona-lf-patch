@@ -4085,7 +4085,7 @@ def _run(receiver,native_dispatch):
     def claim_hook():
         program_box[0]=claim_program_stage(program_api,receiver,program_box[0])
     prepare_steps(receiver,root,steps)
-    if len(steps)==1 and steps[0]["step_id"]=="measure_delta_history":
+    if len(steps)==1 and steps[0]["step_id"]=="profile_delta_history":
         probe="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/delta_history_sample.py"
         require(set(config)=={"scope","steps"} and steps[0]["kind"]=="EVALUATE"
                 and probe in steps[0]["source_paths"],"NATIVE_DELTA_PROBE_SCOPE_INVALID")
