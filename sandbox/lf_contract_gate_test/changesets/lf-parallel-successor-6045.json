@@ -2,6 +2,7 @@
   "solution_ref": "lf-parallel-successor-6045",
   "paths": {
     "sandbox/lf_contract_gate_test/adaptive_harness/lf_parallel_program_successor.md": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-parallel-successor-6045.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-parallel-successor-6045.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py": "RUNTIME_TESTING"
   }
 }
