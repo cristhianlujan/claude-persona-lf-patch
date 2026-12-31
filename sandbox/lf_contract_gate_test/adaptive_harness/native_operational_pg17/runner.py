@@ -2166,7 +2166,7 @@ def direct_mandate_identity(receiver,config,*,tracking_issue=None):
               "parent_steps":config.get("parent_steps")}
     # Optional staged-program binding is part of the owner mandate only when
     # declared, so legacy mandate digests are unchanged.
-    for key in ("program","predecessors"):
+    for key in ("program","predecessors","parallel_children"):
         if key in config:
             material[key]=config[key]
     require(config["scope"]=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
@@ -3658,6 +3658,9 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
         used=sum(len(h.get("repairs",[])) for h in prior_history+history)
         return {"attempts_used":used,"inherited_attempts_used":0,"prior_recovery":None} if details else used
     child=prior_child.get("execution_id") if prior_child is not None else ""
+    siblings=prior_child.get("siblings",[]) if prior_child is not None else []
+    child_ids=([child]+[x["execution_id"] for x in siblings]) if child else []
+    require(len(set(child_ids))==len(child_ids) and len(child_ids)<=2,"NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
     require(isinstance(child,str) and (prior_child is None or bool(child)),
             "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
     rb=receiver.sql("""WITH scope AS (
@@ -3667,10 +3670,12 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
         AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
         AND (:'child'='' OR
           (private.lf_native_sandbox_parent_link_v1(e.execution_id)->>'parent_execution_id'=e.execution_id
-           AND private.lf_native_sandbox_parent_link_v1(e.execution_id)->>'child_execution_id'=:'child'))
+           AND (private.lf_native_sandbox_parent_link_v1(e.execution_id)->>'child_execution_id'=:'child'
+                OR (SELECT jsonb_agg(x->>'execution_id') FROM jsonb_array_elements(
+                     private.lf_native_sandbox_parent_link_v1(e.execution_id)->'children') x)=:'child_ids'::jsonb)))
       UNION ALL
       SELECT c.execution_id FROM public.lf_operation_execution c
-      WHERE c.execution_id=:'child' AND c.status='COMPLETED'
+      WHERE c.execution_id IN (SELECT jsonb_array_elements_text(:'child_ids'::jsonb)) AND c.status='COMPLETED'
         AND c.manifest->>'native_sandbox'='true' AND c.manifest->>'cost_mode'='ZERO_COST_ONLY'
         AND c.manifest->>'candidate_head_sha'=:'head' AND c.manifest->>'run_id'=:'run_id'
         AND private.lf_native_sandbox_parent_link_v1(c.execution_id)->>'parent_execution_id'=:'eid'
@@ -3758,10 +3763,10 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
       'prior_count',(SELECT count(*) FROM prior),
       'prior_verified',(SELECT count(*) FROM prior WHERE verified IS TRUE),
       'prior_recovery',(SELECT payload FROM prior WHERE verified IS TRUE LIMIT 1)) FROM repair;""",
-      eid,"",child=child,run_id=receiver.run)
+      eid,"",child=child,child_ids=compact(child_ids),run_id=receiver.run)
     helper=Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
     report=runpy.run_path(str(helper))["ValidationReport"](name="native-recovery-attempts")
-    report.check("local",isinstance(rb,dict) and rb.get("scope_count")== (2 if prior_child is not None else 1)
+    report.check("local",isinstance(rb,dict) and rb.get("scope_count")==1+len(child_ids)
             and type(rb.get("total")) is int and rb.get("verified")==rb["total"]
             and type(rb.get("attempts_used")) is int and type(rb.get("rejudges")) is int
             and rb["attempts_used"]>=0 and rb["rejudges"]>=0
@@ -3847,6 +3852,8 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
               eid,cursor,did=str(did),offer=offer["offer_sha256"],native_owner=owner,claim_ref=ack["response_ref"],ttl=os.environ.get("LF_NATIVE_LEASE_TTL","240"))
             require(claimed["state"]=="CLAIMED" and claimed["dispatch_claim"]["lease_fence"]>0,"NATIVE_CLAIM_NOT_ATTESTED")
             print("NATIVE_PG17_CLAIMED="+compact(claimed),flush=True)
+            if init.get("after_claim"):
+                init["after_claim"]()
             bind={**binding,"phase":"EVALUATE","contract_pin_sha256":claimed["contract_pin_sha256"],
                   "dispatch_claim_sha256":claimed["dispatch_claim_sha256"],"lease_fence":claimed["dispatch_claim"]["lease_fence"]}
             task={"contract":claimed["contract"],"dispatch_claim":claimed["dispatch_claim"],"prior_receipts":list(history),
@@ -3925,6 +3932,7 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                         "NATIVE_BUILD_REPAIR_REQUIRES_GOVERNED_HANDOFF")
                 # The same admitted mandate shares one budget across its steps
                 # and its verified child, not a new budget per refusal/dispatch.
+                require(not init.get("after_claim"),"NATIVE_PARALLEL_REPAIR_REQUIRES_SHARED_LEDGER")
                 budget=recovery_attempts_readback(receiver,eid,history,prior_child,details=True)
                 previous=budget.get("prior_recovery")
                 require(previous==inherited,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
@@ -4018,7 +4026,7 @@ def ensure_active_parent(receiver,parent,binding,first_step,admission):
             "PARENT_EXECUTION_ENSURE_ACTIVE_READBACK_REQUIRED")
 
 
-def parent_activation_readback(bound,binding,child):
+def parent_activation_readback(bound,binding,child,*,partial=False):
     # Authority comes from the same PG17 transaction, never from a percentage
     # or an assertion in a response. This checks the carrier's exact readback.
     gate=child["exit_gate"]
@@ -4028,17 +4036,149 @@ def parent_activation_readback(bound,binding,child):
             and bound.get("effect_authority") is False
             and proof.get("effect_authority") is False
             and proof.get("binding")==binding
-            and proof.get("child_execution_id")==child.get("execution_id")==binding["child_execution_id"]
+            and proof.get("child_execution_id")==child.get("execution_id")
+            and (child["execution_id"]==binding.get("child_execution_id")
+                 or child["execution_id"] in [item["execution_id"] for item in binding.get("children",[])])
             and gate.get("state")=="TERMINAL_READBACK_VERIFIED"
             and gate.get("open_dispatches")==0 and gate.get("lease_held") is False
             and proof.get("child_contracts_consumed")==gate.get("contracts_consumed")
             and proof.get("child_receipt_sha256s")==[h["receipt"]["receipt_sha256"] for h in child["history"]]
             and isinstance(bound.get("proof_sha256"),str)
             and re.fullmatch(r"[0-9a-f]{64}",bound["proof_sha256"])
-            and offer.get("state")=="OPEN"
-            and offer.get("offer",{}).get("execution_id")==binding["parent_execution_id"],
+            and ((partial and binding.get("schema_version")=="LF_NATIVE_SANDBOX_PARENT_BINDING_V2"
+                  and offer.get("code")=="NATIVE_PARENT_CHILD_TERMINAL_REQUIRED")
+                 or (not partial and offer.get("state")=="OPEN"
+                     and offer.get("offer",{}).get("execution_id")==binding["parent_execution_id"])),
             "NATIVE_PARENT_CONTINUATION_READBACK_REQUIRED")
     return offer
+
+def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,parent_steps,
+                          continuation_template,config,mandate,receipt_path):
+    """One isolated, pinned parent, two independent claims and one join."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Event, Lock
+
+    require(isinstance(mandate,dict) and len(steps)==2 and len(parent_steps)==1
+            and all(s["kind"]=="EVALUATE" for s in steps+parent_steps)
+            and len({s["step_id"] for s in steps+parent_steps})==3,
+            "NATIVE_PARALLEL_CONTRACT_INVALID")
+    parent=eid+"-PARENT"
+    ids=[eid+"-A",eid+"-B"]
+    binding=receiver.sql("""SELECT jsonb_build_object(
+      'schema_version','LF_NATIVE_SANDBOX_PARENT_BINDING_V2',
+      'parent_execution_id',:'parent',
+      'parent_request_sha256',private.lf_canonical_sha256_v1(:'parent_steps'::jsonb),
+      'children',jsonb_build_array(
+         jsonb_build_object('execution_id',:'first','request_sha256',private.lf_canonical_sha256_v1(:'first_steps'::jsonb)),
+         jsonb_build_object('execution_id',:'second','request_sha256',private.lf_canonical_sha256_v1(:'second_steps'::jsonb))),
+      'head_sha',:'head','event_sha',:'event_sha','run_id',:'run_id');""",
+      eid,"",parent=parent,parent_steps=compact(parent_steps),first=ids[0],second=ids[1],
+      first_steps=compact([steps[0]]),second_steps=compact([steps[1]]),run_id=receiver.run)
+
+    def admit(key,code,items,role):
+        init=admit_operation(receiver,key,code,items,continuation_template,binding,config["scope"],mandate)
+        init.update(direct_mandate=mandate,prior_recovery=None,mandate_role=role,local_parent_execution_id=parent)
+        return init
+
+    parent_init=admit(parent,op+"_PARENT",parent_steps,"parent")
+    ensure_active_parent(receiver,parent,binding,parent_steps[0]["step_id"],parent_init["admission"])
+    children=[admit(key,op+"_"+str(i),[steps[i]],"child") for i,key in enumerate(ids)]
+
+    def offer(key):
+        return receiver.sql("SELECT private.lf_native_sandbox_offer_v1(:'eid');",key,"")
+
+    def bind(key):
+        return receiver.sql("SELECT public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child');",
+                            parent,"",child=key)
+
+    for key,init in zip(ids,children):
+        init["offer"]=offer(key)
+        require(init["offer"]["state"]=="OPEN","NATIVE_CHILD_OPEN_FAILED")
+    require(offer(parent).get("code")=="NATIVE_PARENT_CHILD_TERMINAL_REQUIRED"
+            and bind(ids[0]).get("state")=="BLOCKED" and bind(parent).get("state")=="BLOCKED",
+            "NATIVE_PARENT_EARLY_DISPATCH_NOT_REFUSED")
+
+    # Both native claims must be live before evaluation. Keep the second child
+    # in its existing lease while the first terminal proof is read and replayed.
+    release=Event()
+    dispatch_lock=Lock()
+    observed={}
+    def concurrent_readback():
+        snapshot=receiver.sql("""SELECT jsonb_build_object('at',clock_timestamp(),
+          'live',count(*) FILTER (WHERE e.status='IN_PROGRESS' AND e.lease_expires_at>clock_timestamp()
+                        AND d.status='CLAIMED' AND d.claimed_by=e.lease_owner),
+          'children',jsonb_agg(e.execution_id ORDER BY e.execution_id),
+          'dispatches',jsonb_agg(d.dispatch_id ORDER BY e.execution_id))
+          FROM public.lf_operation_execution e JOIN private.lf_harness_dispatch_v1 d USING(execution_id)
+          WHERE e.execution_id IN (:'first',:'second')
+           AND private.lf_native_sandbox_parent_link_v1(e.execution_id)->>'parent_execution_id'=:'eid';""",
+           parent,"",first=ids[0],second=ids[1])
+        require(snapshot.get("live")==2 and snapshot.get("children")==ids
+                and len(set(snapshot.get("dispatches",[])))==2,"NATIVE_PARALLEL_CLAIMS_UNVERIFIED")
+        observed.update(snapshot)
+        print("NATIVE_PARALLEL_CLAIMS="+compact(snapshot),flush=True)
+    ready=Barrier(2,action=concurrent_readback)
+    def dispatch(request):
+        with dispatch_lock:
+            return native_dispatch(request)
+
+    def run_child(i):
+        def after_claim():
+            ready.wait(timeout=150)
+            if i:
+                require(release.wait(timeout=150),"NATIVE_PARTIAL_RECOVERY_TIMEOUT")
+        init=children[i]
+        init["after_claim"]=after_claim
+        return consume_operation(receiver,dispatch,consumer,owner,ids[i],[steps[i]],init,
+                                 receipt_path.with_name("child-"+str(i)+".json"))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first,second=[pool.submit(run_child,i) for i in range(2)]
+        try:
+            left=first.result()
+            partial=bind(ids[0])
+            require(partial.get("state")=="BOUND" and partial.get("offer",{}).get("code")=="NATIVE_PARENT_CHILD_TERMINAL_REQUIRED",
+                    "NATIVE_PARTIAL_READBACK_REQUIRED")
+            missing=bind(ids[1])
+            replay=bind(ids[0])
+            require(missing.get("code")=="NATIVE_CHILD_TERMINAL_UNVERIFIED"
+                    and replay.get("state")=="REPLAY_BOUND" and replay.get("proof_sha256")==partial.get("proof_sha256")
+                    and offer(parent).get("code")=="NATIVE_PARENT_CHILD_TERMINAL_REQUIRED",
+                    "NATIVE_PARTIAL_RECOVERY_UNVERIFIED")
+            checkpoint=failure_checkpoint(receiver,parent,[],offer(parent),"NATIVE_PARENT_CHILD_TERMINAL_REQUIRED")
+            checkpoint.update(child_receipts=[left],parallel_claims=observed,
+                              partial_recovery={"first":partial,"missing":missing,"replay":replay})
+            receipt_path.write_text(compact(checkpoint)+"\n")
+            print("NATIVE_PARTIAL_RECOVERY="+compact(checkpoint["partial_recovery"]),flush=True)
+        finally:
+            release.set()
+            if not observed:
+                ready.abort()
+        right=second.result()
+
+    bound=bind(ids[1])
+    for proof,child in ((partial,left),(bound,right)):
+        parent_activation_readback(proof,binding,child,partial=child is left)
+        again=bind(child["execution_id"])
+        require(again.get("state")=="REPLAY_BOUND" and again.get("proof_sha256")==proof.get("proof_sha256")
+                and again.get("offer")==bound["offer"],"NATIVE_PARENT_BINDING_REPLAY_MISMATCH")
+    parent_init["offer"]=bound["offer"]
+    require(len({h["receipt"]["receipt_sha256"] for c in (left,right) for h in c["history"]})==2,
+            "NATIVE_PARALLEL_DUPLICATE_RECEIPT")
+    result=consume_operation(receiver,native_dispatch,consumer,owner,parent,parent_steps,parent_init,
+                             receipt_path,prior_child={**left,"siblings":[right]})
+    require(result["recovery_continuity"]["ledger_readback"]["scope_count"]==3
+            and result["exit_gate"]["contracts_consumed"]==1,"NATIVE_PARALLEL_PARENT_READBACK_INVALID")
+    result.update(child_receipts=[left,right],parent_binding_readbacks=[partial,bound],
+                  parallel_claims=observed,partial_recovery={"missing":missing,"replay":replay})
+    result["exit_gate"].update({"scope":"PINNED_SANDBOX_MANDATE_ONLY","parent_completion_attested":True,
+        "terminal_response_allowed":False,"mandate_contracts_consumed":sum(
+            item["exit_gate"]["contracts_consumed"] for item in (left,right,result)),
+        "next_action":"RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT"})
+    receipt_path.write_text(compact(result)+"\n")
+    print("NATIVE_PG17_PARENT_TERMINAL="+compact(result["exit_gate"]),flush=True)
+    publish_exit_continuation(receiver,result,receipt_path,mandate)
+    return 0
+
 
 def _run(receiver,native_dispatch):
     require(os.environ.get("SUPABASE_ENV")=="sandbox" and os.environ.get("LF_COST_MODE")=="ZERO_COST_ONLY"
@@ -4049,6 +4189,11 @@ def _run(receiver,native_dispatch):
     matches=re.findall(r"(?ms)^<!-- LF_NATIVE_OPERATION_CONFIG\n(.*?)\n-->\s*$",raw)
     require(len(matches)==1,"NATIVE_OPERATION_CONFIG_REQUIRED")
     config=json.loads(matches[0]); steps=config["steps"]
+    if "parallel_children" in config:
+        require(config["parallel_children"] is True and set(config)=={"scope","steps","parent_steps","parallel_children"}
+                and len(steps)==2 and len(config["parent_steps"])==1
+                and all(s.get("kind")=="EVALUATE" and "specialized_review" not in s
+                        for s in steps+config["parent_steps"]),"NATIVE_PARALLEL_CONTRACT_INVALID")
     require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
     require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")
     verify_native_tracking_issue(receiver)
@@ -4131,6 +4276,10 @@ def _run(receiver,native_dispatch):
         prior=None
     owner="native:"+str(receiver.gh(f"repos/{receiver.repo}")["owner"]["id"])+":"+receiver.run
     receipt_path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
+    if config.get("parallel_children"):
+        require(prior is None,"NATIVE_PARALLEL_PRIOR_REQUIRES_GOVERNED_HANDOFF")
+        return run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,parent_steps,
+                                     continuation_template,config,mandate,receipt_path)
     if parent_steps is None:
         init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate,program=program)
         init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)

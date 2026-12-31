@@ -131,7 +131,7 @@ def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=Fa
          and all(isinstance(parent.get(k),str) and len(parent[k])==64
                  and all(c in "0123456789abcdef" for c in parent[k])
                  for k in ("request_sha256","operation_revision_sha256"))
-         and type(ledger.get("scope_count")) is int and ledger["scope_count"] in (1,2)
+         and type(ledger.get("scope_count")) is int and ledger["scope_count"] in (1,2,3)
          and all(type(ledger.get(k)) is int and ledger[k]>=0
                  for k in ("total","verified","attempts_used","rejudges","inherited_attempts_used"))
          and ledger["total"]==ledger["verified"]==ledger["attempts_used"]+ledger["rejudges"]
@@ -139,6 +139,24 @@ def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=Fa
          and (ledger["inherited_attempts_used"]==0 or
              isinstance(proof.get("prior_archive_digest"),str)
              and proof["prior_archive_digest"].startswith("sha256:")))
+    if ledger["scope_count"]==3:
+        children=receipt.get("child_receipts")
+        bindings=receipt.get("parent_binding_readbacks")
+        need(isinstance(children,list) and isinstance(bindings,list) and len(children)==len(bindings)==2
+             and receipt.get("exit_gate",{}).get("parent_completion_attested") is True
+             and receipt.get("execution_id")==parent.get("execution_id"))
+        ids=set()
+        for child,bound in zip(children,bindings):
+            gate=child.get("exit_gate",{})
+            terminal=bound.get("proof",{})
+            need(gate.get("state")=="TERMINAL_READBACK_VERIFIED" and gate.get("lease_held") is False
+                 and gate.get("open_dispatches")==0 and child.get("head_sha")==run.get("head_sha")
+                 and str(child.get("run_id"))==str(run.get("id")) and child.get("effect_authority") is False
+                 and terminal.get("child_execution_id")==child.get("execution_id")
+                 and terminal.get("binding",{}).get("parent_execution_id")==parent.get("execution_id")
+                 and terminal.get("child_receipt_sha256s")==[h["receipt"]["receipt_sha256"] for h in child["history"]])
+            ids.add(child["execution_id"])
+        need(len(ids)==2 and receipt.get("execution_id") not in ids)
     for row in proof["last_failures"].values():
         need(isinstance(row,dict) and row.get("identity_verifiable") is True
              and row.get("outcome") in ("FAIL","BLOCKED","RETURN")
