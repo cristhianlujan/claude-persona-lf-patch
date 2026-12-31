@@ -26,6 +26,16 @@ def build(request, request_comment_id, material, receiver):
         raise ValueError("NATIVE_RESPONSE_SCOPE_INVALID")
     if request["phase"] == "CLAIM" and material != request["reply_format"]:
         raise ValueError("NATIVE_RESPONSE_CLAIM_MISMATCH")
+    if request["phase"] == "EVALUATE":
+        contract = request["task"]["contract"]
+        allowed = contract["task"]["evidence_refs"]
+        findings = material.get("findings")
+        if (not isinstance(findings, list) or not findings
+                or any(not isinstance(item, dict)
+                       or not isinstance(item.get("evidence_ref"), str)
+                       or not item["evidence_ref"].strip()
+                       or item["evidence_ref"] not in allowed for item in findings)):
+            raise ValueError("NATIVE_CRITERION_EVIDENCE_INVALID")
     payload = json.dumps(material, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     if not 1 <= len(payload) <= receiver.MATERIAL_MAX_CHARS:
         raise ValueError("NATIVE_RESPONSE_MATERIAL_SIZE")
@@ -253,7 +263,30 @@ def self_test(receiver):
         for i in range(4)]}
     eval_binding = dict(binding, phase="EVALUATE")
     eval_request = dict(request, binding=eval_binding, phase="EVALUATE")
+    refs = [item["evidence_ref"] for item in evaluation["findings"]]
+    eval_request["task"] = {"contract": {"task": {"evidence_refs": refs}}}
     long_answer = build(eval_request, ident, evaluation, receiver)
+    # Four findings can cite three sources, but each must cite a pinned source.
+    eval_request["task"]["contract"]["task"]["evidence_refs"] = refs[:3]
+    last = evaluation["findings"][-1]
+    for invalid in (None, "", refs[3]):
+        last["evidence_ref"] = invalid
+        try:
+            build(eval_request, ident, evaluation, receiver)
+        except ValueError as exc:
+            assert str(exc) == "NATIVE_CRITERION_EVIDENCE_INVALID"
+        else:
+            raise AssertionError("unbound evidence accepted")
+    last.pop("evidence_ref")
+    try:
+        build(eval_request, ident, evaluation, receiver)
+    except ValueError as exc:
+        assert str(exc) == "NATIVE_CRITERION_EVIDENCE_INVALID"
+    else:
+        raise AssertionError("missing evidence accepted")
+    last["evidence_ref"] = refs[0]
+    build(eval_request, ident, evaluation, receiver)
+    print("NATIVE_CRITERION_EVIDENCE_PREFLIGHT_PASS")
     assert 1000 < len(long_answer["material"]) <= receiver.MATERIAL_MAX_CHARS
     assert receiver.response_material(dict(comment, body=PREFIX+json.dumps(long_answer)), eval_binding, ident, owner) == long_answer
     oversized = dict(long_answer, material="x"*(receiver.MATERIAL_MAX_CHARS+1))
