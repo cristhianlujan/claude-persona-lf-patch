@@ -3687,9 +3687,12 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     require(isinstance(child,str) and (prior_child is None or bool(child)),
             "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
     if group is not None:
-        child_ids=[item["execution_id"] for item in group["children"]]
+        expected=[item["execution_id"] for item in group["children"]]
+        require((eid==group["parent_execution_id"] and child_ids==expected)
+                or (eid in expected and prior_child is None),"NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
+        child_ids=expected
         require(group["schema_version"]=="LF_NATIVE_SANDBOX_PARENT_BINDING_V2"
-                and len(set(child_ids))==2 and eid in child_ids and prior_child is None,
+                and len(set(child_ids))==2,
                 "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
         eid=group["parent_execution_id"]
         child=child_ids[0]
@@ -3698,6 +3701,7 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
       WHERE e.execution_id=:'eid' AND e.manifest->>'native_sandbox'='true'
         AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
         AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+        AND (:'group'::jsonb IS NULL OR private.lf_native_sandbox_parent_link_v1(e.execution_id)=:'group'::jsonb)
         AND (:'child'='' OR
           (private.lf_native_sandbox_parent_link_v1(e.execution_id)->>'parent_execution_id'=e.execution_id
            AND (private.lf_native_sandbox_parent_link_v1(e.execution_id)->>'child_execution_id'=:'child'
@@ -3705,7 +3709,7 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
                      private.lf_native_sandbox_parent_link_v1(e.execution_id)->'children') x)=:'child_ids'::jsonb)))
       UNION ALL
       SELECT c.execution_id FROM public.lf_operation_execution c
-      WHERE c.execution_id IN (SELECT jsonb_array_elements_text(:'child_ids'::jsonb)) AND (c.status='COMPLETED' OR :'group'::jsonb IS NOT NULL)
+      WHERE c.execution_id IN (SELECT jsonb_array_elements_text(:'child_ids'::jsonb)) AND (c.status='COMPLETED' OR (:'group'::jsonb IS NOT NULL AND :'active'='true'))
         AND (:'group'::jsonb IS NULL OR private.lf_native_sandbox_parent_link_v1(c.execution_id)=:'group'::jsonb)
         AND c.manifest->>'native_sandbox'='true' AND c.manifest->>'cost_mode'='ZERO_COST_ONLY'
         AND c.manifest->>'candidate_head_sha'=:'head' AND c.manifest->>'run_id'=:'run_id'
@@ -3794,9 +3798,11 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
       'prior_count',(SELECT count(*) FROM prior),
       'prior_verified',(SELECT count(*) FROM prior WHERE verified IS TRUE),
       'prior_recovery',(SELECT payload FROM prior WHERE verified IS TRUE LIMIT 1)) FROM repair;""",
-      eid,"",child=child,child_ids=compact(child_ids),group=compact(group),run_id=receiver.run)
+      eid,"",child=child,child_ids=compact(child_ids),group=compact(group),active=str(prior_child is None).lower(),run_id=receiver.run)
     helper=Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
     report=runpy.run_path(str(helper))["ValidationReport"](name="native-recovery-attempts")
+    if group is not None:
+        print("NATIVE_SHARED_LEDGER_READBACK="+compact({"parent":eid,"children":child_ids,"counts":rb}),flush=True)
     report.check("local",isinstance(rb,dict) and rb.get("scope_count")==1+len(child_ids)
             and type(rb.get("total")) is int and rb.get("verified")==rb["total"]
             and type(rb.get("attempts_used")) is int and type(rb.get("rejudges")) is int
@@ -3836,6 +3842,7 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
     history=[]
     offer=init["offer"]
     inherited=init.get("prior_recovery")
+    verified_terminal=None
     if inherited:
         bind_prior_recovery(receiver,eid,init["direct_mandate"],inherited)
     try:
@@ -3992,6 +3999,7 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
            FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid'
              AND (pin_key LIKE 'native-repair:%' OR pin_key LIKE 'native-repair-consumed:%')));""",eid,"")
         exit_gate=terminal_readback(final,history,steps,eid,offer)
+        verified_terminal={"exit_gate":exit_gate,"final":final}
         snapshot=modular_policy_readback(receiver,eid)
         require(snapshot==init["modular_configuration"],"NATIVE_MODULAR_POLICY_READBACK_CHANGED")
         receipt={"state":"LOCAL_PG17_NATIVE_OPERATION_COMPLETED","execution_id":eid,"history":history,"final":final,"exit_gate":exit_gate,
@@ -4010,6 +4018,8 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         if str(exc)=="SUPERSEDED_BY_MERGE":
             raise
         checkpoint=failure_checkpoint(receiver,eid,history,offer,str(exc))
+        if verified_terminal is not None:
+            checkpoint["verified_terminal_before_reconciliation"]=verified_terminal
         wait_evidence=getattr(exc,"wait_evidence",None)
         if isinstance(wait_evidence,dict):
             checkpoint["wait_readback"]=wait_evidence
@@ -4314,6 +4324,8 @@ def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,p
         require(again.get("state")=="REPLAY_BOUND" and again.get("proof_sha256")==proof.get("proof_sha256")
                 and again.get("offer")==bound["offer"],"NATIVE_PARENT_BINDING_REPLAY_MISMATCH")
     parent_init["offer"]=bound["offer"]
+    if shared:
+        parent_init["shared_group"]=binding
     require(len({h["receipt"]["receipt_sha256"] for c in (left,right) for h in c["history"]})==2,
             "NATIVE_PARALLEL_DUPLICATE_RECEIPT")
     result=consume_operation(receiver,native_dispatch,consumer,owner,parent,parent_steps,parent_init,
