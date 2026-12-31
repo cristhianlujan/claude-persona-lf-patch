@@ -7,9 +7,9 @@ states NEW/STALE/MISSING become delta items.
 
 For repository NEW/STALE items, GitHub main is the only source of baseline metadata:
 path, git blob, SHA-256 of exact bytes, last commit touching the path, byte length,
-and extension. Last-commit attribution is collected in one `git log --name-only`
-pass for all changed paths; only unresolved paths are retried with first-parent
-merge diffs. No per-file history queries are used.
+and extension. A single graph walk and batched merge diffs prove unambiguous
+first hits. Git resolves ambiguous ordering for the original path set and
+retries missing paths with first-parent merge diffs.
 
 For MISSING items the authoritative object no longer exists, so content-derived
 fields are intentionally null. Edge NEW/STALE items come only from the detector's
@@ -110,6 +110,93 @@ def _exact_checkout_bytes(checkout: Path, path: str) -> bytes:
         raise DeltaBuildError(f"DELTA_REPO_FILE_READ_FAILED:{path}") from exc
 
 
+def _merge_edges(checkout: Path, trees: dict[str, str], parents: dict[str, list[str]],
+                 paths: set[str]) -> dict[str, list[str]]:
+    """Follow Git's first TREESAME parent for the complete set of requested paths."""
+    pairs = [(trees[commit], trees[parent]) for commit, group in parents.items()
+             if len(group) > 1 for parent in group]
+    if not pairs:
+        return parents
+    headers = [f"{left} {right}".encode("ascii") for left, right in pairs]
+    proc = subprocess.run(
+        ["git", "-C", str(checkout), "diff-tree", "--stdin", "-r", "--name-only", "--no-renames"],
+        input=b"\n".join(headers) + b"\n", stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    if proc.returncode:
+        _fail("DELTA_GIT_COMMAND_FAILED:diff-tree")
+    changed = []
+    index = -1
+    for line in proc.stdout.split(b"\n"):
+        if index + 1 < len(headers) and line == headers[index + 1]:
+            index += 1
+            changed.append(False)
+        elif line and index < 0:
+            _fail("DELTA_FILE_HISTORY_PARSE_INVALID")
+        elif line and line.decode("utf-8") in paths:
+            changed[index] = True
+    if len(changed) != len(headers):
+        _fail("DELTA_FILE_HISTORY_PARSE_INVALID")
+    offset = 0
+    for commit, group in parents.items():
+        if len(group) > 1:
+            for i, parent in enumerate(group):
+                if not changed[offset + i]:
+                    parents[commit] = [parent]
+                    break
+            offset += len(group)
+    return parents
+
+
+def _unambiguous_history(checkout: Path, paths: list[str]) -> dict[str, str] | None:
+    """Prove the first hit on each surviving branch, or delegate ordering to Git."""
+    if any(not path.isascii() or path.startswith((":", "./", "@@"))
+           or re.search(r'[\x00-\x1f\x7f*?\["\\]', path) for path in paths):
+        return None
+    wanted = set(paths)
+    trees: dict[str, str] = {}
+    parents: dict[str, list[str]] = {}
+    hits: dict[str, set[str]] = {}
+    command = ["git", "-C", str(checkout), "log", "--full-history", "--topo-order",
+               "--format=@@%H %T %P", "--name-only", "--no-renames", "HEAD", "--"]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+        assert proc.stdout is not None
+        commit = ""
+        for raw in proc.stdout:
+            line = raw.rstrip(b"\r\n").decode("utf-8")
+            if line.startswith("@@"):
+                fields = line[2:].split()
+                if len(fields) < 2 or not all(HEX40.fullmatch(item) for item in fields):
+                    _fail("DELTA_FILE_HISTORY_COMMIT_INVALID")
+                commit, tree, *group = fields
+                if commit in trees or any(parent in trees for parent in group):
+                    _fail("DELTA_FILE_HISTORY_PARSE_INVALID")
+                trees[commit] = tree
+                parents[commit] = group
+            elif line in wanted:
+                if not commit:
+                    _fail("DELTA_FILE_HISTORY_PARSE_INVALID")
+                hits.setdefault(commit, set()).add(line)
+        if proc.wait() != 0:
+            _fail("DELTA_GIT_COMMAND_FAILED:log")
+    if not trees or any(parent not in trees for group in parents.values() for parent in group):
+        return None
+    edges = _merge_edges(checkout, trees, parents, wanted)
+    pending = {next(iter(trees)): wanted}
+    result: dict[str, str] = {}
+    for commit, group in edges.items():
+        unresolved = pending.pop(commit, set())
+        if not unresolved:
+            continue
+        for path in hits.get(commit, set()) & unresolved:
+            if path in result and result[path] != commit:
+                return None
+            result[path] = commit
+            unresolved.remove(path)
+        for parent in group:
+            pending.setdefault(parent, set()).update(unresolved)
+    return result
+
+
 def _history_pass(checkout: Path, paths: list[str], *, first_parent: bool = False) -> dict[str, str]:
     # Preserve Git's path-limited history simplification and the order of the original
     # pass. Once every requested path is resolved, older commits cannot affect it.
@@ -157,7 +244,9 @@ def _last_commits_one_pass(checkout: Path, paths: Iterable[str]) -> dict[str, st
         return {}
     if any("\n" in path or "\r" in path for path in wanted):
         _fail("DELTA_REPO_PATH_NEWLINE_UNSUPPORTED")
-    result = _history_pass(checkout, wanted)
+    result = _unambiguous_history(checkout, wanted)
+    if result is None:
+        result = _history_pass(checkout, wanted)
     missing = sorted(set(wanted) - result.keys())
     if missing:
         # Merge resolutions can be absent from default history.

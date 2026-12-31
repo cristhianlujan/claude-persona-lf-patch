@@ -198,6 +198,38 @@ class ExternalBaselineDeltaBuilderTest(unittest.TestCase):
         self.assertIn("--diff-merges=first-parent", calls[1])
         self.assertEqual(calls[1][calls[1].index("--") + 1 :], ["merge-only.txt"])
 
+    def test_merged_branches_preserve_path_group_and_ambiguous_order(self) -> None:
+        repo = self.repo
+        main = run(repo, "branch", "--show-current")
+        run(repo, "checkout", "-qb", "feature")
+        (repo / "repo/new.txt").write_text("feature\n", encoding="utf-8")
+        run(repo, "commit", "-qam", "feature")
+        feature = run(repo, "rev-parse", "HEAD")
+        run(repo, "checkout", "-q", main)
+        (repo / "repo/stale.py").write_text("main\n", encoding="utf-8")
+        run(repo, "commit", "-qam", "main")
+        main_commit = run(repo, "rev-parse", "HEAD")
+        run(repo, "merge", "--no-ff", "-qm", "merge", "feature")
+        wanted = ["repo/new.txt", "repo/stale.py"]
+        self.assertEqual(_last_commits_one_pass(repo, wanted),
+                         {"repo/new.txt": feature, "repo/stale.py": main_commit})
+        self.assertEqual(_last_commits_one_pass(repo, wanted[:1]), {"repo/new.txt": feature})
+
+        # Both branches touch the same path. The path set also contains a file
+        # that forces Git to keep both parents. Native order decides the winner.
+        run(repo, "checkout", "-qb", "feature2")
+        (repo / "repo/new.txt").write_text("other\n", encoding="utf-8")
+        run(repo, "commit", "-qam", "other")
+        run(repo, "checkout", "-q", main)
+        (repo / "repo/new.txt").write_text("main2\n", encoding="utf-8")
+        run(repo, "commit", "-qam", "main2")
+        run_unchecked(repo, "merge", "--no-ff", "--no-commit", "feature2")
+        (repo / "repo/new.txt").write_text("resolved\n", encoding="utf-8")
+        run(repo, "add", "repo/new.txt")
+        run(repo, "commit", "-qm", "resolved")
+        from build_external_baseline_delta_v1 import _history_pass
+        self.assertEqual(_last_commits_one_pass(repo, wanted), _history_pass(repo, wanted))
+
     def test_stops_after_complete_prefix_and_preserves_first_hit(self) -> None:
         # An old revision of the same path cannot overwrite the first touched SHA.
         (self.repo / "repo" / "stale.py").write_text("latest\n", encoding="utf-8")
