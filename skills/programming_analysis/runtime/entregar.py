@@ -77,28 +77,78 @@ def inventario(nucleo):
     return [{k: v[k] for k in ("clave", "hash", "reglas")} for v in nucleo.get("valores", [])]
 
 
-def incremental(nucleo, anterior):
-    """Compara la última entrega, no la versión del código en producción."""
-    if any(anterior.get(k) != nucleo.get(k) for k in ("negocio", "modulo")):
+# Metadatos de las lecturas de Núcleo, nunca disposición normativa.
+CAMPOS_ORIGEN = ("familia", "relaciones", "procedencia", "fuentes", "nodo_origen", "modo")
+
+
+def _identidad_campo(fila, campo):
+    """La colección exterior de aristas o fuentes no depende del orden de lectura."""
+    if campo not in fila:
+        return None
+    valor = fila[campo]
+    if campo in ("relaciones", "fuentes", "procedencia") and isinstance(valor, list):
+        return tuple(sorted(json.dumps(v, sort_keys=True, allow_nan=False) for v in valor))
+    return json.dumps(valor, sort_keys=True, allow_nan=False)
+
+
+def incremental(nucleo, anterior, *, ampliado=None):
+    """Compara inventarios del mismo ámbito, sin inferir autoridad ni ejecución.
+
+    El formato anterior puede omitir los metadatos. Con ampliado=True se activa
+    la detección de altas aun con solo versión/hash. Una lectura enriquecida
+    declara campos por regla. Si falta un lado se solicita revisión de la base.
+    """
+    if any(not nucleo.get(k) or anterior.get(k) != nucleo.get(k) for k in ("negocio", "modulo")):
         raise ValueError("La ficha anterior pertenece a otro negocio o módulo")
+    if ampliado is None:
+        # El productor histórico ya incluye nodo_origen y modo solo en vigentes.
+        ampliado = (any(set(CAMPOS_ORIGEN).intersection(v) for v in anterior["versiones"])
+                    or any(set(CAMPOS_ORIGEN[:4]).intersection(v) for v in nucleo["vigentes"]))
+    campos = ("version", "hash") + (CAMPOS_ORIGEN if ampliado else ())
+    for filas in (anterior["versiones"], nucleo["vigentes"]):
+        for v in filas:
+            for campo in ("regla", "version", "hash"):
+                if not v.get(campo):
+                    raise ValueError(f"Falta {campo} en el inventario")
     previas = {}
     for v in anterior["versiones"]:
-        pin = (v["version"], v["hash"])
-        if v["regla"] in previas and previas[v["regla"]] != pin:
+        codigo = v["regla"]
+        if codigo in previas and any(_identidad_campo(previas[codigo], c) != _identidad_campo(v, c)
+                                     for c in campos):
             raise ValueError("La ficha anterior trae versiones contradictorias")
-        previas[v["regla"]] = pin
+        previas[codigo] = v
     actuales = {v["regla"]: v for v in nucleo["vigentes"]}
-    rehacer = {k for k, pin in previas.items()
-               if k not in actuales or pin != (actuales[k]["version"], actuales[k]["hash"])}
+    if len(actuales) != len(nucleo["vigentes"]):
+        raise ValueError("Una regla vigente llegó repetida")
+    cambios = {}
+    sin_base = set()
+    for k in sorted(previas.keys() | actuales.keys()):
+        antes, ahora = previas.get(k), actuales.get(k)
+        if antes is None or ahora is None:
+            cambios[k] = ["alta" if antes is None else "baja"]
+            continue
+        for campo in campos:
+            if _identidad_campo(antes, campo) == _identidad_campo(ahora, campo):
+                continue
+            if campo not in antes or campo not in ahora:
+                sin_base.add(k)
+                cambios.setdefault(k, []).append("sin_comparar:" + campo)
+            else:
+                cambios.setdefault(k, []).append(campo)
+    rehacer = {k for k, causas in cambios.items() if k in previas
+               and any(not c.startswith("sin_comparar:") for c in causas)}
     compara_valores = "valores_nucleo" in anterior
     if compara_valores:
         viejos = {v["clave"]: v for v in anterior["valores_nucleo"]}
         nuevos = {v["clave"]: v for v in inventario(nucleo)}
-        for k in set(viejos) | set(nuevos):
+        for k in sorted(set(viejos) | set(nuevos)):
             a, b = viejos.get(k, {}), nuevos.get(k, {})
             if a.get("hash") != b.get("hash"):
-                rehacer.update(set(a.get("reglas", []) + b.get("reglas", [])) & previas.keys())
-    revisar = set()
+                afectadas = set(a.get("reglas", []) + b.get("reglas", [])) & previas.keys()
+                rehacer.update(afectadas)
+                for regla in afectadas:
+                    cambios.setdefault(regla, []).append("valor:" + k)
+    revisar = sin_base - rehacer
     sufijos = {}
     for codigo in set(actuales) | set(previas):
         sufijos.setdefault(codigo.rsplit("-", 1)[-1], set()).add(codigo)
@@ -114,7 +164,9 @@ def incremental(nucleo, anterior):
               "igual": sorted(previas.keys() - rehacer - revisar),
               "no_citada": sorted(actuales.keys() - previas.keys())}
     salida["valores"] = "COMPARADOS" if compara_valores else "SIN_COMPARAR"
-    salida["estado"] = "AL_DIA" if not (rehacer or revisar) else "ACTUALIZAR"
+    if ampliado:
+        salida["cambios_por_regla"] = dict(sorted(cambios.items()))
+    salida["estado"] = "ACTUALIZAR" if rehacer or revisar or (ampliado and salida["no_citada"]) else "AL_DIA"
     return salida
 
 
