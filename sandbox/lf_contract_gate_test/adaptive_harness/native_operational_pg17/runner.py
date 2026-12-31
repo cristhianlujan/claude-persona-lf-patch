@@ -3317,6 +3317,78 @@ def verify_parallel_terminal_evidence(receiver):
             "effect_authority":False}
 
 
+def parallel_unclaimed_entry(logs, run, job, mandate):
+    """Prove an isolated first entry stopped before either claim was consumed."""
+    if not (isinstance(logs, bytes) and run.get("status")=="completed"
+            and run.get("conclusion")=="failure" and run.get("run_attempt")==1
+            and run.get("event")=="pull_request" and recovery_channel(run)=="native"
+            and run.get("head_repository",{}).get("full_name")==mandate["repository"]
+            and run.get("head_branch")==mandate["branch"]
+            and any(p.get("number")==mandate["pr_number"] for p in run.get("pull_requests",[]))
+            and job.get("status")=="completed" and job.get("conclusion")=="failure"
+            and job.get("run_id")==run.get("id") and job.get("head_sha")==run.get("head_sha")
+            and job.get("name")=="LF Harness isolated active native issue receiver"
+            and any(s.get("name")=="Actual main and active issue polling with real local dispatch claim"
+                    and s.get("conclusion")=="failure" for s in job.get("steps",[]))):
+        return False
+    try:
+        log=logs.decode("utf-8")
+        def events(key):
+            return [json.loads(line.split(key+"=",1)[1]) for line in log.splitlines()
+                    if key+"=" in line]
+        base="EXEC-NATIVE-"+str(run["id"])
+        parent=base+"-PARENT"
+        children={base+"-A",base+"-B"}
+        history=events("LF_NATIVE_HISTORY_TIMING")
+        admissions=events("NATIVE_PG17_ADMISSION_OPEN")
+        exits=events("LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE")
+        windows=events("LF_NATIVE_RESPONSE_WINDOW")
+        claims=events("NATIVE_CLAIM_TRANSPORT")
+        if not (len(history)==1 and history[0]["eligible_runs"]==history[0]["verified_archives"]==0
+                and len(admissions)==3 and len(exits)==len(claims)==2
+                and not any(marker in log for marker in ("NATIVE_PG17_CLAIMED=", "NATIVE_PG17_CONSUMED=",
+                    "NATIVE_PARALLEL_CLAIMS=", "LF_HARNESS_NATIVE_OPERATIONAL_RECEIPT=",
+                    "LF_NATIVE_EXIT_CONTINUATION=", "NATIVE_SHARED_LEDGER_READBACK="))
+                and "NativeResponseWaitPending: NATIVE_RESPONSE_TIMEOUT_NONTERMINAL" in log):
+            return False
+        by_id={a["admission"]["execution_id"]:a for a in admissions}
+        if set(by_id)!=children|{parent} or not all(a["admission"]["outcome"]=="ADMITTED"
+                and a["admission"]["adopted"] is False and a["admission"]["idempotent"] is False
+                for a in admissions):
+            return False
+        binding=by_id[parent]["program_admission_readback"]
+        program=binding["execution_program"]
+        if not (program==binding["operation_program"] and program["entry_stage"] is True
+                and program["closes_stage"] is True and not program["predecessors"]
+                and program["consumer_mandate_sha256"]==mandate["mandate_sha256"]):
+            return False
+        if {x["binding"]["execution_id"] for x in claims}!=children or not all(
+                x["code"]=="CLAIM_RESPONSE_CANONICAL_READY" for x in claims):
+            return False
+        if not windows or any(w["binding"]["phase"]!="CLAIM" or w["repair_attempts_charged"]!=0
+                or w["binding"]["parent_execution_id"]!=parent
+                or w["binding"]["head_sha"]!=run["head_sha"]
+                or w["binding"]["mandate_sha256"]!=mandate["mandate_sha256"]
+                or w["binding"]["run_id"]!=str(run["id"])
+                or not any(w["binding"]==c["binding"] and w["request_comment_id"]==c["request_comment_id"]
+                           for c in claims) for w in windows):
+            return False
+        if {w["binding"]["execution_id"] for w in windows}!=children:
+            return False
+        states=[x["canonical_readback"]["execution"] for x in exits]
+        return ({x["execution_id"] for x in states}==children
+                and all(x["reason"]=="NATIVE_RESPONSE_TIMEOUT_NONTERMINAL"
+                    and x["terminal_response_allowed"] is False
+                    and x["last_observed_offer"]["state"]=="OPEN"
+                    and x["last_observed_offer"]["offer"]["status"]=="QUEUED" for x in exits)
+                and all(x["state"]=="READY" and x["status"]=="IN_PROGRESS"
+                    and x["ledger"]["attempts"]==x["steps_clean"]==x["lease"]["fence"]==0
+                    and x["lease"]["held"] is False and x.get("last_refusal") is None
+                    and x["effect_authority"] is False for x in states))
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return False
+
+
 def verified_native_terminal_archive_gap(receiver,run,job,mandate):
     root=Path(__file__).resolve().parents[4]
     path="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
@@ -3525,6 +3597,14 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
             if verifier(receiver,run,selected[0]):
                 proven_pre_admission+=1
                 continue
+            if channel=="native" and not archives and initial is None:
+                logs=terminal_actions_job_log(receiver,selected[0])
+                if parallel_unclaimed_entry(logs,run,selected[0],mandate):
+                    print("LF_NATIVE_PARALLEL_ZERO_USE="+compact({
+                        "run_id":run["id"],"job_id":selected[0]["id"],"head_sha":old,
+                        "log_sha256":hashlib.sha256(logs).hexdigest(),"attempts_used":0,
+                        "authority_transfer":False,"effect_authority":False}),flush=True)
+                    continue
             gap=verified_native_terminal_archive_gap(receiver,run,selected[0],mandate) if channel=="native" else None
             if gap is not None:
                 again=receiver.gh(f"{root}/runs/{run['id']}")
