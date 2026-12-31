@@ -2976,6 +2976,8 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
         "e80288808ded8a1d7767a3c3519439dd0d3201a0adb6b60bf91cea93eb0ad054": (2512, 2557),
         # SRCR admitted readback; change follows receiver, frames checked against patch.
         "fa3e8a695be6a82ee5e29bd1e4391d75f961808f38d66ea0940ba99739a88992": (2512, 2557),
+        # DOC readback candidate: exact source and unchanged carrier patch, frames verified.
+        "effc396a8f0d0a329584c22f2fe451f971263617a51a91b4428d96a354b3ea68": (2569, 2614),
     }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
     if frames is None:
         return False
