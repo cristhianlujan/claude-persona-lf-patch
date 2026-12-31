@@ -4078,7 +4078,8 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                     if prior_failure and not history[-1].get("repairs"):
                         history[-1]["prior_revision_attempt"]=prior_failure
                 require_recovery_budget(consumer,init["modular_configuration"]["snapshot"]["policy_payload"],used)
-                answer=resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,ans,history[-1],dependency=dependency)
+                options={"dependency":dependency} if dependency is not None else {}
+                answer=resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,ans,history[-1],**options)
             offer=resolve_consumed_successor(receiver,eid,settled,steps)
         final=receiver.sql("""SELECT jsonb_build_object('execution',public.lf_harness_execution_state_v1(:'eid'),
          'dispatches',(SELECT jsonb_agg(to_jsonb(d) ORDER BY dispatch_id) FROM private.lf_harness_dispatch_v1 d WHERE execution_id=:'eid'),
