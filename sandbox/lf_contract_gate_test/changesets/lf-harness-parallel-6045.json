@@ -2,6 +2,7 @@
   "solution_ref": "lf-harness-parallel-6045",
   "paths": {
     "sandbox/lf_contract_gate_test/adaptive_harness/lf_parallel_6045_plan.json": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-harness-parallel-6045.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-parallel-6045.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_parallel_6045_trace_contracts.md": "RUNTIME_TESTING"
   }
 }
