@@ -3701,7 +3701,7 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
       WHERE e.execution_id=:'eid' AND e.manifest->>'native_sandbox'='true'
         AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
         AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
-        AND (:'group'::jsonb IS NULL OR private.lf_native_sandbox_parent_link_v1(e.execution_id)=:'group'::jsonb)
+        AND (:'group'::jsonb='null'::jsonb OR private.lf_native_sandbox_parent_link_v1(e.execution_id)=:'group'::jsonb)
         AND (:'child'='' OR
           (private.lf_native_sandbox_parent_link_v1(e.execution_id)->>'parent_execution_id'=e.execution_id
            AND (private.lf_native_sandbox_parent_link_v1(e.execution_id)->>'child_execution_id'=:'child'
@@ -3709,8 +3709,8 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
                      private.lf_native_sandbox_parent_link_v1(e.execution_id)->'children') x)=:'child_ids'::jsonb)))
       UNION ALL
       SELECT c.execution_id FROM public.lf_operation_execution c
-      WHERE c.execution_id IN (SELECT jsonb_array_elements_text(:'child_ids'::jsonb)) AND (c.status='COMPLETED' OR (:'group'::jsonb IS NOT NULL AND :'active'='true'))
-        AND (:'group'::jsonb IS NULL OR private.lf_native_sandbox_parent_link_v1(c.execution_id)=:'group'::jsonb)
+      WHERE c.execution_id IN (SELECT jsonb_array_elements_text(:'child_ids'::jsonb)) AND (c.status='COMPLETED' OR (:'group'::jsonb<>'null'::jsonb AND :'active'='true'))
+        AND (:'group'::jsonb='null'::jsonb OR private.lf_native_sandbox_parent_link_v1(c.execution_id)=:'group'::jsonb)
         AND c.manifest->>'native_sandbox'='true' AND c.manifest->>'cost_mode'='ZERO_COST_ONLY'
         AND c.manifest->>'candidate_head_sha'=:'head' AND c.manifest->>'run_id'=:'run_id'
         AND private.lf_native_sandbox_parent_link_v1(c.execution_id)->>'parent_execution_id'=:'eid'
