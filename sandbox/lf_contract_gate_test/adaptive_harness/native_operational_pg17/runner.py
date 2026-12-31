@@ -3152,6 +3152,97 @@ def terminal_native_archive_gap(source,logs,run,job,mandate):
         return None
 
 
+def verify_parallel_terminal_evidence(receiver):
+    """Reconcile only the recorded sandbox outcomes. Never create a recovery carrier."""
+    base=f"repos/{receiver.repo}/actions"
+    run=receiver.gh(base+"/runs/52900912341")
+    job=receiver.gh(base+"/jobs/163775202085")
+    head="8a09a0506bc518f4acba87d0b9ebec62ac54c5d1"
+    code="NATIVE_PARALLEL_TERMINAL_EVIDENCE_UNVERIFIED"
+    require(run.get("id")==52900912341 and recovery_channel(run)=="native"
+            and run.get("event")=="pull_request" and run.get("run_attempt")==1
+            and run.get("head_repository",{}).get("full_name")==receiver.repo
+            and run.get("head_branch")=="draft/lf-shared-recovery-6045"
+            and any(pr["number"]==8608 for pr in run.get("pull_requests",[]))
+            and job.get("id")==163775202085 and job.get("run_id")==run["id"]
+            and job.get("name")=="LF Harness isolated active native issue receiver"
+            and all(row.get("head_sha")==head and row.get("status")=="completed"
+                    and row.get("conclusion")=="failure" for row in (run,job)),code)
+    logs=terminal_actions_job_log(receiver,job)
+    require(logs and b"ValidationFailed: NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED" in logs,code)
+    def records(label):
+        marker=(label+"=").encode()
+        return [json.loads(line.split(marker,1)[1]) for line in logs.splitlines() if marker in line]
+    claims=records("NATIVE_PG17_CLAIMED")
+    events=records("NATIVE_PG17_CONSUMED")
+    children=records("LF_HARNESS_NATIVE_OPERATIONAL_RECEIPT")
+    partial=records("NATIVE_PARTIAL_RECOVERY")
+    require(len(claims)==3 and len(events)==4 and len(children)==2 and len(partial)==1,code)
+    failed,a,b,parent=events
+    left,right=children
+    p="EXEC-NATIVE-52900912341-PARENT"
+    ids=[p.removesuffix("PARENT")+"A",p.removesuffix("PARENT")+"B",p]
+    require([e["execution_id"] for e in events[1:]]==ids
+            and [e["attempt_id"] for e in events[1:]]==[2,3,4]
+            and [e["dispatch_id"] for e in events[1:]]==[3,6,1]
+            and len({e["receipt_sha256"] for e in events[1:]})==3,code)
+    by_id={c["dispatch_claim"]["execution_id"]:c for c in claims}
+    for e in events[1:]:
+        c=by_id[e["execution_id"]]
+        state=e["execution_state"]
+        require(e["state"]=="CONSUMED" and e["effect_authority"] is False
+                and e["dispatch_id"]==c["dispatch_claim"]["dispatch_id"]
+                and e["lease_fence"]==c["dispatch_claim"]["lease_fence"]==1
+                and e["contract_pin_sha256"]==c["contract_pin_sha256"]
+                and e["dispatch_claim_sha256"]==c["dispatch_claim_sha256"]
+                and state["status"]==state["closed_state"]=="COMPLETED"
+                and state["continuation"]["decision"]=="NOT_CONTINUABLE"
+                and state["resumable"] is False and state["lease"]["held"] is False
+                and e["next_offer"]["state"]=="NO_OPEN_DISPATCH",code)
+    for child,settled in zip(children,(a,b)):
+        require(child["head_sha"]==head and child["run_id"]==str(run["id"])
+                and child["exit_gate"]["state"]=="TERMINAL_READBACK_VERIFIED"
+                and len(child["history"])==1 and child["history"][0]["receipt"]==settled
+                and child["recovery_continuity"]["local_parent_execution_id"]==p,code)
+    repairs=right["history"][0]["repairs"]
+    require(len(repairs)==1 and not left["history"][0].get("repairs"),code)
+    repair=repairs[0]
+    ledger=right["recovery_continuity"]["ledger_readback"]
+    pins={pin["key"]:pin for pin in right["final"]["repair_pins"]}
+    attempts=right["final"]["attempts"]
+    require(failed==repair["failed_settlement"] and failed["state"]=="BLOCKED"
+            and failed["code"]=="JUDGE_FAIL_CONDITION_TRIGGERED" and failed["dispatch_id"]==6
+            and failed["contract_pin_sha256"]==b["contract_pin_sha256"]
+            and repair["refusal"]["attempt_id"]==1 and repair["state"]=="CONSUMED"
+            and repair["receipt"]["corrected_judgment_sha256"]==b["native_judgment_sha256"]
+            and [(x["attempt_id"],x["outcome"]) for x in attempts]==[(1,"BLOCKED"),(3,"CLEAN")]
+            and all(x["identity_verifiable"] for x in attempts)
+            and len(right["final"]["repair_pins"])==2
+            and set(pins)=={"native-repair:6:1","native-repair-consumed:6:1"}
+            and all(pin["verified"] for pin in pins.values())
+            and pins["native-repair:6:1"]["sha256"]==repair["receipt"]["repair_pin_sha256"]
+            and pins["native-repair-consumed:6:1"]["sha256"]==repair["receipt_sha256"]
+            and ledger["scope_count"]==3 and ledger["total"]==ledger["verified"]==ledger["attempts_used"]==1
+            and ledger["inherited_attempts_used"]==ledger["rejudges"]==0,code)
+    proof=partial[0]["replay"]
+    require(proof==repair["contract"]["bound_dependency"] and proof["state"]=="REPLAY_BOUND"
+            and proof["proof_sha256"]==partial[0]["first"]["proof_sha256"]
+            and partial[0]["missing"]["code"]=="NATIVE_CHILD_TERMINAL_UNVERIFIED",code)
+    terminals=by_id[p]["contract"]["task"]["child_terminals"]
+    require(len(terminals)==2 and terminals[0]==proof["proof"],code)
+    for terminal,child in zip(terminals,(a,b)):
+        require(terminal["child_execution_id"]==child["execution_id"]
+                and terminal["binding"]==proof["proof"]["binding"]
+                and terminal["binding"]["parent_execution_id"]==p
+                and terminal["child_receipt_sha256s"]==[child["receipt_sha256"]]
+                and terminal["child_contracts_consumed"]==1,code)
+    return {"source_run_id":str(run["id"]),"source_head":head,"source_conclusion":"failure",
+            "job_log_sha256":hashlib.sha256(logs).hexdigest(),"claims":3,"attempts":4,
+            "verified_repair_pins":1,"receipt_sha256s":[e["receipt_sha256"] for e in events[1:]],
+            "terminal_state":"COMPLETED","continuity":"UNVERIFIED","historical_approvals_transfer":False,
+            "effect_authority":False}
+
+
 def verified_native_terminal_archive_gap(receiver,run,job,mandate):
     root=Path(__file__).resolve().parents[4]
     path="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
@@ -4405,6 +4496,11 @@ def _run(receiver,native_dispatch):
     def claim_hook():
         program_box[0]=claim_program_stage(program_api,receiver,program_box[0])
     prepare_steps(receiver,root,steps)
+    if len(steps)==1 and steps[0]["step_id"]=="reconcile_parallel_ledger":
+        require(set(config)=={"scope","steps"} and steps[0]["kind"]=="EVALUATE"
+                and "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
+                    in steps[0]["source_paths"],"NATIVE_PARALLEL_TERMINAL_EVIDENCE_UNVERIFIED")
+        steps[0]["historical_readback"]=verify_parallel_terminal_evidence(receiver)
     parent_steps=config.get("parent_steps")
     if "parent_steps" in config:
         prepare_steps(receiver,root,parent_steps)
