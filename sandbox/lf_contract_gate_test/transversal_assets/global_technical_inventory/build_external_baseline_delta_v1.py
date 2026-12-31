@@ -8,7 +8,7 @@ states NEW/STALE/MISSING become delta items.
 For repository NEW/STALE items, GitHub main is the only source of baseline metadata:
 path, git blob, SHA-256 of exact bytes, last commit touching the path, byte length,
 and extension. A single graph walk and batched merge diffs prove unambiguous
-first hits. Git resolves ambiguous ordering for the original path set and
+first hits. Git resolves ambiguous ordering with equivalent merge selection and
 retries missing paths with first-parent merge diffs.
 
 For MISSING items the authoritative object no longer exists, so content-derived
@@ -111,12 +111,12 @@ def _exact_checkout_bytes(checkout: Path, path: str) -> bytes:
 
 
 def _merge_edges(checkout: Path, trees: dict[str, str], parents: dict[str, list[str]],
-                 paths: set[str]) -> dict[str, list[str]]:
+                 paths: set[str]) -> list[set[str]]:
     """Follow Git's first TREESAME parent for the complete set of requested paths."""
     pairs = [(trees[commit], trees[parent]) for commit, group in parents.items()
              if len(group) > 1 for parent in group]
     if not pairs:
-        return parents
+        return []
     headers = [f"{left} {right}".encode("ascii") for left, right in pairs]
     proc = subprocess.run(
         ["git", "-C", str(checkout), "diff-tree", "--stdin", "-r", "--name-only", "--no-renames"],
@@ -129,11 +129,11 @@ def _merge_edges(checkout: Path, trees: dict[str, str], parents: dict[str, list[
     for line in proc.stdout.split(b"\n"):
         if index + 1 < len(headers) and line == headers[index + 1]:
             index += 1
-            changed.append(False)
+            changed.append(set())
         elif line and index < 0:
             _fail("DELTA_FILE_HISTORY_PARSE_INVALID")
         elif line and line.decode("utf-8") in paths:
-            changed[index] = True
+            changed[index].add(line.decode("utf-8"))
     if len(changed) != len(headers):
         _fail("DELTA_FILE_HISTORY_PARSE_INVALID")
     offset = 0
@@ -144,10 +144,10 @@ def _merge_edges(checkout: Path, trees: dict[str, str], parents: dict[str, list[
                     parents[commit] = [parent]
                     break
             offset += len(group)
-    return parents
+    return changed
 
 
-def _unambiguous_history(checkout: Path, paths: list[str]) -> dict[str, str] | None:
+def _graph_history(checkout: Path, paths: list[str]) -> dict[str, str] | None:
     """Prove the first hit on each surviving branch, or delegate ordering to Git."""
     if any(not path.isascii() or path.startswith((":", "./", "@@"))
            or re.search(r'[\x00-\x1f\x7f*?\["\\]', path) for path in paths):
@@ -180,20 +180,34 @@ def _unambiguous_history(checkout: Path, paths: list[str]) -> dict[str, str] | N
             _fail("DELTA_GIT_COMMAND_FAILED:log")
     if not trees or any(parent not in trees for group in parents.values() for parent in group):
         return None
-    edges = _merge_edges(checkout, trees, parents, wanted)
+    changes = _merge_edges(checkout, trees, parents, wanted)
     pending = {next(iter(trees)): wanted}
     result: dict[str, str] = {}
-    for commit, group in edges.items():
+    ambiguous: set[str] = set()
+    for commit, group in parents.items():
         unresolved = pending.pop(commit, set())
         if not unresolved:
             continue
         for path in hits.get(commit, set()) & unresolved:
             if path in result and result[path] != commit:
-                return None
+                ambiguous.add(path)
             result[path] = commit
             unresolved.remove(path)
         for parent in group:
             pending.setdefault(parent, set()).update(unresolved)
+    if ambiguous:
+        # Preserve TREESAME for every merge edge. A subset cannot add a
+        # changed edge, and a witness for each changed edge prevents pruning
+        # a branch. Single-parent commits always follow their only parent.
+        selected = ambiguous.copy()
+        for names in changes:
+            if names and selected.isdisjoint(names):
+                selected.add(min(names))
+        ordered = _history_pass(checkout, [path for path in paths if path in selected])
+        if not ambiguous <= ordered.keys():
+            return None
+        for path in ambiguous:
+            result[path] = ordered[path]
     return result
 
 
@@ -244,7 +258,7 @@ def _last_commits_one_pass(checkout: Path, paths: Iterable[str]) -> dict[str, st
         return {}
     if any("\n" in path or "\r" in path for path in wanted):
         _fail("DELTA_REPO_PATH_NEWLINE_UNSUPPORTED")
-    result = _unambiguous_history(checkout, wanted)
+    result = _graph_history(checkout, wanted)
     if result is None:
         result = _history_pass(checkout, wanted)
     missing = sorted(set(wanted) - result.keys())

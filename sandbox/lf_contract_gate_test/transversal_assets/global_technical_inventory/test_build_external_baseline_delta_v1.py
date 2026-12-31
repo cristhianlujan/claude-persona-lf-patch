@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from build_external_baseline_delta_v1 import (
     DeltaBuildError,
+    _history_pass,
     _last_commits_one_pass,
     build_delta,
 )
@@ -227,8 +228,22 @@ class ExternalBaselineDeltaBuilderTest(unittest.TestCase):
         (repo / "repo/new.txt").write_text("resolved\n", encoding="utf-8")
         run(repo, "add", "repo/new.txt")
         run(repo, "commit", "-qm", "resolved")
-        from build_external_baseline_delta_v1 import _history_pass
-        self.assertEqual(_last_commits_one_pass(repo, wanted), _history_pass(repo, wanted))
+        expected = _history_pass(repo, wanted)
+        with patch("build_external_baseline_delta_v1._history_pass", wraps=_history_pass) as native:
+            self.assertEqual(_last_commits_one_pass(repo, wanted), expected)
+            self.assertEqual(native.call_count, 1)
+            self.assertEqual(native.call_args.args[1], wanted)
+
+        # A single-parent change outside the merge decisions need not be
+        # included in the path-limited tie breaker.
+        (repo / "extra.txt").write_text("extra\n", encoding="utf-8")
+        run(repo, "add", "extra.txt")
+        run(repo, "commit", "-qm", "after merge")
+        wanted.append("extra.txt")
+        expected = _history_pass(repo, wanted)
+        with patch("build_external_baseline_delta_v1._history_pass", wraps=_history_pass) as native:
+            self.assertEqual(_last_commits_one_pass(repo, wanted), expected)
+            self.assertEqual(native.call_args.args[1], wanted[:2])
 
     def test_stops_after_complete_prefix_and_preserves_first_hit(self) -> None:
         # An old revision of the same path cannot overwrite the first touched SHA.
