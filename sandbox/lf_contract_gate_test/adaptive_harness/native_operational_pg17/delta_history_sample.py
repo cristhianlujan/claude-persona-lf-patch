@@ -8,11 +8,11 @@ import time
 from pathlib import Path
 
 BASE = "dc7009adabc36a10531006b9805bc3cb0ea99b46"
-CANDIDATE = "7d4520d4f9fd3c4f4dc9c79cbe341e7911802831"
+CANDIDATE = "ec794c8aff0a6b2777e075d93711cec003a5bf0f"
 BUILDER = "sandbox/lf_contract_gate_test/transversal_assets/global_technical_inventory/build_external_baseline_delta_v1.py"
 EXPECTED = {
     BASE: "a451d73bf0957c28d06847ede8cf246494b9f520c1521de79bdaaaa42c5408a4",
-    CANDIDATE: "7d5dc73754a71eb6054de6b003717a1cf13fb7dd000e7115371c045caeba9642",
+    CANDIDATE: "17db6a783d3a04f3fd764ae02db7cecc19d2f217a511c98048eec789a25d737d",
 }
 
 
