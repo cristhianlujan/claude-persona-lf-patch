@@ -13,3 +13,5 @@ La admisión histórica 8241863954 unió dos ejecuciones independientes. El nuev
 La prueba delimita una recuperación parcial dentro del mismo contenedor. La recuperación tras destruir el contenedor y la certificación operacional son obligaciones separadas.
 
 El nuevo padre reúne la verificación del juez requerido y el control de reemplazo de R09. Cada hija lleva su propio juicio. Se comprueba en cuatro casos que una propuesta válida distinta no sustituya la decisión guardada. El cierre exige ambos recibos y el readback del padre.
+
+La segunda revisión conserva los cuatro rechazos de replay y comprueba además cuatro reemplazos con una decisión válida. Cada intento debe dejar el snapshot intacto.
