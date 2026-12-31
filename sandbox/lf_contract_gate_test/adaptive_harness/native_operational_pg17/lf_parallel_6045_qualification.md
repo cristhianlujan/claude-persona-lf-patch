@@ -15,3 +15,5 @@ La prueba delimita una recuperación parcial dentro del mismo contenedor. La rec
 ## Recuperación con presupuesto conjunto
 
 El nuevo caso admite ambas hijas con el juez verificado. B exige el recibo terminal de A cuando todavía hay dos claims. El rechazo de B debe conservar el mismo despacho, recuperar la prueba vinculada y registrar un cargo verificable para las tres operaciones. El juez vuelve a evaluar B con la prueba nueva. El padre exige dos recibos distintos. La prevención de evidencia incompleta también cubre el juicio corregido dentro de la respuesta de reparación. El caso de #8615 permanece como antecedente de diagnóstico.
+
+El programa fija una etapa paralela inicial y una sucesora. Solo el padre recibe el vínculo de programa. La admisión comprueba las copias de ejecución y contrato. La salida identifica la etapa una vez verificados ambos recibos. La sucesora debe verificar el archivo original y reservar su consumo por el carril existente.

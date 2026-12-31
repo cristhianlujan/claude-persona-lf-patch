@@ -4356,7 +4356,7 @@ def recover_parallel_fault(receiver, parent, ids, binding, offer, bind, receipt_
 
 
 def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,parent_steps,
-                          continuation_template,config,mandate,receipt_path):
+                          continuation_template,config,mandate,receipt_path,*,program=None):
     """One isolated, pinned parent, two independent claims and one join."""
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier, Event, Lock
@@ -4365,6 +4365,9 @@ def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,p
             and all(s["kind"]=="EVALUATE" for s in steps+parent_steps)
             and len({s["step_id"] for s in steps+parent_steps})==3,
             "NATIVE_PARALLEL_CONTRACT_INVALID")
+    if program is not None:
+        require(program["entry_stage"] and not program["predecessors"] and program["closes_stage"]
+                and not config.get("crash_probe"),"NATIVE_PARALLEL_PROGRAM_ENTRY_REQUIRED")
     parent=eid+"-PARENT"
     ids=[eid+"-A",eid+"-B"]
     shared=config.get("shared_recovery",False)
@@ -4385,7 +4388,8 @@ def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,p
       first_steps=compact([steps[0]]),second_steps=compact([steps[1]]),run_id=receiver.run)
 
     def admit(key,code,items,role):
-        init=admit_operation(receiver,key,code,items,continuation_template,binding,config["scope"],mandate)
+        init=admit_operation(receiver,key,code,items,continuation_template,binding,config["scope"],mandate,
+                             program=program if role=="parent" else None)
         init.update(direct_mandate=mandate,prior_recovery=None,mandate_role=role,local_parent_execution_id=parent)
         return init
 
@@ -4506,6 +4510,8 @@ def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,p
                 and right["recovery_continuity"]["ledger_readback"]==ledger
                 and not left["history"][0].get("repairs"),"NATIVE_SHARED_LEDGER_MISMATCH")
         print("NATIVE_SHARED_LEDGER="+compact(ledger),flush=True)
+    if program is not None:
+        result["program_admission_readback"]=parent_init["program_admission_readback"]
     result.update(child_receipts=[left,right],parent_binding_readbacks=[partial,bound],
                   parallel_claims=observed,partial_recovery={"missing":missing,"replay":replay})
     result["exit_gate"].update({"scope":"PINNED_SANDBOX_MANDATE_ONLY","parent_completion_attested":True,
@@ -4514,7 +4520,7 @@ def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,p
         "next_action":"RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT"})
     receipt_path.write_text(compact(result)+"\n")
     print("NATIVE_PG17_PARENT_TERMINAL="+compact(result["exit_gate"]),flush=True)
-    publish_exit_continuation(receiver,result,receipt_path,mandate)
+    publish_exit_continuation(receiver,result,receipt_path,mandate,program)
     return 0
 
 
@@ -4528,7 +4534,7 @@ def _run(receiver,native_dispatch):
     require(len(matches)==1,"NATIVE_OPERATION_CONFIG_REQUIRED")
     config=json.loads(matches[0]); steps=config["steps"]
     if "parallel_children" in config:
-        require(config["parallel_children"] is True and set(config)-{"crash_probe","shared_recovery"}=={"scope","steps","parent_steps","parallel_children"}
+        require(config["parallel_children"] is True and set(config)-{"crash_probe","shared_recovery","program"}=={"scope","steps","parent_steps","parallel_children"}
                 and ("crash_probe" not in config or config["crash_probe"] is True)
                 and ("shared_recovery" not in config or (config["shared_recovery"] is True
                      and "crash_probe" not in config and steps[1]["step_id"]=="require_sibling_terminal"))
@@ -4625,7 +4631,7 @@ def _run(receiver,native_dispatch):
     if config.get("parallel_children"):
         require(prior is None,"NATIVE_PARALLEL_PRIOR_REQUIRES_GOVERNED_HANDOFF")
         return run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,parent_steps,
-                                     continuation_template,config,mandate,receipt_path)
+                                     continuation_template,config,mandate,receipt_path,program=program)
     if parent_steps is None:
         init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate,program=program)
         init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
