@@ -294,6 +294,7 @@ GRANT EXECUTE ON FUNCTION private.lf_native_sandbox_contract_readback_v1(text,bi
 CREATE FUNCTION private.lf_native_sandbox_trust_v1(p_execution_id text,p_step_id text,p_evidence_ref text,p_evidence jsonb)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE e public.lf_operation_execution%ROWTYPE; d private.lf_harness_dispatch_v1; p private.lf_execution_pins_v1;
+ terminal_pin private.lf_execution_pins_v1; dep jsonb; link jsonb;
  r jsonb; ans jsonb; expected jsonb; z jsonb; k text; good jsonb:='[]'::jsonb; bad jsonb:='[]'::jsonb;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
@@ -336,6 +337,23 @@ BEGIN
    OR coalesce(z->>'verdict','') NOT IN ('PASS','FAIL','BLOCKED') OR nullif(btrim(z->>'reason'),'') IS NULL
    OR NOT coalesce((p.pin_payload#>'{contract,task,evidence_refs}') ? (z->>'evidence_ref'),false)
   THEN RETURN jsonb_build_object('valid',false,'code','NATIVE_CRITERION_EVIDENCE_INVALID'); END IF;
+  dep:=p.pin_payload#>'{contract,task,terminal_dependency}';
+  IF dep IS NOT NULL AND k=dep->>'criterion' AND z->>'verdict'='PASS' THEN
+   link:=private.lf_native_sandbox_parent_link_v1(p_execution_id);
+   terminal_pin:=private.lf_execution_pin_current_v1(dep->>'parent_execution_id','ARTIFACT',
+                     'native-child-terminal:'||(dep->>'child_execution_id'));
+   IF link->>'schema_version' IS DISTINCT FROM 'LF_NATIVE_SANDBOX_PARENT_BINDING_V2'
+    OR link->>'parent_execution_id' IS DISTINCT FROM dep->>'parent_execution_id'
+    OR link#>>'{children,0,execution_id}' IS DISTINCT FROM dep->>'child_execution_id'
+    OR link#>>'{children,1,execution_id}' IS DISTINCT FROM p_execution_id
+    OR terminal_pin.seq IS NULL
+    OR terminal_pin.pin_sha256 IS DISTINCT FROM private.lf_canonical_sha256_v1(terminal_pin.pin_payload)
+    OR terminal_pin.pin_payload IS DISTINCT FROM private.lf_native_sandbox_child_terminal_v1(dep->>'child_execution_id')
+    OR z->>'evidence_ref' IS DISTINCT FROM dep->>'evidence_ref'
+    OR dep->>'evidence_ref' IS DISTINCT FROM 'pg17://'||(dep->>'parent_execution_id')||'/pin/native-child-terminal:'||(dep->>'child_execution_id')
+    OR strpos(z->>'reason',terminal_pin.pin_sha256)=0
+   THEN RETURN jsonb_build_object('valid',false,'code','NATIVE_BOUND_DEPENDENCY_REQUIRED'); END IF;
+  END IF;
   IF z->>'verdict'='PASS' THEN good:=good||to_jsonb(k); ELSE bad:=bad||to_jsonb(k); END IF;
  END LOOP;
  IF ans->>'verdict'<>'PASS' OR jsonb_array_length(bad)>0 THEN bad:='["NATIVE_VERDICT_NOT_PASS"]'::jsonb; END IF;

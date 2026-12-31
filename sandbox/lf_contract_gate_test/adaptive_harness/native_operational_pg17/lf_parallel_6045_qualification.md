@@ -15,3 +15,9 @@ La prueba delimita una recuperación parcial dentro del mismo contenedor. La rec
 ## Ensayo de fallo y recuperación
 
 En un escenario independiente se exige que la segunda hija demuestre la existencia del recibo terminal de la primera antes de que esta reciba su juicio. La ausencia real debe producir un rechazo registrado. Se conserva el lease de la primera hija durante la prueba. Antes del reinicio se verifica el rechazo y se guarda el checkpoint fuera de PostgreSQL. El ensayo reinicia exclusivamente el contenedor desechable de la corrida y contrasta la identidad de los despachos, las cantidades de recibos, los intentos, los fences y el rechazo. Se continúa la primera hija con su claim existente y se verifica la negativa de cierre del padre. El fallo conserva su carácter no terminal. El intento no autoriza volver a juzgar sin evidencia nueva ni abrir otro despacho.
+
+## Recuperación con ledger compartido
+
+En el nuevo escenario se conserva la exigencia original de B y se reserva la referencia al pin terminal de A antes de admitir las hijas. La ausencia de ese pin debe producir el rechazo original. Solo B puede solicitar una reparación en el mismo despacho. A continúa su claim, se verifica su recibo y se reproduce el vínculo mientras el padre sigue bloqueado. La nueva evaluación exige el hash del pin y el registro PG17 vuelve a verificar la prueba. El contador lee el padre y ambas hijas en la misma corrida. El cierre exige un cargo verificado, dos recibos distintos y un solo consumo del padre.
+
+La corrida 52896166331 conserva su rechazo y su checkpoint 18301714094. El contenedor original fue retirado. Cada corrida tiene su propio juicio y presupuesto. ZERO_COST_ONLY.
