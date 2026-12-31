@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-map-plan-judge-6045",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_map_plan_judge_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-map-plan-judge-6045.json": "CHANGESET_MANIFEST"
+  }
+}
