@@ -7,3 +7,7 @@ The fixture executes the original selector first. Four incomplete choices reach 
 The savepoint restores the original hash and state before the original entry and reconciliation cases. The outer rollback removes the projection. This experiment carries no migration, production activation, operational delivery, permission or publication authority. A change to a deployed selector must go through its governed database route.
 
 The child evaluates the source and the fixture. The parent requires its exact terminal evidence. Both contracts are local to this sandbox. The single-child binding does not establish parallel sibling dispatch or operational closure.
+
+## Existing decisions
+
+A separate savepoint for each of the four incomplete choices records the original binding. The corrected selector rejects the stored decision in the plan while the original binder still returns ALREADY_BOUND. The candidate checks only nonempty selections on identical replay and rejects incomplete evidence or mode. The test compares the original manifest and receipt counts, checks explicit none and successful replay, and verifies both original source fingerprints after rollback.

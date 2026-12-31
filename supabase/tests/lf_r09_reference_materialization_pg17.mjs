@@ -106,6 +106,30 @@ LANGUAGE sql AS $f$ SELECT jsonb_build_object('outcome','FIXTURE_CAPTURE_ONLY','
     for(const decision of invalid.slice(0,4)) assert.equal((await plan(decision)).status,'READY');
     const oldGuard = "jsonb_typeof(v_refs)<>'array' OR jsonb_array_length(v_refs)=0\n       OR p_decision->>'review_mode'<>'CURRENT_CONTEXT_REVIEW'";
     const newGuard = "CASE WHEN jsonb_typeof(v_refs)='array' THEN jsonb_array_length(v_refs)=0 ELSE true END\n       OR p_decision->>'review_mode' IS DISTINCT FROM 'CURRENT_CONTEXT_REVIEW'";
+    const binder = 'public.lf_profile_skill_selection_run_bind_v1(text,jsonb,text)';
+    const bindDefinition = await v('SELECT pg_get_functiondef($1::regprocedure) value',[binder]);
+    const binderHash = await v('SELECT md5(prosrc) value FROM pg_proc WHERE oid=$1::regprocedure',[binder]);
+    assert.equal(binderHash,'5513cbf6d60ea8fe7e4b15b31047eaed');
+    const oldReplay = "   IF v_existing=v_decision THEN RETURN jsonb_build_object('status','ALREADY_BOUND',\n     'execution_id',p_execution_id); END IF;\n";
+    const newReplay = "   IF v_existing=v_decision AND jsonb_typeof(v_decision->'selected_skill_codes')='array' THEN\n     IF jsonb_array_length(v_decision->'selected_skill_codes')>0 AND\n        (CASE WHEN jsonb_typeof(v_decision->'evidence_refs')='array'\n              THEN jsonb_array_length(v_decision->'evidence_refs')=0 ELSE true END\n          OR v_decision->>'review_mode' IS DISTINCT FROM 'CURRENT_CONTEXT_REVIEW') THEN\n       RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_SELECTION_EVIDENCE_INVALID');\n     END IF;\n   END IF;\n   IF v_existing=v_decision THEN RETURN jsonb_build_object('status','ALREADY_BOUND',\n     'execution_id',p_execution_id); END IF;\n";
+    for (const decision of invalid.slice(0,4)) {
+      await q('SAVEPOINT prior_decision');
+      assert.equal((await bind(single,decision)).status,'BOUND');
+      const before = await snapshot();
+      assert.deepEqual(before.manifest.skill_selection_decision,decision);
+      await db.exec(patch(definition,oldGuard,newGuard));
+      assert.equal((await plan(decision)).blocking_code,'SKILL_SELECTION_EVIDENCE_INVALID');
+      assert.equal((await bind(single,decision)).status,'ALREADY_BOUND');
+      await db.exec(patch(bindDefinition,oldReplay,newReplay));
+      const replay = await bind(single,decision);
+      assert.equal(replay.status,'BLOCKED');
+      assert.equal(replay.blocking_code,'SKILL_SELECTION_EVIDENCE_INVALID');
+      assert.deepEqual(await snapshot(),before);
+      await q('ROLLBACK TO SAVEPOINT prior_decision');
+      await q('RELEASE SAVEPOINT prior_decision');
+      assert.deepEqual(await snapshot(),initial);
+    }
+    await db.exec(patch(bindDefinition,oldReplay,newReplay));
     await db.exec(patch(definition,oldGuard,newGuard));
     for(const decision of invalid){
       for(const result of [await plan(decision),await bind(single,decision)]){
@@ -116,6 +140,13 @@ LANGUAGE sql AS $f$ SELECT jsonb_build_object('outcome','FIXTURE_CAPTURE_ONLY','
     }
     assert.equal((await plan({selected_skill_codes:[],reason:'No eligible work'})).status,'READY');
     assert.equal((await plan({...choice,descriptor_revisions:{[skill]:'stale'}})).blocking_code,'SKILL_SELECTION_SOURCE_STALE');
+    await q('SAVEPOINT explicit_none');
+    const none={selected_skill_codes:[],reason:'No eligible work'};
+    assert.equal((await bind(single,none)).status,'BOUND');
+    assert.equal((await bind(single,none)).status,'ALREADY_BOUND');
+    await q('ROLLBACK TO SAVEPOINT explicit_none');
+    await q('RELEASE SAVEPOINT explicit_none');
+    assert.deepEqual(await snapshot(),initial);
     assert.equal((await bind(single,choice)).status,'BOUND');
     assert.equal((await bind(single,choice)).status,'ALREADY_BOUND');
     assert.equal((await bind(single,bare)).blocking_code,'SKILL_BIND_REPLAY_DIFFERENT_DECISION');
@@ -123,6 +154,8 @@ LANGUAGE sql AS $f$ SELECT jsonb_build_object('outcome','FIXTURE_CAPTURE_ONLY','
     await q('RELEASE SAVEPOINT selection_guard');
     assert.equal(await v('SELECT md5(prosrc) value FROM pg_proc WHERE oid=$1::regprocedure',[selector]),originalHash);
     assert.deepEqual(await snapshot(),initial);
+    assert.equal(await v('SELECT md5(prosrc) value FROM pg_proc WHERE oid=$1::regprocedure',[binder]),binderHash);
+    console.log('R09_BOUND_REPLAY_PG17_PASS existing=4 blocked=4 unchanged=4 valid=true explicit_none=true rollback=true');
     console.log('R09_SELECTION_GUARD_PG17_PASS baseline=4 rejected=7 plan_bind=true replay=true rollback=true');
     for(const [i,p] of snap.profiles.entries()){
       const id=ids[i];
