@@ -1,7 +1,7 @@
 import {creatorExactSourceSubject,creatorExactSourceFiles} from "./profile_continuation.ts";
 import {verifyCiRun,type CiSubject} from "./verified_ci_run.ts";
 import {handleHarnessLifecycle,verifyRepairSuccessor} from "./harness_lifecycle.ts";
-import {githubActionsJson,installationActionsReader,privateNativeRef,readPrivateNativeMaterial} from "../_shared/lf_github_actions_reader.ts";
+import {githubActionsJson,installationActionsReader,privateNativeRef,readPrivateNativeMaterial,readPrivateBoundDocument} from "../_shared/lf_github_actions_reader.ts";
 import {resolveOidcIdentity, type CallerConfig} from "./caller.ts";
 import {deriveSuccessorId,trustedSuccessorContext,verifyEffectSkillSourceQa,creatorContinuityBlockCode,creatorRequiredFilesComplete,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
 
@@ -2590,6 +2590,49 @@ Deno.test("temporary private installation token requires exactly one repository"
   }
 });
 
+Deno.test("private DOC variant: same scoped provider, exact catalogue and RUN; no arbitrary input paths",async()=>{
+  const raw="fixture document only";
+  const sha256=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw))),b=>b.toString(16).padStart(2,"0")).join("");
+  const scope={execution_id:"EXEC-FIXTURE-DOCUMENT-001",resolution_status:"RESOLVED" as const,business:"TEST",module:"MODULE",profile_code:"PROFILE",skill_code:"SKILL"};
+  const binding={...scope,repository:"test/private",repository_id:42,commit:"a".repeat(40),path:"docs/index.md",version:"1.2.3",sha256,asset_code:"FIXTURE-DOC"};
+  const catalogue={codigo_activo:binding.asset_code,tipo_activo:"DOC",subtipo_activo:"PROGRAMMING_SPEC",estado_documental:"CANDIDATO",
+    estado_operativo:"READ_ONLY",runtime_estado:"CANDIDATE_READ_ONLY",version_normalizada:binding.version,
+    url:"github://"+binding.repository+"@"+binding.commit+"/"+binding.path,source_binding:{...binding}};
+  const member={full_name:binding.repository,id:42,private:true,owner:{id:23},archived:false,fork:false};
+  const calls:string[]=[];
+  const fake=(row=member,content=raw,count=1)=>async(u:string|URL|Request,init?:RequestInit)=>{
+    const url=String(u);calls.push(url);eq(init?.redirect,"error");
+    if(url.includes("/installation/repositories"))return Response.json({total_count:count,repositories:[row]});
+    if(url.endsWith("/repos/test/lf"))return Response.json({owner:{id:23}});
+    eq(url,"https://api.github.com/repos/test/private/contents/docs/index.md?ref="+binding.commit);
+    return Response.json({type:"file",path:binding.path,encoding:"base64",size:content.length,content:btoa(content)});
+  };
+  const result=await readPrivateBoundDocument(fake(),"test/lf","fixture",scope,binding,catalogue);
+  eq(new TextDecoder().decode(result.bytes),raw);
+  eq(result.receipt,{...binding,resolver_id:"LF_GITHUB_SOURCE_READBACK_V1",source_ref:catalogue.url,effect_authority:false});
+  eq(calls.length,3);
+  const invalid=[
+    {s:{...scope,execution_id:"EXEC-FOREIGN-001"},b:binding,c:catalogue},
+    {s:{...scope,resolution_status:"UNRESOLVED" as never},b:binding,c:catalogue},
+    {s:scope,b:{...binding,module:"OTHER"},c:catalogue},
+    {s:scope,b:{...binding,path:"../index.md"},c:catalogue},
+    {s:scope,b:{...binding,version:"9.9"},c:catalogue},
+    {s:scope,b:{...binding,sha256:"b".repeat(64)},c:catalogue},
+    {s:scope,b:binding,c:{...catalogue,estado_operativo:"APROBADO"}},
+    {s:scope,b:binding,c:{...catalogue,source_binding:{...binding,repository_id:99}}},
+  ];
+  for(const x of invalid){
+    calls.length=0;let rejected=false;
+    try{await readPrivateBoundDocument(fake(),"test/lf","fixture",x.s,x.b,x.c)}catch{rejected=true}
+    eq(rejected,true);eq(calls.length,0);
+  }
+  for(const [row,content,count,token] of [[{...member,private:false},raw,1,"fixture"],[{...member,owner:{id:99}},raw,1,"fixture"],[member,"altered content",1,"fixture"],[member,raw,2,"fixture"],[member,raw,1,""]] as const){
+    let rejected=false;
+    try{await readPrivateBoundDocument(fake(row,content,count),"test/lf",token,scope,binding,catalogue)}catch{rejected=true}
+    eq(rejected,true);
+  }
+});
+
 Deno.test("public native JIT EKB uses exact pinned context and requested codes only",async()=>{
   const base=network();
   const prefix="supabase://public.lf_error_knowledge/";
@@ -2727,5 +2770,65 @@ Deno.test("private V3 FAIL uses the existing bridge, with only hashes and failed
       eq(body.next_action,"RESUME_SAME_RUN_VIA_D07");
       eq(JSON.stringify(body).includes("PRIVATE"),false);
     }
+  }
+});
+
+
+Deno.test("DOC input transport resolves the current stage and returns only provider metadata",async()=>{
+  const content="SYNTHETIC-DOC-PRIVATE-MARKER";
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(content))),b=>b.toString(16).padStart(2,"0")).join("");
+  const ref={kind:"document_input",repository:"test/private",repository_id:42,commit:sha,sha256:hash};
+  const stageRef="supabase://public.lf_eventos/123#context_receipt";
+  const wf=repo+"/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main";
+  const handoff={profile_code:"PROFILE-A",business:"TEST",channel:"PROGRAMACION",
+    router_authorization_receipt:{profile_code:"PROFILE-A",profile_execution_allowed:true,effect_authority:false}};
+  const manifest={executor_mode:"GPT_NATIVE",executor_provider:"OPENAI_CHATGPT_NATIVE",read_only:true,
+    no_write:true,governed_repair_write:false,caller_repository:repo,caller_workflow_ref:wf,router_profile_handoff:handoff};
+  const identity={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",
+    event_name:"issues",repository:repo,workflow_ref:wf,run_id:"12345",workflow_sha:sha};
+  const asset="DOC-FIXTURE", skill="FIXTURE_SKILL", path="docs/index.json";
+  const declared={repository:ref.repository,repository_id:ref.repository_id,commit:sha,sha256:hash,
+    path,version:"0.3.1",asset_code:asset,business:"TEST",module:"MODULE",profile_code:"PROFILE-A",skill_code:skill};
+  const row={codigo_activo:asset,tipo_activo:"DOC",subtipo_activo:"PROGRAMMING_SPEC",estado_documental:"CANDIDATO",
+    estado_operativo:"READ_ONLY",runtime_estado:"CANDIDATE_READ_ONLY",version:"0.3.1",
+    url:"github://test/private@"+sha+"/"+path,raw_payload:{source_binding:declared}};
+  const scope={schema_version:"LF_PROFILE_CONTEXT_SOURCE_V1",status:"RESOLVED",resolution_method:"PINNED_QUALIFIED_CONTEXT_MATERIAL",
+    target_type:"MODULE",subject_ref:"MODULE",business:"TEST",canonical_read_only:true,effect_authority:false,
+    downstream_execution_allowed:false,context:{asset_code:asset,skill_code:skill}};
+  for(const mode of ["ok","unresolved","other_skill","pin_mismatch","wrong_identity","extra_path"]) {
+    let reads=0;
+    const fetcher=async(u:string|URL|Request,init?:RequestInit)=>{
+      const url=String(u);
+      if(url.includes("/rest/v1/lf_operation_execution?"))return Response.json([{
+        execution_id:id,status:"IN_PROGRESS",operation_code:"EJECUCION_PERFIL_LF",
+        target_type:"PERFIL",target_code:"PROFILE-A",target_repo:repo,target_path:"profiles/profile_a/SKILL.md",manifest}]);
+      if(url.endsWith("/rpc/lf_profile_execution_channel_context_v1")){
+        const body=JSON.parse(init?.body as string);
+        eq(body,{p_execution_id:id,p_base_context:{},p_handoff:handoff,p_step_id:"execute_profile"});
+        return Response.json(mode==="unresolved"?{status:"BLOCKED"}:{
+          status:"READY",server_validated:true,context_stage_id:"execute_profile",context_receipt_ref:stageRef,
+          context_receipt_digest:digest,context_capsule:{stage_context:{step_id:"execute_profile",channel_context:{source_context:scope}}}});
+      }
+      if(url.includes("/rest/v1/lf_operation_execution_steps?"))return Response.json([{
+        status:"STEP_PASS_WITH_EVIDENCE",evidence_payload:{skill_selection_closed:true,skill_execution_receipts:[
+          {skill_code:mode==="other_skill"?"OTHER_SKILL":skill,status:"DEFERRED_NATIVE_SPEC_REQUIRED",effect_authorized:false}]}}]);
+      if(url.includes("/rest/v1/lf_activos?"))return Response.json([mode==="pin_mismatch"?{...row,raw_payload:{source_binding:{...declared,sha256:"f".repeat(64)}}}:row]);
+      reads++;
+      if(url.includes("/installation/repositories"))return Response.json({total_count:1,repositories:[
+        {full_name:ref.repository,id:42,private:true,owner:{id:23},archived:false,fork:false}]});
+      if(url.endsWith("/repos/test/lf"))return Response.json({owner:{id:23}});
+      if(url.endsWith("/contents/"+path+"?ref="+sha))return Response.json({type:"file",path,encoding:"base64",size:content.length,content:btoa(content)});
+      throw Error("unexpected URL");
+    };
+    const response=await handleProfileContinuation(PROFILE_SOURCE_BIND_ACTION,
+      {action:PROFILE_SOURCE_BIND_ACTION,execution_id:id,private_material_ref:mode==="extra_path"?{...ref,path:"wrong"}:ref},
+      config,fetcher,sha,mode==="wrong_identity"?{...identity,event_name:"workflow_dispatch"}:identity,"fixture",true);
+    const body=await response.json();
+    if(mode==="ok"){
+      eq(response.status,200);eq(body.outcome,"PRIVATE_DOCUMENT_READBACK_READY");eq(body.source_sha256,hash);
+      eq(body.profile_completed,false);eq(body.context_receipt_ref,stageRef);eq(reads,3);
+    }else{eq(body.outcome,"BLOCKED");eq(reads,0);}
+    eq(JSON.stringify(body).includes(content),false);
+    eq(JSON.stringify(body).includes(path),false);
   }
 });

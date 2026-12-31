@@ -1,0 +1,21 @@
+{
+  "source_candidate": {
+    "pr": 8563,
+    "revision": "a6f955c9d73955acb649f2a9b2aef3e4ea234c50"
+  },
+  "stages": [
+    {
+      "id": "DOC_PRIVATE_TRANSPORT_RECONCILIATION",
+      "depends_on": [],
+      "acceptance": [
+        "Cadena histórica, alcance y recibo exactos autenticados; sin transferir PASS anterior.",
+        "Preservar presupuesto D07, contrato padre D06 y exclusividad de sucesión.",
+        "Negativos de cadena y etapa; no reabrir ejecución histórica ni conceder efectos.",
+        "Reuse exact stage context and provider; fail closed for invalid scope, skill, pin and OIDC.",
+        "No private bytes or public RAW; result is only readback, not D03 or execution completion.",
+        "Exact-head PASE/PG17 then existing judge; preserve output/review. No deployment or real read.",
+        "Review committed Python hash and diff; exact sandbox patch and focal parity separately pinned."
+      ]
+    }
+  ]
+}

@@ -397,12 +397,20 @@ def valid_private_native_ref(ref):
             and ref.get("kind") in ("profile_output","semantic_judge_review"))
 
 
+def valid_private_document_ref(ref):
+    # Same strict five-field transport envelope; path/version are resolved by
+    # the authenticated Edge from the catalogue, not from a public Issue.
+    return (isinstance(ref, dict) and ref.get("kind") == "document_input"
+            and valid_private_native_ref({**ref, "kind": "profile_output"}))
+
+
 def private_source_repository(request, canonical_repository):
     """Select only an exact same-owner reference; never request a broad App token."""
-    if not isinstance(request, dict) or request.get("kind") != "PRIVATE_NATIVE_REFERENCE":
+    if not isinstance(request, dict) or request.get("kind") not in ("PRIVATE_NATIVE_REFERENCE", "PRIVATE_DOCUMENT_REFERENCE"):
         return ""
     ref = request.get("ref")
-    if not valid_private_native_ref(ref):
+    checker = valid_private_document_ref if request["kind"] == "PRIVATE_DOCUMENT_REFERENCE" else valid_private_native_ref
+    if not checker(ref):
         raise ValueError("PRIVATE_NATIVE_REFERENCE_INVALID")
     owner, name = ref["repository"].split("/")
     if owner != canonical_repository.split("/")[0] or ref["repository"] == canonical_repository:
@@ -414,6 +422,54 @@ def private_native_evidence_ref(execution_id, ref):
     filename=("profile-native-output.json" if ref["kind"]=="profile_output"
               else "profile-semantic-judge.json")
     return f'github-private://{ref["repository"]}@{ref["commit"]}/native-evidence/{execution_id}/{filename}#sha256={ref["sha256"]}'
+
+
+def run_private_document_reference(request):
+    """Read a private input with the existing one-repository OIDC carrier.
+    Only bounded readback metadata may appear in the public artifact. The
+    owning native session obtains the exact document via its authorized connector.
+    This neither submits a profile result nor claims D03/Ledger completion.
+    """
+    eid, ref = request["execution_id"], request["ref"]
+    receipt = {"phase": "PRIVATE_DOCUMENT_REFERENCE", "execution_id": eid,
+               "profile_completed": False, "material_public": False,
+               "effect_authority": False, "code": "PRIVATE_DOCUMENT_READBACK_UNAVAILABLE"}
+    rc = 1
+    if not valid_private_document_ref(ref) or not _PRIVATE_NATIVE_READ_TOKEN:
+        receipt["code"] = "PRIVATE_DOCUMENT_REFERENCE_OR_TOKEN_REQUIRED"
+    else:
+        try:
+            status, reply = call_json(EDGE_URL, {"action": "profile_native_source_bind_v1",
+                "execution_id": eid, "private_material_ref": ref}, {"authorization": f"Bearer {oidc()}"})
+            if (status == 200 and isinstance(reply, dict)
+                    and set(reply) == {"outcome", "execution_id", "source_sha256", "resolver_id",
+                        "context_receipt_ref", "context_receipt_digest", "workflow_run_id",
+                        "material_public", "effect_authority", "profile_completed"}
+                    and reply["outcome"] == "PRIVATE_DOCUMENT_READBACK_READY"
+                    and reply["execution_id"] == eid and reply["source_sha256"] == ref["sha256"]
+                    and reply["resolver_id"] == "LF_GITHUB_SOURCE_READBACK_V1"
+                    and reply["material_public"] is False and reply["effect_authority"] is False
+                    and reply["profile_completed"] is False
+                    and reply["workflow_run_id"] == os.getenv("GITHUB_RUN_ID")
+                    and isinstance(reply["context_receipt_ref"], str)
+                    and re.fullmatch(r"supabase://public\.lf_eventos/[0-9]+#context_receipt", reply["context_receipt_ref"])
+                    and isinstance(reply["context_receipt_digest"], str)
+                    and re.fullmatch(r"sha256:[0-9a-f]{64}", reply["context_receipt_digest"])):
+                receipt.update(code="PRIVATE_DOCUMENT_READBACK_READY", source_sha256=ref["sha256"],
+                    context_receipt_ref=reply["context_receipt_ref"],
+                    context_receipt_digest=reply["context_receipt_digest"],
+                    resolver_id=reply["resolver_id"], workflow_run_id=reply["workflow_run_id"])
+                rc = 0
+            elif isinstance(reply, dict) and reply.get("code") in {
+                    "PRIVATE_NATIVE_OIDC_SCOPE_UNVERIFIED", "PRIVATE_DOCUMENT_CONTEXT_NOT_RESOLVED",
+                    "PRIVATE_DOCUMENT_SKILL_NOT_SELECTED", "PRIVATE_DOCUMENT_CATALOGUE_PIN_MISMATCH"}:
+                receipt["code"] = reply["code"]
+        except Exception:
+            pass
+    (Path.cwd() / "profile-native-continuation.json").write_text(
+        json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8")
+    print(json.dumps(receipt, sort_keys=True))
+    return rc
 
 
 def run_private_native_reference(request):
@@ -909,9 +965,10 @@ def governed_request():
             or data.get("schema_version")!="LF_PROFILE_NATIVE_RESUME_REQUEST_V1"
             or not isinstance(data.get("execution_id"),str)
             or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{10,127}",data["execution_id"])
-            or not valid_private_native_ref(ref)):
+            or not (valid_private_native_ref(ref) or valid_private_document_ref(ref))):
             raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_PRIVATE_REFERENCE_INVALID")
-        return {"kind":"PRIVATE_NATIVE_REFERENCE","execution_id":data["execution_id"],"ref":ref}
+        kind = "PRIVATE_DOCUMENT_REFERENCE" if valid_private_document_ref(ref) else "PRIVATE_NATIVE_REFERENCE"
+        return {"kind":kind,"execution_id":data["execution_id"],"ref":ref}
     if not isinstance(data, dict) or set(data) - {
         "schema_version", "execution_id", "screen_selection_draft", "profile_output", "semantic_judge_review",
         "skill_semantic_decision", "skill_selection_decision", "baseline_envelope"
@@ -3638,6 +3695,8 @@ def main(request=None, parent_handoff=None):
             print(json.dumps(receipt, sort_keys=True))
             return 1
     private_ref=_PRIVATE_NATIVE_REF.get()
+    if isinstance(request,dict) and request.get("kind")=="PRIVATE_DOCUMENT_REFERENCE":
+        return run_private_document_reference(request)
     if isinstance(request,dict) and request.get("kind")=="PRIVATE_NATIVE_REFERENCE":
         return run_private_native_reference(request)
     if isinstance(request, dict) and request.get("kind") in ("SALY_P5_RUN", "SALY_P5_STEP"):

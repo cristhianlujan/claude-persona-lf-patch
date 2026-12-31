@@ -7,7 +7,7 @@ import {typedRefusal,typedRejection} from "../run-creacion-perfil-lf/harness_typ
 import {parseContextRead,readContext,readContextIndex} from "../run-creacion-perfil-lf/harness_context.ts";
 import {consumeComponentReadback} from "../run-creacion-perfil-lf/harness_component.ts";
 import {HARNESS_LIFECYCLE_ACTION,handleHarnessLifecycle,writeD07Learning} from "./harness_lifecycle.ts";
-import {githubActionsJson,installationActionsReader,privateNativeRef,readPrivateNativeMaterial} from "../_shared/lf_github_actions_reader.ts";
+import {githubActionsJson,installationActionsReader,privateNativeRef,readPrivateNativeMaterial,readPrivateBoundDocument} from "../_shared/lf_github_actions_reader.ts";
 import {acquireCreatorLease,creatorLeaseOwner,durableView,leasedRecorderArgs,LEASED_RECORDER_RPC,releaseCreatorLease,type CreatorLease} from "../run-creacion-perfil-lf/harness_durable.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
 // It deliberately does not select a profile/screen, impersonate a model, or grant
@@ -2409,6 +2409,77 @@ function samePrivateValue(a:unknown,b:unknown):boolean {
   const x=a as Payload,y=b as Payload,k=Object.keys(x).sort();
   return k.join("|")===Object.keys(y).sort().join("|") && k.every(key=>Object.prototype.hasOwnProperty.call(y,key)&&samePrivateValue(x[key],y[key]));
 }
+// Private document input reuses the existing OIDC source binding. The request
+// chooses only the temporary repository token; the catalogue owns the path.
+async function privateDocumentReadback(e:Execution,body:Payload,config:Config,fetchFn:Fetcher,
+  identity?:CallerIdentity,temporaryReadToken?:string):Promise<Response> {
+  if (!privateNativeAuthority(e,config,identity) || !temporaryReadToken)
+    return blocked("PRIVATE_NATIVE_OIDC_SCOPE_UNVERIFIED",403);
+  const requested=body.private_material_ref as Payload|undefined;
+  const pin=requested?.kind==="document_input" ? privateNativeRef({...requested,kind:"profile_output"}) : null;
+  if (!pin) return blocked("PRIVATE_NATIVE_REFERENCE_INVALID",400);
+  const handoff=e.manifest.router_profile_handoff as Payload;
+  // The existing late hydrator verifies the cursor, exact qualified source,
+  // budget and prior receipt; no source from an Issue can grant access.
+  const stage=await rpc(config,fetchFn,"lf_profile_execution_channel_context_v1",{
+    p_execution_id:e.execution_id,p_base_context:{},p_handoff:handoff,p_step_id:"execute_profile"});
+  const result=stage.result;
+  const capsule=result?.context_capsule as Payload|undefined;
+  const staged=capsule?.stage_context as Payload|undefined;
+  const channel=staged?.channel_context as Payload|undefined;
+  const source=channel?.source_context as Payload|undefined;
+  const context=source?.context as Payload|undefined;
+  const asset=context?.asset_code, skill=context?.skill_code;
+  if (stage.error || result?.status!=="READY" || result.server_validated!==true ||
+      result.context_stage_id!=="execute_profile" || staged?.step_id!=="execute_profile" ||
+      source?.schema_version!=="LF_PROFILE_CONTEXT_SOURCE_V1" || source.status!=="RESOLVED" ||
+      source.resolution_method!=="PINNED_QUALIFIED_CONTEXT_MATERIAL" ||
+      source.target_type!=="MODULE" || source.business!==handoff.business ||
+      source.canonical_read_only!==true || source.effect_authority!==false ||
+      source.downstream_execution_allowed!==false ||
+      typeof source.subject_ref!=="string" || !source.subject_ref ||
+      typeof asset!=="string" || !/^[A-Za-z0-9_-]{1,128}$/.test(asset) ||
+      typeof skill!=="string" || !SKILL_CODE_RE.test(skill) ||
+      typeof result.context_receipt_ref!=="string" ||
+      !/^supabase:\/\/public\.lf_eventos\/[0-9]+#context_receipt$/.test(result.context_receipt_ref) ||
+      typeof result.context_receipt_digest!=="string" || !/^sha256:[0-9a-f]{64}$/.test(result.context_receipt_digest))
+    return blocked("PRIVATE_DOCUMENT_CONTEXT_NOT_RESOLVED",409);
+  const headers={apikey:config.serviceRoleKey,authorization:"Bearer "+config.serviceRoleKey};
+  try {
+    const step=await fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_execution_steps?execution_id=eq."+encodeURIComponent(e.execution_id)+"&step_id=eq.input_validate&select=status,evidence_payload",
+        {method:"GET",headers,signal:AbortSignal.timeout(15000)});
+    const rows=step.ok?await parseResponse(step):null;
+    const input=Array.isArray(rows)&&rows.length===1&&rows[0]?.status==="STEP_PASS_WITH_EVIDENCE"?rows[0].evidence_payload:null;
+    const selected=input?.skill_execution_receipts;
+    if (input?.skill_selection_closed!==true || !Array.isArray(selected) ||
+        !selected.some(x=>x?.skill_code===skill && x.effect_authorized===false &&
+          ["DEFERRED_NATIVE_SPEC_REQUIRED","COMPLETED"].includes(x.status)))
+      return blocked("PRIVATE_DOCUMENT_SKILL_NOT_SELECTED",409);
+    const resp=await fetchFn(config.supabaseUrl+"/rest/v1/lf_activos?codigo_activo=eq."+encodeURIComponent(asset)+"&archived_at=is.null&select=codigo_activo,tipo_activo,subtipo_activo,estado_documental,estado_operativo,runtime_estado,version,url,raw_payload",
+      {method:"GET",headers,signal:AbortSignal.timeout(15000)});
+    const assets=resp.ok?await parseResponse(resp):null;
+    const row=Array.isArray(assets)&&assets.length===1?assets[0]:null;
+    const declared=row?.raw_payload?.source_binding;
+    if (!declared || declared.repository!==pin.repository || declared.repository_id!==pin.repository_id ||
+        declared.commit!==pin.commit || declared.sha256!==pin.sha256)
+      return blocked("PRIVATE_DOCUMENT_CATALOGUE_PIN_MISMATCH",409);
+    const scope={execution_id:e.execution_id,resolution_status:"RESOLVED" as const,
+      business:source.business as string,module:source.subject_ref,profile_code:e.target_code,skill_code:skill};
+    const binding={...declared,...scope};
+    const catalogue={...row,source_binding:declared,version_normalizada:row.version};
+    const found=await readPrivateBoundDocument(fetchFn,config.repository,temporaryReadToken,scope,binding,catalogue);
+    // Drop bytes here. Public artifacts receive a bounded provider readback,
+    // never document content, RAW, or a fabricated D03/Ledger receipt.
+    return respond({outcome:"PRIVATE_DOCUMENT_READBACK_READY",execution_id:e.execution_id,
+      source_sha256:found.receipt.sha256,resolver_id:found.receipt.resolver_id,
+      context_receipt_ref:result.context_receipt_ref,context_receipt_digest:result.context_receipt_digest,
+      workflow_run_id:identity?.run_id,material_public:false,effect_authority:false,
+      profile_completed:false});
+  } catch {
+    return blocked("PRIVATE_DOCUMENT_READBACK_UNAVAILABLE",409);
+  }
+}
+
 async function privateNativeMaterial(e:Execution,body:Payload,config:Config,fetchFn:Fetcher,identity?:CallerIdentity,temporaryReadToken?:string) {
   if(!privateNativeAuthority(e,config,identity)) return {error:blocked("PRIVATE_NATIVE_OIDC_SCOPE_UNVERIFIED",403)};
   const r=privateNativeRef(body.private_material_ref);
@@ -2453,6 +2524,8 @@ export async function handleProfileContinuation(
   if (action === PROFILE_SOURCE_BIND_ACTION && Object.prototype.hasOwnProperty.call(body,"private_material_ref")) {
     if(Object.keys(body).sort().join("|")!=="action|execution_id|private_material_ref")
       return blocked("PRIVATE_NATIVE_REFERENCE_REQUEST_INVALID",400);
+    if ((body.private_material_ref as Payload|undefined)?.kind==="document_input")
+      return await privateDocumentReadback(e,body,config,fetchFn,callerIdentity,temporaryReadToken);
     const read=await privateNativeMaterial(e,body,config,fetchFn,callerIdentity,temporaryReadToken);
     if(read.error || !read.result || !read.ref) return read.error??blocked("PRIVATE_NATIVE_REFERENCE_READBACK_UNAVAILABLE");
     // Returned only to this exact OIDC workflow; never to an Issue, artifact or untrusted caller.
