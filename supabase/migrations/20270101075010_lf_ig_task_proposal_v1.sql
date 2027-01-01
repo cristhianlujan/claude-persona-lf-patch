@@ -36,7 +36,7 @@ BEGIN
     ARRAY['MODULE','PROCESS','FLOW','API'],
     ARRAY['REVIEW','REVISAR','EVALUATE','EVALUAR','VALIDATE','VALIDAR','ANALYZE','ANALIZAR',
       'REVISAR REGLAS','REVISAR ENTRADAS','REVISAR CONTRATOS','VALIDAR FUENTES',
-      'VALIDAR INSUMOS','ANALIZAR DEPENDENCIAS','EVALUAR IMPACTO','EVALUACIÓN FUNCIONAL',
+      'VALIDAR INSUMOS','VALIDAR CONTRATOS','ANALIZAR DEPENDENCIAS','EVALUAR IMPACTO','EVALUACIÓN FUNCIONAL',
       'IDENTIFICAR PRODUCTORES','VERIFICAR PROCEDENCIA','COMPLETAR GUARDAS'],
     'Proponer Input Governance si la decisión depende de entradas, vigencia, productores o contratos del objeto. Justificar NONE si la tarea no los requiere. Resolver la fuente y verificar el recibo del mismo objeto antes de alegar cobertura.',
     '["INPUT_GOVERNANCE","INPUT_GOVERNANCE_OBJECT_V1","RULE_REVIEW","PROPOSAL_ONLY","TASK_FAMILY_PAIR","NO_RUNTIME_AUTHORITY","NO_SCREEN_FALLBACK"]',
@@ -132,6 +132,7 @@ BEGIN
  IF v_proposal IS NOT NULL THEN
    v_findings:=v_findings||jsonb_build_array(jsonb_build_object(
      'finding_code','INPUT_GOVERNANCE_PROPOSED','target_type',v_input#>>'{scope,target_type}',
+     'execution_id',v_policy_request->>'execution_id','profile_code',p_profile_code,
      'policy',v_proposal,'candidate_set_sha256',v_policy_request->>'candidate_set_sha256',
      'remediation_action','REVIEW_INPUT_GOVERNANCE_APPLICABILITY',
      'effect_authority',false,'production_authorized',false,'continuation_allowed',true));

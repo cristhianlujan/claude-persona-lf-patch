@@ -19,6 +19,9 @@ WITH subjects(actor,channel) AS (VALUES
  ('source-contract','PERFIL-DATA-ARCHITECT-LF','OPERACIONES','MODULE','IDENTIFICAR PRODUCTORES DE INVENTARIO','LF',true),
  ('functional','PERFIL-PROCESS-ARCHITECT-LF','OPERACIONES','PROCESS','EVALUACIÓN FUNCIONAL DE COMPRAS','SALY',true),
  ('guards','PERFIL-PROCESS-ARCHITECT-LF','OPERACIONES','FLOW','COMPLETAR GUARDAS DE PEDIDOS','LF',true),
+ ('validate-contract','PERFIL-DATA-ARCHITECT-LF','OPERACIONES','API','VALIDAR CONTRATOS DE ENTRADA','SALY',true),
+ ('not-contract','PERFIL-DATA-ARCHITECT-LF','OPERACIONES','API','VALIDAR CONTRATOSX','SALY',false),
+ ('exclude-contract','PERFIL-DATA-ARCHITECT-LF','OPERACIONES','API','NO VALIDAR CONTRATOS','SALY',false),
  ('bad-prefix','PERFIL-PROCESS-ARCHITECT-LF','OPERACIONES','FLOW','NO COMPLETAR GUARDAS','LF',false),
  ('false-match','PERFIL-DATA-ARCHITECT-LF','OPERACIONES','API','REVISAR MARCA VISUAL','SALY',false),
  ('lf','PERFIL-DATA-ARCHITECT-LF','PRODUCTO','MODULE','REVIEW_INPUTS','LF',true),
@@ -82,6 +85,7 @@ BEGIN
       NOT (plan->'skill_candidates' @> jsonb_build_array(jsonb_build_object('skill_code',screen))))
     AND (NOT t.expected OR (
        plan->>'status'='READY' AND proposal->>'target_type'=t.kind
+       AND proposal->>'execution_id'=eid AND proposal->>'profile_code'=t.actor
        AND proposal->>'candidate_set_sha256'=req->>'candidate_set_sha256'
        AND proposal->'policy'=result#>'{selected_policies,0}' AND proposal->'effect_authority'='false'::jsonb
        AND NOT (plan->'skill_candidates' @> jsonb_build_array(jsonb_build_object('skill_code',screen)))

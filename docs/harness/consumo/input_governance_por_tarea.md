@@ -16,9 +16,10 @@ El plan recupera el padre activo de `EJECUCION_PERFIL_LF`. La identidad de perfi
 ## Salida y decisión
 
 1. Leer `content_findings` en `public.lf_profile_execution_plan_for_run_v1` en el paso 40. `INPUT_GOVERNANCE_PROPOSED` conserva tipo, política, competencia coincidente y huella de candidatas. La omisión de una skill incompatible aparece en `selection_receipt.unavailable_skills`.
-2. Consumir `policy_selection_request` del puente nativo. Para la misma ejecución, `lf_profile_policy_selection_finalize_v1` verifica la lista vigente y la decisión argumentada SELECTED o NONE. Una petición alterada o una selección fuera de la lista se rechaza.
-3. Si aplica, verificar la fuente del objeto, la revisión de la capacidad, el vínculo con la operación hija y el recibo independiente del consumidor RULE_REVIEW. Si faltan, conservar la brecha. La propuesta permite continuar el análisis sin acreditar la entrada ni autorizar efectos. La política no sustituye la interfaz de objeto de #8638.
-4. Las pantallas mantienen sus políticas de CONTEXT_PACK y family_reuse_catalog. No agregar los cuatro objetos a ese catálogo. No usar la propuesta como skill_code, ticket ni prueba de ejecución. La selección de una skill de pantalla permanece separada.
+2. Antes del paso 50, la sesión propietaria llama a `scripts.lf_profile_native_context.from_checkpoint` con el cursor real y los recibos seleccionados. La misma lectura autorizada recupera `input_governance_proposal` del paso 40 aprobado del padre, incluso si la decisión de skills fue NONE. La propuesta contiene política, tipo de objeto, huella, acción y límites. Al recibir una propuesta ambigua o cruzada, reconciliar el paso con su emisor. Nunca copiar el hallazgo de otro padre ni aceptar la propuesta desde el cursor.
+3. Contrastar la huella con `policy_selection_request` del puente nativo. Para la misma ejecución, `lf_profile_policy_selection_finalize_v1` verifica la lista vigente y la decisión argumentada SELECTED o NONE. Si el puente devuelve otra lista, recuperar el contexto vigente. Una petición alterada o una selección fuera de la lista se rechaza.
+4. Si aplica, verificar la fuente del objeto, la revisión de la capacidad, el vínculo con la operación hija y el recibo independiente del consumidor RULE_REVIEW. Si faltan, conservar la brecha. La propuesta permite continuar el análisis sin acreditar la entrada ni autorizar efectos. La política no sustituye la interfaz de objeto de #8638.
+5. Las pantallas mantienen sus políticas de CONTEXT_PACK y family_reuse_catalog. No agregar los cuatro objetos a ese catálogo. No usar la propuesta como skill_code, ticket ni prueba de ejecución. La selección de una skill de pantalla permanece separada.
 
 ## Verificación y reversión
 

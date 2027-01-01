@@ -6,7 +6,7 @@ from scripts.lf_profile_evidence_transport import native_context
 
 
 def execution_context(execution, profile, rows, descriptors, lesson, count_tokens,
-                      *, resolve_reuse=None):
+                      *, resolve_reuse=None, _proposal=None):
     """Read authoritative rows again; caller supplies live, permission-scoped resolvers.
 
     rows is the exact admitted snapshot from prepare_step50.
@@ -51,6 +51,8 @@ def execution_context(execution, profile, rows, descriptors, lesson, count_token
     if failures:
         raise ValueError(failures)
     original = {"receipts": receipts}
+    if _proposal is not None:
+        original["input_governance_proposal"] = _proposal
     if not isinstance(descriptors, dict) or any(not descriptors.get(r["skill_code"]) for r in receipts):
         return original
     if not isinstance(lesson, dict) or not all(lesson.get(k) for k in ("codigo", "prevencion", "validacion")):
@@ -90,8 +92,26 @@ def prepare_step50(execution, profile, read_authorized, descriptors, lesson, cou
         r.get("skill_run_id") for r in rows
     ] != expected:
         raise ValueError("Resolve missing, reordered or extra receipts before step 50")
+    # Only the owning Step40 can propose a review. A checkpoint is a cursor,
+    # never a source of decisions, permissions or skill execution receipts.
+    proposals = snapshot.get("ig_proposals", [])
+    proposal = None
+    if proposals != []:
+        if not isinstance(proposals, list) or len(proposals) != 1:
+            raise ValueError("Resolve the unique Step40 Input Governance proposal")
+        item = proposals[0]
+        if (not isinstance(item, dict) or item.get("bound") is not True
+                or item.get("target_type") not in ("MODULE", "PROCESS", "FLOW", "API")
+                or not isinstance(item.get("candidate_set_sha256"), str)
+                or not re.fullmatch("[0-9a-f]{64}", item["candidate_set_sha256"])):
+            raise ValueError("Reconcile the Step40 Input Governance binding before review")
+        proposal = {"policy_code": "LF-IG-OBJECT-REVIEW-V1",
+                    "target_type": item["target_type"],
+                    "candidate_set_sha256": item["candidate_set_sha256"],
+                    "action": "REVIEW_INPUT_GOVERNANCE_APPLICABILITY",
+                    "effect_authority": False, "production_authorized": False}
     rendered = execution_context(execution, profile, rows, descriptors, lesson, count_tokens,
-                                 resolve_reuse=resolve_reuse)
+                                 resolve_reuse=resolve_reuse, _proposal=proposal)
     if snapshot.get("module_resolution"):
         # Preserve transport D and the frozen Step40 scope. Hints confer no authority.
         from scripts.lf_profile_evidence_transport import expand
@@ -133,6 +153,29 @@ def current_selection_sql(execution, profile, required_runs):
           replace(m.codigo,'_',' ')||' '||upper(parent_token)||' '||m.business)
     )
     SELECT e.execution_id, e.target_code AS profile_code,
+           coalesce((
+             SELECT jsonb_agg(jsonb_build_object(
+               'target_type', f->>'target_type',
+               'candidate_set_sha256', f->'candidate_set_sha256',
+               'bound', s.evidence_payload->'skill_selection_closed'='true'::jsonb
+                 AND f->>'execution_id'=e.execution_id AND f->>'profile_code'=e.target_code
+                 AND e.handoff->>'profile_code'=e.target_code
+                 AND e.handoff->'profile_execution_allowed'='true'::jsonb
+                 AND f->>'target_type'=e.handoff#>>'{{scope,target_type}}'
+                 AND f->>'target_type'=s.evidence_payload#>>'{{resolved_scope,target_type}}'
+                 AND f->>'skill_code'='SKILL_SELECTION' AND f->>'status'='SKILL_CONTENT_FINDING'
+                 AND f->>'remediation_action'='REVIEW_INPUT_GOVERNANCE_APPLICABILITY'
+                 AND f->'effect_authority'='false'::jsonb AND f->'production_authorized'='false'::jsonb
+                 AND f#>>'{{policy,policy_code}}'='LF-IG-OBJECT-REVIEW-V1'
+                 AND f#>'{{policy,required}}'='false'::jsonb
+                 AND f#>'{{policy,execution_constraints}}' @>
+                   '["PROPOSAL_ONLY","NO_RUNTIME_AUTHORITY","NO_SCREEN_FALLBACK"]'::jsonb))
+             FROM public.lf_operation_execution_steps s
+             CROSS JOIN LATERAL jsonb_array_elements(
+               nullif(s.evidence_payload->'skill_selection_findings','null'::jsonb)) f
+             WHERE s.execution_id=e.execution_id AND s.step_id='input_validate'
+               AND s.status='STEP_PASS_WITH_EVIDENCE' AND f->>'finding_code'='INPUT_GOVERNANCE_PROPOSED'
+           ), '[]'::jsonb) AS ig_proposals,
            CASE WHEN e.handoff#>>'{{scope,target_type}}'='MODULE'
                  AND e.handoff#>>'{{scope,resolution_status}}'='UNRESOLVED'
              THEN coalesce((SELECT jsonb_build_object(
