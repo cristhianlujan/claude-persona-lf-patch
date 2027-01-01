@@ -163,4 +163,12 @@ INSERT INTO public.lf_operation_contracts VALUES('INGESTA_EMPRESARIAL_SALY','SAL
     subprocess.run([sys.executable,str(Path(__file__).with_name('test_sunat_close_pg17.py'))],
                    check=True,env=close_env,timeout=150)
 
+    # Run only while the identity migration is present; independent fixture database.
+    if list((ROOT/'supabase/migrations').glob('*_lf_saly_sunat_ruc_consolidation_v1.sql')):
+        subprocess.run(['createdb','saly_sunat_identity_ci'],check=True,timeout=30)
+        identity_env=os.environ.copy()
+        identity_env['PGDATABASE']='saly_sunat_identity_ci'
+        subprocess.run([sys.executable,str(Path(__file__).with_name('test_sunat_ruc_identity_pg17.py'))],
+                       check=True,env=identity_env,timeout=90)
+
 if __name__=='__main__': main()
