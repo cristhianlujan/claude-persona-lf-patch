@@ -213,7 +213,7 @@ SELECT jsonb_build_object(
    ),'[]'::jsonb)))
  ELSE '{}'::jsonb END
 FROM input i LEFT JOIN context q ON true;
-$function$
+$function$;
 $ddl$;
   IF encode(sha256(convert_to(pg_get_functiondef(fn),'UTF8')),'hex') IS DISTINCT FROM 'a39d4516f98510363ec5034409d06707b0c2551892b17ff5d7e875b4248743ed' THEN
     RAISE EXCEPTION 'DISCOVERY_READBACK_DRIFT';
