@@ -171,3 +171,129 @@ export async function installProfile(db, parent='fixture') {
     'a876df868ee3a6f371944875e10805d3d28231db822271a891f4ab21ad75da29');
   return {plan,invoke,judge,setScope,pin,query,initial,trustPin,selectorName,pinNames};
 }
+
+// Installed only inside the caller's map savepoint. Restore the published
+// invoker and read-only producer over synthetic metadata, with no Router call.
+export async function installMapProvider(db,parent) {
+  const request='Revisar el mapa AS-IS de LF B2B_CARGAS / UPLOAD_BATCH';
+  const query=async (sql,args=[]) => (await db.query(sql,args)).rows[0].value;
+  const pin=signature=>query("SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') value FROM pg_proc WHERE oid=$1::regprocedure",[signature]);
+  const admission=read('20261219043500_lf_process_flow_map_readonly_admission_v1');
+  const handler=admission.match(/CREATE FUNCTION public\.lf_skill_h_lf_process_flow_map_v1[\s\S]*?END \$handler\$;/)[0];
+  const catalog=admission.slice(admission.indexOf('INSERT INTO public.lf_skill_catalog_v1('),
+    admission.indexOf('INSERT INTO public.lf_skill_selector_policy_v1('));
+  const contract=JSON.parse(admission.match(/'({[^'\n]*"map_scope"[^'\n]*})'::jsonb/)[1]);
+  assert.deepEqual(contract.map_scope,{...map,maximum_rows_per_source:1000});
+  // Three unique deltas from the PG17 baseline to the current prosrc.
+  let invoker=readFileSync(new URL('../nucleo_ci/skill_invoke_live_pg17.sql',import.meta.url),'utf8');
+  const [,oldPolicy,newPolicy]=r09.match(/old text:=\$old\$([\s\S]*?)\$old\$;\s*revised text:=\$new\$([\s\S]*?)\$new\$;/);
+  for (const [anchor,replacement] of [
+    [oldPolicy,newPolicy],
+    ["            'child_execution_id',v_prior.child_execution_id,",
+     "            'child_execution_id',v_prior.child_execution_id,\n            'retired_on_open',private.lf_operation_retired_on_open_v1(v_prior.child_execution_id),"],
+    ["      'output',v_out,'evidence_ref',v_ev,'child_execution_id',v_child,",
+     "      'output',v_out,'evidence_ref',v_ev,'child_execution_id',v_child,\n      'retired_on_open',private.lf_operation_retired_on_open_v1(v_child),"]
+  ]) {
+    assert.equal(invoker.split(anchor).length,2,anchor);
+    invoker=invoker.replace(anchor,replacement);
+  }
+  await db.exec(`
+    ALTER TABLE lf_operation_execution ADD request_sha256 text, ADD created_by_execution_id text;
+    ALTER TABLE lf_skill_invocation_v1 ADD input_sha256 text, ADD child_execution_id text;
+    ALTER TABLE lf_skill_catalog_v1 ADD description text;
+    ALTER TABLE lf_skill_selection_registry_v1 ADD source_kind text;
+    DELETE FROM lf_skill_catalog_v1 WHERE skill_code='${skill}';
+    DELETE FROM lf_skill_selection_registry_v1 WHERE skill_code='${skill}';
+    ${catalog}
+    -- Doubles for upstream admission and unrelated child/write branches.
+    CREATE FUNCTION public.lf_router_profile_execution_handoff_validate_v1(jsonb,text,text) RETURNS jsonb
+      LANGUAGE sql AS $$SELECT jsonb_build_object('valid',(
+        $3='${profile}' AND $1->>'channel'='OPERACIONES' AND $2='${request}'
+        AND $1->>'request_sha256'=encode(sha256(convert_to($2,'UTF8')),'hex')) IS TRUE)$$;
+    CREATE TABLE lf_profile_write_authority_v1(profile_code text,operation_code text,status text);
+    CREATE FUNCTION private.lf_component_handoff_requested_v1(jsonb) RETURNS boolean LANGUAGE sql AS $$SELECT false$$;
+    CREATE FUNCTION private.lf_operation_retired_on_open_v1(text) RETURNS boolean LANGUAGE sql AS $$SELECT false$$;
+    CREATE SCHEMA lf_ops;
+    CREATE TABLE lf_ops.pantallas(module_code text,codigo text,nombre text,descripcion text,estado text,allowed_profiles jsonb);
+    INSERT INTO lf_ops.pantallas VALUES
+      ('B2B_CARGAS','B2B-CARGA-002','Revisión','La mesa de operaciones revisa cada carga antes de su aceptación.','VIGENTE','["REVISOR"]'),
+      ('B2B_CARGAS','B2B-CARGA-001','Envío','El operador registra el lote y lo envía a revisión.','VIGENTE','["OPERADOR"]');
+    CREATE TABLE lf_ops.estados_transiciones(entity_type text,transition_code text,from_state_code text,
+      to_state_code text,action_code text,required_permission_code text,requires_comment boolean,
+      requires_idempotency_key boolean,audit_required boolean,status text);
+    INSERT INTO lf_ops.estados_transiciones VALUES
+      ('UPLOAD_BATCH','B2B-REVISION','EN_REVISION','ACEPTADO','ACEPTAR','REVISAR_CARGA',true,true,true,'VIGENTE'),
+      ('UPLOAD_BATCH','B2B-ENVIO','REGISTRADO','EN_REVISION','ENVIAR','ENVIAR_CARGA',false,true,true,'VIGENTE');
+    ${r09.match(/CREATE FUNCTION private\.lf_r06_bound_subscription_v1[\s\S]*?\$f\$;/)[0]}
+    ${handler}
+    ${invoker}
+  `);
+  assert.equal(await pin('public.lf_skill_invoke_v1(text,text,jsonb)'),
+    '929ce17bf76edfe8901b24e6436e8601baee378b6614356c3b3603674d23db7c');
+  assert.equal(await pin('public.lf_skill_h_lf_process_flow_map_v1(jsonb)'),
+    '0a8d420d629c90b360dd68dded0ad9ef4bacaf8d7de02a87eeb37a5bb6be1334');
+  // Admission binds a different profile. Keep the fixture association for
+  // Process Architect and use only the published applicability contract.
+  await db.query('UPDATE lf_skill_selector_policy_v1 SET applicability_contract=$1::jsonb WHERE profile_code=$2 AND skill_code=$3',
+    [contract,profile,skill]);
+  await db.query(`WITH req AS (SELECT encode(sha256(convert_to($2,'UTF8')),'hex') AS digest)
+    UPDATE lf_operation_execution SET request_sha256=req.digest,
+      manifest=jsonb_build_object('router_profile_handoff',jsonb_build_object(
+        'business','LF','channel','OPERACIONES','literal_request',$2::text,'request_sha256',req.digest,
+        'effect_authority',false),'read_only',true,'no_write',true,'promotion_allowed',false)
+    FROM req WHERE execution_id=$1 AND target_code=$3`,[parent,request,profile]);
+  const {source_ref,source_revision}=(await db.query(`SELECT source_ref,source_revision
+    FROM lf_skill_selection_registry_v1 WHERE skill_code=$1 AND descriptor_status='CURRENT'`,[skill])).rows[0];
+  assert.equal(source_revision,'gitblob:5a7dd4d2bd7b3f52c5a36eb82e530d825e9cd740');
+  const decision={...selection,descriptor_revisions:{[skill]:source_revision},evidence_refs:[source_ref]};
+  // Exercise the published pre-40 branch. Only the upstream scope resolution
+  // is synthetic. No step 40 or selection receipt exists while planning.
+  const spec=r09.match(/CREATE OR REPLACE FUNCTION public\.lf_profile_native_spec_contract_v1[\s\S]*?\$function\$;/)[0];
+  const bridge=source[3].match(/      v_skill_input:=jsonb_build_object\(\s*'execution_id',p_execution_id,[\s\S]*?v_skill_result:=public\.lf_profile_skill_invoke_selected_v1\([\s\S]*?\);/)[0];
+  await db.exec(`
+    DROP FUNCTION public.lf_profile_native_spec_contract_v1(text,text,text);
+    ${spec}
+    ALTER TABLE lf_operation_execution_steps ADD evidence_ref text;
+    CREATE TEMP TABLE map_input AS SELECT execution_id,evidence_payload AS data
+      FROM lf_operation_execution_steps WHERE step_id='input_validate';
+    DELETE FROM lf_operation_execution_steps WHERE step_id='input_validate';
+    INSERT INTO lf_operation_execution_steps(execution_id,step_id,status,step_order,evidence_ref)
+      SELECT execution_id,'profile_source_read','STEP_PASS_WITH_EVIDENCE',30,'fixture://profile-source'
+      FROM map_input;
+    CREATE FUNCTION public.lf_profile_execution_input_validate_v1(text,text,text,jsonb)
+    RETURNS jsonb LANGUAGE sql STABLE AS $input$
+      SELECT data||'{"status":"READY"}'::jsonb FROM pg_temp.map_input
+      WHERE execution_id=$1 AND $2=$4->>'literal_request' AND $3='fixture://profile-source'
+    $input$;
+    CREATE FUNCTION pg_temp.invoke_map(p_execution_id text,v_skill_code text,override_input jsonb)
+    RETURNS jsonb LANGUAGE plpgsql AS $invoke$
+    DECLARE e lf_operation_execution%ROWTYPE; v_handoff jsonb; v_input jsonb;
+            v_skill_input jsonb; v_skill_result jsonb;
+    BEGIN
+      SELECT * INTO STRICT e FROM lf_operation_execution WHERE execution_id=p_execution_id;
+      v_handoff:=e.manifest->'router_profile_handoff';
+      SELECT public.lf_profile_execution_input_validate_v1(p_execution_id,v_handoff->>'literal_request',
+        evidence_ref,v_handoff) INTO STRICT v_input FROM lf_operation_execution_steps
+        WHERE execution_id=p_execution_id AND step_id='profile_source_read';
+      ${bridge.replace('v_skill_result:=','v_skill_input:=v_skill_input||override_input; v_skill_result:=')}
+      RETURN v_skill_result;
+    END $invoke$;
+  `);
+  assert.equal(await query("SELECT public.lf_profile_native_spec_contract_v1($1,$2,'OPERACIONES') value",
+    [profile,skill]),null);
+  const prepareMap=async (scope,choice)=>{
+    assert.equal(await query("SELECT count(*)::int value FROM lf_operation_execution_steps WHERE step_order=40"),0);
+    await db.query("UPDATE map_input SET data=jsonb_set(data,'{resolved_scope}',$1::jsonb)",[scope]);
+    await db.query(`UPDATE lf_operation_execution SET manifest=manifest||
+      jsonb_build_object('executor_mode','GPT_NATIVE')||
+      CASE WHEN $2::jsonb IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('skill_selection_decision',$2::jsonb) END
+      WHERE execution_id=$1`,[parent,choice]);
+  };
+  const invokeMap=(override={})=>query('SELECT pg_temp.invoke_map($1,$2,$3::jsonb) value',[parent,skill,override]);
+  const recordMap=result=>db.query(`INSERT INTO lf_operation_execution_steps
+    (execution_id,step_id,status,evidence_payload,step_order)
+    SELECT execution_id,'input_validate','STEP_PASS_WITH_EVIDENCE',
+      data||jsonb_build_object('skill_execution_receipts',$2::jsonb),40 FROM map_input WHERE execution_id=$1`,
+    [parent,JSON.stringify([{skill_code:skill,result}])]);
+  return {prepareMap,invokeMap,recordMap,decision,request};
+}

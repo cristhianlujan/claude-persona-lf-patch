@@ -1,13 +1,13 @@
-"""Run the pinned skill and the profile's native validator against local, synthetic inputs."""
+"""Consume the server-projected map and validate the isolated Process Architect case."""
 
 import hashlib
 import json
 from pathlib import Path
+import re
 import runpy
 import sys
 
 ROOT = Path(__file__).resolve().parents[3]
-SKILL = ROOT / "skills/lf_process_flow_map"
 PROFILE = ROOT / "profiles/process_architect"
 REPORT = ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"
 ValidationReport = runpy.run_path(str(REPORT))["ValidationReport"]
@@ -25,31 +25,86 @@ def load(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def map_skill(scope, description):
-    fixture = load(SKILL / "fixtures/happy_path/input.json")
-    fixture.update(module_code=scope["module_code"], entity_type=scope["entity_type"])
-    fixture["screens"][0]["descripcion"] = description
-    fixture["transitions"][0]["entity_type"] = fixture["entity_type"]
-    for ref, collection in zip(fixture["source_refs"], ("screens", "transitions"), strict=True):
-        ref["sha256"] = sha(encode(fixture[collection]))
-    execute = runpy.run_path(str(SKILL / "runtime/map.py"))["execute"]
-    result = execute(fixture)
-    report = ValidationReport(["map", "authority", "sources"], name="lf-map")
-    report.check("map", result.get("status") == "MAP_READY_WITH_FINDINGS", "UNEXPECTED_MAP")
-    report.check("authority", result.get("no_write") is True, "WRITE_BOUNDARY")
-    report.check("authority", result.get("production_verified") is False, "PRODUCTION_CLAIM")
-    report.check("sources", result.get("source_refs") == fixture["source_refs"], "SOURCE_DRIFT")
+def nonempty(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def projection_matches(use, evidence, output):
+    """Check the server's reference and text, without choosing a fallback screen."""
+    if not isinstance(use, dict) or not nonempty(use.get("as_is")):
+        return False
+    pin = {key: use[key] for key in ("screen_code", "source_ref", "output_sha256")}
+    if evidence.get("map_use") != pin:
+        return False
+    scope = evidence["map_scope"]
+    collection = "supabase://lf_ops.pantallas?module_code=" + scope["module_code"]
+    transitions = "supabase://lf_ops.estados_transiciones?entity_type=" + scope["entity_type"]
+    if [item["ref"] for item in output["source_refs"]] != [collection, transitions]:
+        return False
+    rows = output["screens"]
+    edges = output["transitions"]
+    limit = scope["maximum_rows_per_source"]
+    if any(not isinstance(items, list) or not 1 <= len(items) <= limit for items in (rows, edges)):
+        return False
+    seen = set()
+    for edge in edges:
+        code = edge["transition_code"]
+        if (not nonempty(code) or code in seen or edge["entity_type"] != scope["entity_type"]
+                or edge["source_ref"] != transitions + "#" + code):
+            return False
+        seen.add(code)
+    if "map_screen_code" not in evidence:
+        return False
+    by_code = {}
+    for row in rows:
+        code = row["screen_code"]
+        if not nonempty(code) or code in by_code or row["source_ref"] != collection + "#" + code:
+            return False
+        by_code[code] = row
+    selected = evidence.get("map_screen_code")
+    if selected is not None or len(rows) == 1:
+        code = pin["screen_code"]
+        if selected is not None and selected != code:
+            return False
+        row = by_code.get(code)
+        return (row is not None and pin["source_ref"] == row["source_ref"]
+                and use["as_is"] == row["description"])
+    # Verify the complete collection in the server's COLLATE "C" order. Only
+    # the returned as_is, never this comparison value, flows into the profile.
+    return (pin["screen_code"] is None and pin["source_ref"] == collection
+            and use["as_is"] == "\n".join(
+                f"{code}: {row['description']}" for code, row in sorted(by_code.items())
+                if nonempty(row.get("description"))))
+
+
+def checked_projection(receipt):
+    report = ValidationReport(["invocation", "authority", "digest", "projection"], name="lf-map")
+    output = receipt.get("output") if isinstance(receipt.get("output"), dict) else {}
+    selection = receipt.get("selection_receipt") if isinstance(receipt.get("selection_receipt"), dict) else {}
+    evidence = selection.get("selection_evidence")
+    use = receipt.get("map_use")
+    run = receipt.get("skill_run_id")
+    digest = use.get("output_sha256") if isinstance(use, dict) else None
+    report.check("invocation", receipt.get("status") == "COMPLETED" and nonempty(run)
+                 and selection.get("skill_code") == "LF_PROCESS_FLOW_MAP"
+                 and nonempty(selection.get("execution_id"))
+                 and selection["execution_id"] == receipt.get("parent_execution_id"), "MAP_INVOCATION_NOT_BOUND")
+    report.check("authority", output.get("status") in ("MAP_READY", "MAP_READY_WITH_FINDINGS")
+                 and output.get("no_write") is True and output.get("production_verified") is False
+                 and receipt.get("effect_authorized", False) is False, "MAP_READ_ONLY_REQUIRED")
+    # This is the PostgreSQL jsonb::text digest, checked by the server. The
+    # pack uses a different encoding for its own resolved-source manifest.
+    report.check("digest", isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest)
+                 and receipt.get("evidence_ref") == f"SKILLRUN:{run}:{digest}", "MAP_OUTPUT_PIN_MISMATCH")
+    report.run_domain("projection", lambda check: check.check(
+        "projection", projection_matches(use, evidence, output), "MAP_USE_NOT_BOUND"))
     report.raise_if_failed()
-    return result
+    return use
 
 
-def consume(receipt):
-    # Consume the actual returned value, never reuse the request or a later snapshot.
-    output = receipt["output"]
-    reference = "supabase://public.lf_skill_invocation_v1/" + receipt["skill_run_id"]
+def process_fixture():
     candidate = load(PROFILE / "examples/good_output.json")
     candidate["business"] = "LF"
-    candidate["process"]["as_is"] = output["screens"][0]["description"]
     # Reuse the graph shape with a separate LF fixture. The original example's
     # business-specific references must never be carried into this case.
     policy_ref = "fixture://LF/loading-policy"
@@ -64,6 +119,15 @@ def consume(receipt):
     candidate["evidence_map"] = [{"source_ref": policy_ref,
                                   "supports": ["process.decisions", "process.transitions",
                                                "process.metrics", "scenarios"]}]
+    return candidate, policy_ref, policy
+
+
+def consume(receipt):
+    use = checked_projection(receipt)
+    output = receipt["output"]
+    reference = "supabase://public.lf_skill_invocation_v1/" + receipt["skill_run_id"]
+    candidate, policy_ref, policy = process_fixture()
+    candidate["process"]["as_is"] = use["as_is"]
     candidate["evidence_map"].append({"source_ref": reference, "supports": ["process.as_is"]})
     candidate["risks"].extend(output["findings"])
     binding = load(PROFILE / "contracts/runtime_binding.json")["canonical_validator"]
@@ -89,8 +153,4 @@ def consume(receipt):
 
 
 if __name__ == "__main__":
-    payload = json.load(sys.stdin)
-    if "receipt" in payload:
-        print(encode(consume(payload["receipt"])))
-    else:
-        print(encode(map_skill(payload["scope"], payload["description"])))
+    print(encode(consume(json.load(sys.stdin)["receipt"])))

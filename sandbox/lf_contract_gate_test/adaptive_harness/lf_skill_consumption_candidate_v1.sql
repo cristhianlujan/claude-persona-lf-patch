@@ -1,3 +1,120 @@
+-- Projection for the process_map deliverable. Reconstruct precisely the two
+-- row sets hashed by lf_skill_h_lf_process_flow_map_v1. Never resolve a
+-- historical invocation by reading a more recent version of the catalogue.
+CREATE FUNCTION private.lf_process_map_use_v1(policy jsonb, screen_code text, result0 jsonb)
+RETURNS jsonb LANGUAGE plpgsql IMMUTABLE SET search_path=pg_catalog AS $map$
+DECLARE
+ screens jsonb:=result0->'screens'; edges jsonb:=result0->'transitions';
+ refs jsonb:=result0->'source_refs';
+ sr text:='supabase://lf_ops.pantallas?module_code='||(policy->>'module_code');
+ er text:='supabase://lf_ops.estados_transiciones?entity_type='||(policy->>'entity_type');
+ snapshot jsonb; selected_code text:=screen_code; description text; ref text:=sr;
+BEGIN
+ IF (result0->>'status' IN ('MAP_READY','MAP_READY_WITH_FINDINGS')
+     AND result0->'no_write'='true'::jsonb AND result0->'production_verified'='false'::jsonb
+     AND jsonb_typeof(screens)='array' AND jsonb_typeof(edges)='array'
+     AND jsonb_typeof(refs)='array' AND refs#>>'{0,ref}'=sr AND refs#>>'{1,ref}'=er
+     AND policy->>'module_code' ~ '[^[:space:]]' AND policy->>'entity_type' ~ '[^[:space:]]'
+     AND jsonb_typeof(policy->'maximum_rows_per_source')='number') IS NOT TRUE
+ THEN RETURN NULL; END IF;
+ IF jsonb_array_length(refs)<>2 OR jsonb_array_length(screens) NOT BETWEEN 1 AND 1000
+    OR jsonb_array_length(edges) NOT BETWEEN 1 AND 1000
+    OR greatest(jsonb_array_length(screens),jsonb_array_length(edges)) >
+       (policy->>'maximum_rows_per_source')::numeric
+ THEN RETURN NULL; END IF;
+
+ SELECT jsonb_agg(jsonb_build_object('codigo',s->'screen_code','nombre',s->'name',
+          'descripcion',s->'description','estado',s->'definition_status',
+          'allowed_profiles',s->'allowed_profiles') ORDER BY s->>'screen_code')
+ INTO snapshot FROM jsonb_array_elements(screens) s
+ HAVING count(DISTINCT s->>'screen_code')=count(*)
+    AND bool_and((jsonb_typeof(s->'screen_code')='string' AND s->>'screen_code' ~ '[^[:space:]]'
+       AND s->>'source_ref'=sr||'#'||(s->>'screen_code')
+       AND s->>'definition_status' ~ '[^[:space:]]' AND s->>'responsible_owner'='NOT_DOCUMENTED'
+       AND jsonb_typeof(s->'allowed_profiles')='array'
+       AND jsonb_typeof(s->'description') IN ('string','null')) IS TRUE);
+ IF snapshot IS NULL OR refs#>>'{0,sha256}' IS DISTINCT FROM
+      encode(sha256(convert_to(snapshot::text,'UTF8')),'hex') THEN RETURN NULL; END IF;
+
+ SELECT jsonb_agg(t-'source_ref' ORDER BY t->>'transition_code')
+ INTO snapshot FROM jsonb_array_elements(edges) t
+ HAVING count(DISTINCT t->>'transition_code')=count(*)
+    AND bool_and((t->'entity_type'=policy->'entity_type'
+       AND t->>'source_ref'=er||'#'||(t->>'transition_code')
+       AND t->>'transition_code' ~ '[^[:space:]]' AND t->>'from_state_code' ~ '[^[:space:]]'
+       AND t->>'to_state_code' ~ '[^[:space:]]' AND t->>'action_code' ~ '[^[:space:]]'
+       AND t->>'status' ~ '[^[:space:]]' AND t ? 'required_permission_code'
+       AND jsonb_typeof(t->'audit_required')='boolean'
+       AND jsonb_typeof(t->'requires_comment')='boolean'
+       AND jsonb_typeof(t->'requires_idempotency_key')='boolean') IS TRUE);
+ IF snapshot IS NULL OR refs#>>'{1,sha256}' IS DISTINCT FROM
+      encode(sha256(convert_to(snapshot::text,'UTF8')),'hex') THEN RETURN NULL; END IF;
+
+ -- A screen request never falls back to a neighbour. For a module the
+ -- descriptions are an inventory, not a screen-to-transition mapping.
+ IF selected_code IS NOT NULL OR jsonb_array_length(screens)=1 THEN
+   SELECT s->>'screen_code',s->>'description',s->>'source_ref'
+   INTO selected_code,description,ref FROM jsonb_array_elements(screens) s
+   WHERE screen_code IS NULL OR s->>'screen_code'=screen_code;
+ ELSE
+   SELECT string_agg((s->>'screen_code')||': '||(s->>'description'),chr(10)
+            ORDER BY (s->>'screen_code') COLLATE "C")
+   INTO description FROM jsonb_array_elements(screens) s WHERE s->>'description' ~ '[^[:space:]]';
+ END IF;
+ IF (description ~ '[^[:space:]]') IS NOT TRUE THEN RETURN NULL; END IF;
+ RETURN jsonb_build_object('as_is',description,'source_ref',ref,'screen_code',selected_code,
+   'output_sha256',encode(sha256(convert_to(result0::text,'UTF8')),'hex'));
+END $map$;
+REVOKE ALL ON FUNCTION private.lf_process_map_use_v1(jsonb,text,jsonb) FROM PUBLIC;
+
+-- The same test protects the proposed step 50 and the persisted 50/70 pair.
+-- The selection and its output are read from the ledger, not the proposal.
+CREATE FUNCTION private.lf_process_map_bound_v1(parent_id text, run_id text, candidate jsonb)
+RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $bound$
+ SELECT EXISTS (
+   SELECT FROM public.lf_skill_invocation_v1 i
+   JOIN public.lf_operation_execution e ON e.execution_id=i.parent_execution_id
+   JOIN public.lf_profile_skill_selection_receipt_v1 c ON c.skill_run_id=i.skill_run_id
+      AND c.parent_execution_id=i.parent_execution_id AND c.skill_code=i.skill_code
+   JOIN public.lf_operation_execution_steps s ON s.execution_id=e.execution_id
+      AND s.step_id='input_validate' AND s.step_order=40 AND s.status='STEP_PASS_WITH_EVIDENCE'
+   CROSS JOIN LATERAL (SELECT c.selection_evidence->'selection_evidence' AS chosen,
+                              s.evidence_payload->'resolved_scope' AS scope0) v
+   CROSS JOIN LATERAL (SELECT private.lf_process_map_use_v1(
+      v.chosen->'map_scope',v.chosen->>'map_screen_code',i.output) AS projection OFFSET 0) u
+   WHERE i.parent_execution_id=parent_id AND i.skill_run_id=run_id AND i.status='COMPLETED'
+     AND i.profile_code=e.target_code AND c.profile_code=e.target_code
+     AND e.operation_code='EJECUCION_PERFIL_LF' AND candidate->>'business'='LF'
+     AND e.manifest#>>'{router_profile_handoff,business}'=candidate->>'business'
+     AND e.manifest#>>'{router_profile_handoff,channel}'=c.channel
+     AND c.selection_evidence @> jsonb_build_object('execution_id',parent_id,'skill_code',i.skill_code,
+          'channel',c.channel,'selection_mode',c.selection_mode)
+     AND c.selection_sha256=encode(sha256(convert_to(c.selection_evidence::text,'UTF8')),'hex')
+     AND (v.chosen->>'map_screen_code') IS NOT DISTINCT FROM (v.scope0->>'resolved_screen_code')
+     AND private.lf_map_scope_match_v1(v.chosen->'map_scope',v.scope0,
+       e.manifest#>>'{router_profile_handoff,literal_request}',c.selection_mode='SEMANTIC_DESCRIPTOR')
+     AND v.chosen->'map_use'=u.projection-'as_is'
+     AND i.evidence_ref='SKILLRUN:'||run_id||':'||(u.projection->>'output_sha256')
+     AND candidate#>'{process,as_is}'=u.projection->'as_is'
+     AND (SELECT count(*)=1 AND bool_and((r->>'skill_code'=i.skill_code
+         AND r#>>'{result,skill_run_id}'=run_id AND r#>>'{result,status}'='COMPLETED' AND r#>>'{result,parent_execution_id}'=parent_id
+         AND r#>'{result,output}'=i.output AND r#>>'{result,evidence_ref}'=i.evidence_ref
+         AND r#>>'{result,selection_mode}'=c.selection_mode
+         AND r#>'{result,selection_receipt}'=c.selection_evidence
+         AND r#>'{result,map_use}'=u.projection) IS TRUE)
+       FROM jsonb_array_elements(CASE
+         WHEN jsonb_typeof(s.evidence_payload->'skill_execution_receipts')='array'
+         THEN s.evidence_payload->'skill_execution_receipts' END) r
+       WHERE r->>'skill_code'=i.skill_code OR r#>>'{result,skill_run_id}'=run_id)
+     AND EXISTS (SELECT FROM jsonb_array_elements(CASE
+       WHEN jsonb_typeof(candidate->'evidence_map')='array' THEN candidate->'evidence_map' END) m
+       WHERE m->>'source_ref' IN (i.evidence_ref,'supabase://public.lf_skill_invocation_v1/'||run_id,
+         'supabase://public/lf_skill_invocation_v1/'||run_id)
+         AND jsonb_typeof(m->'supports')='array' AND m->'supports' ? 'process.as_is')
+ )
+$bound$;
+REVOKE ALL ON FUNCTION private.lf_process_map_bound_v1(text,text,jsonb) FROM PUBLIC;
+
 -- Isolated candidate for an opt-in successor of a profile contract. No writer,
 -- grant, activation or amendment of stored receipts. Keep historical pins.
 -- A prepared review is a structural precheck. Only rereading 70 can return
@@ -93,21 +210,7 @@ BEGIN
  -- A shared subject, nested status, snapshot URI or later render cannot stand
  -- in for material used by an actual conclusion. No free-form value search.
  IF jsonb_typeof(c.selection_evidence#>'{selection_evidence,map_scope}')='object' THEN
-   -- Process Architect evidence_map has no quote key. Compare the mapped
-   -- screen description at the asserted destination, not arbitrary JSON text.
-   IF i.output->>'status' IN ('MAP_READY','MAP_READY_WITH_FINDINGS')
-     AND i.output->'no_write'='true'::jsonb AND i.output->'production_verified'='false'::jsonb
-     AND EXISTS (
-       SELECT FROM jsonb_array_elements(CASE WHEN jsonb_typeof(candidate->'evidence_map')='array'
-         THEN candidate->'evidence_map' END) m
-       WHERE m->>'source_ref'=ANY(sources) AND jsonb_typeof(m->'supports')='array'
-         AND m->'supports' ? 'process.as_is')
-     AND EXISTS (
-       SELECT FROM jsonb_array_elements(CASE WHEN jsonb_typeof(i.output->'screens')='array'
-         THEN i.output->'screens' END) screen
-       WHERE jsonb_typeof(screen->'description')='string' AND screen->>'description' ~ '[^[:space:]]'
-         AND candidate#>'{process,as_is}'=screen->'description'
-         AND screen->>'source_ref'=(i.output#>>'{source_refs,0,ref}')||'#'||(screen->>'screen_code'))
+   IF private.lf_process_map_bound_v1(p_parent_execution_id,p_skill_run_id,candidate)
    THEN supported:='process.as_is'; END IF;
  ELSIF i.output->>'schema_version'='LF_SKILL_NATIVE_REVIEW_OUTPUT_V1'
        AND i.output->>'skill_code'=i.skill_code AND i.output#>>'{result,skill_code}'=i.skill_code

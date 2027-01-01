@@ -26,6 +26,24 @@ CREATE FUNCTION private.lf_map_scope_match_v1(
     )
     AND (NOT scope ? 'module_code' OR scope->'module_code' IN ('null'::jsonb, policy->'module_code'))
     AND (NOT scope ? 'entity_type' OR scope->'entity_type' IN ('null'::jsonb, policy->'entity_type'))
+    -- Check the screen binding before either branch, even when a module
+    -- carries screen evidence and both map keys are already resolved.
+    AND CASE WHEN upper(btrim(scope->>'target_type')) IN ('PANTALLA','SCREEN')
+      OR scope->>'resolved_screen_code' IS NOT NULL
+      OR scope->>'screen_selection_request' IS NOT NULL
+      OR scope->>'screen_selection_result' IS NOT NULL THEN
+        scope->>'resolution_status'='RESOLVED'
+        AND jsonb_typeof(scope->'resolved_screen_code')='string'
+        AND nullif(btrim(scope->>'resolved_screen_code'),'') IS NOT NULL
+        AND scope#>>'{screen_selection_result,decision}'='SELECTED'
+        AND scope#>'{screen_selection_result,selected_screen_code}'=scope->'resolved_screen_code'
+        AND scope#>'{screen_selection_request,literal_request}'=to_jsonb(request_text)
+        AND (SELECT count(*)=1 AND bool_and(screen->'module_code'=policy->'module_code')
+             FROM jsonb_array_elements(CASE
+               WHEN jsonb_typeof(scope#>'{screen_selection_request,candidate_screens}')='array'
+               THEN scope#>'{screen_selection_request,candidate_screens}' ELSE '[]'::jsonb END) screen
+             WHERE screen->'screen_code'=scope->'resolved_screen_code')
+      ELSE true END
     AND (
       (scope->>'resolution_status'='RESOLVED'
        AND scope->>'module_code'=module AND scope->>'entity_type'=entity)
@@ -39,17 +57,7 @@ CREATE FUNCTION private.lf_map_scope_match_v1(
            AND scope->>'resolution_status' IN ('UNRESOLVED','RESOLVED')
            AND hint IN (ARRAY[upper(module),upper(entity)], ARRAY['LF',upper(module),upper(entity)]))
           OR
-          (scope->>'target_type'='PANTALLA' AND scope->>'resolution_status'='RESOLVED'
-           AND upper(module)=ANY(words)
-           AND scope#>>'{screen_selection_result,decision}'='SELECTED'
-           AND nullif(btrim(scope->>'resolved_screen_code'),'')=scope#>>'{screen_selection_result,selected_screen_code}'
-           AND scope#>>'{screen_selection_request,literal_request}'=request_text
-           AND EXISTS (
-             SELECT FROM jsonb_array_elements(CASE
-               WHEN jsonb_typeof(scope#>'{screen_selection_request,candidate_screens}')='array'
-               THEN scope#>'{screen_selection_request,candidate_screens}' ELSE '[]'::jsonb END) screen
-             WHERE screen->>'screen_code'=scope->>'resolved_screen_code'
-               AND screen->>'module_code'=module))
+          (upper(btrim(scope->>'target_type')) IN ('PANTALLA','SCREEN') AND upper(module)=ANY(words))
         )
       )
     )
@@ -147,11 +155,15 @@ BEGIN
     [$o$ -- Projection only:$o$,
      $n$ -- Bind the policy used by the plan to the existing hashed receipt.
  SELECT coalesce(jsonb_agg(CASE WHEN skill ? 'map_scope'
-   THEN jsonb_set(skill,'{selection_evidence,map_scope}',skill->'map_scope') ELSE skill END ORDER BY ord),
+   THEN jsonb_set(skill,'{selection_evidence}',skill->'selection_evidence'||jsonb_build_object(
+     'map_scope',skill->'map_scope','map_screen_code',v_input#>'{scope,resolved_screen_code}'))
+   ELSE skill END ORDER BY ord),
    '[]'::jsonb) INTO v_selected
  FROM jsonb_array_elements(v_selected) WITH ORDINALITY AS s(skill,ord);
  SELECT coalesce(jsonb_agg(CASE WHEN skill ? 'map_scope'
-   THEN jsonb_set(skill,'{selection_evidence,map_scope}',skill->'map_scope') ELSE skill END ORDER BY ord),
+   THEN jsonb_set(skill,'{selection_evidence}',skill->'selection_evidence'||jsonb_build_object(
+     'map_scope',skill->'map_scope','map_screen_code',v_input#>'{scope,resolved_screen_code}'))
+   ELSE skill END ORDER BY ord),
    '[]'::jsonb) INTO v_required
  FROM jsonb_array_elements(v_required) WITH ORDINALITY AS s(skill,ord);
  -- Projection only:$n$]

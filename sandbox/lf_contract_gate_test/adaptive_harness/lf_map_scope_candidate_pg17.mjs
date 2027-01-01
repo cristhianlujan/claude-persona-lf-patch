@@ -50,6 +50,28 @@ const invalid=[
   [matched,request,{...selection,evidence_refs:[{...byPurpose.evidence_refs[0],source_revision:'stale'}]}],
   [matched,request,{...selection,descriptor_revisions:{[skill]:'old'}}]
 ];
+// The full module/entity pair cannot override a conflicting screen binding.
+// Additional screens in the catalog are fine, duplicate identities are not.
+const screenLiteral='Revisar el flujo de esta pantalla.';
+const [chosen]=screenScope.screen_selection_request.candidate_screens;
+const foreign={...chosen,module_code:'OTRO_MODULO'};
+const resolvedScreen={...screenScope,...map,screen_selection_request:{
+  literal_request:screenLiteral,candidate_screens:[chosen,{...foreign,screen_code:'OTRA-001'}]}};
+const rejectedScreens=['PANTALLA','SCREEN'].flatMap(target_type=>{
+  const bound={...resolvedScreen,target_type};
+  return [
+    {...matched,target_type},
+    {...bound,resolved_screen_code:'OTRA-001'},
+    {...bound,screen_selection_result:{...bound.screen_selection_result,decision:'AMBIGUOUS'}},
+    {...bound,screen_selection_request:{...bound.screen_selection_request,literal_request:'Otro pedido'}},
+    ...[[foreign],[chosen,foreign],[chosen,chosen],[],{}].map(candidate_screens=>
+      ({...bound,screen_selection_request:{literal_request:screenLiteral,candidate_screens}}))
+  ];
+}).concat([
+  {...matched,resolved_screen_code:'AJENA-001'},
+  {...resolvedScreen,target_type:'MODULE',resolved_screen_code:'AJENA-001'},
+  {...resolvedScreen,target_type:'MODULE',screen_selection_request:{literal_request:screenLiteral,candidate_screens:[foreign]}}
+]);
 const setRequest=literal=>db.query("update lf_operation_execution set manifest=jsonb_set(manifest,'{router_profile_handoff,literal_request}',to_jsonb($1::text)) where execution_id='fixture'",[literal]);
 const scenario=async action=>{
   await db.exec('SAVEPOINT scenario');
@@ -156,6 +178,32 @@ try {
     assert.equal(await query('select count(*)::int value from lf_skill_invocation_v1'),0);
     assert.equal(await query('select count(*)::int value from lf_profile_skill_selection_receipt_v1'),0);
   });
+  for (const scope of rejectedScreens) await scenario(async()=>{
+    await setRequest(screenLiteral);
+    await setScope(scope);
+    assert.equal((await plan(null)).skill_selection_status,'SKILL_SELECTION_PENDING_FINDING',JSON.stringify(scope));
+    assert.equal((await invoke(null)).blocking_code,'SKILL_NOT_SELECTED_BY_DB_POLICY');
+    assert.equal((await invoke(selection)).blocking_code,'SKILL_APPLICABILITY_NOT_ATTESTED');
+    assert.equal(await query('select count(*)::int value from lf_skill_invocation_v1'),0);
+    assert.equal(await query('select count(*)::int value from lf_profile_skill_selection_receipt_v1'),0);
+  });
+  for (const target_type of ['PANTALLA','SCREEN']) {
+    for (const decision of [null,selection]) await scenario(async()=>{
+      await setRequest(screenLiteral);
+      await setScope({...resolvedScreen,target_type});
+      const result=await invoke(decision);
+      assert.equal(result.status,'COMPLETED');
+      assert.equal(result.selection_mode,decision?'SEMANTIC_DESCRIPTOR':'DETERMINISTIC_INPUT_UNIQUE');
+    });
+    await scenario(async()=>{
+      await setRequest(request);
+      await setScope({...screenScope,target_type,screen_selection_request:{
+        literal_request:request,candidate_screens:[chosen,foreign]}});
+      assert.equal((await invoke(selection)).blocking_code,'SKILL_APPLICABILITY_NOT_ATTESTED');
+      await setScope({...screenScope,target_type});
+      assert.equal((await invoke(selection)).status,'COMPLETED');
+    });
+  }
   for (const [scope,literal,decision,channel] of legit) await scenario(async()=>{
     await setRequest(literal);
     await setScope(scope);
@@ -210,7 +258,7 @@ try {
   assert.equal(await query('select count(*)::int value from lf_skill_invocation_v1'),0);
   await db.exec('ROLLBACK');
   console.log('LF_MAP_SCOPE_CANDIDATE_PG17_PASS',JSON.stringify({wrong:wrong.length,explicit:legit.length,
-    invalid:invalid.length,subscriptions:subscriptions.length,channels:24,scopePin,selector:nextSelector,trust:nextTrust,rollback:true}));
+    invalid:invalid.length,rejectedScreens:rejectedScreens.length,subscriptions:subscriptions.length,channels:24,scopePin,selector:nextSelector,trust:nextTrust,rollback:true}));
 } catch(error) {
   console.error(error.stack,error.where,error.detail);
   process.exitCode=1;

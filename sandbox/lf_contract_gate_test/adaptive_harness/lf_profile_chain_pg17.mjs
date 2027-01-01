@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL,fileURLToPath} from 'node:url';
-import {installProfile,matched,profile,selection,skill,review} from './lf_profile_chain_fixture_pg17.mjs';
+import {installProfile,installMapProvider,matched,profile,selection,skill,review} from './lf_profile_chain_fixture_pg17.mjs';
 import {qualifyConsumption} from './lf_skill_consumption_profiles_pg17.mjs';
 import {installD06,checkD06,candidateRevision} from './lf_d06_revision_pg17.mjs';
 
@@ -45,22 +45,99 @@ try {
     for (const choice of [null,selection]) assert.equal((await invoke(choice)).status,'BLOCKED');
     assert.equal(await query('SELECT count(*)::int value FROM lf_skill_invocation_v1'),0);
   }
-  for (const [mode,scope,choice,description] of [
-    ['auto',matched,null,'Todo lote recibido se deriva a revisión manual antes de decidir su aceptación.'],
-    ['explicit',{target_type:'MODULE',resolution_status:'UNRESOLVED',target_hint:'B2B_CARGAS / UPLOAD_BATCH'},selection,
-      'Actualmente la mesa de operaciones revisa cada carga antes de su aceptación.']
+  // Use the published catalog, invoker, handler and two synthetic source
+  // tables only for this flow. Preserve the earlier D06 and other profiles.
+  await db.exec('SAVEPOINT map_provider');
+  const {prepareMap,invokeMap,recordMap,decision,request}=await installMapProvider(db,parent);
+  const screen=(code,module_code=matched.module_code)=>({
+    target_type:'PANTALLA',resolution_status:'RESOLVED',resolved_screen_code:code,
+    screen_selection_request:{literal_request:request,candidate_screens:[{screen_code:code,module_code}]},
+    screen_selection_result:{decision:'SELECTED',selected_screen_code:code}
+  });
+  const first='B2B-CARGA-001',second='B2B-CARGA-002';
+  const summary='B2B-CARGA-001: El operador registra el lote y lo envía a revisión.\n'+
+    'B2B-CARGA-002: La mesa de operaciones revisa cada carga antes de su aceptación.';
+  const correct='La mesa de operaciones revisa cada carga antes de su aceptación.';
+  const guard50=payload=>query("SELECT public.lf_profile_execution_trust_validation_v2($1,'execute_profile',$2::jsonb) value",[parent,payload]);
+  const project=(policy,code,data)=>query(
+    "SELECT private.lf_process_map_use_v1($1::jsonb,$2,$3::jsonb) value",[policy,code,data]);
+  const counts=()=>query(`SELECT jsonb_build_array((SELECT count(*) FROM lf_skill_invocation_v1),
+      (SELECT count(*) FROM lf_profile_skill_selection_receipt_v1)) value`);
+  const refused=[],unbound=[];
+  for (const [name,scope,choice,change,code] of [
+    ['foreign-auto',{...matched,...screen(second,'OTHER')},null,'','SKILL_NOT_SELECTED_BY_DB_POLICY'],
+    ['foreign-explicit',{...matched,...screen(second,'OTHER')},decision,'','SKILL_APPLICABILITY_NOT_ATTESTED'],
+    ['screen-absent',screen(second),decision,"DELETE FROM lf_ops.pantallas WHERE codigo='B2B-CARGA-002'",'MAP_OUTPUT_NOT_BOUND'],
+    ['missing-description',screen(second),decision,"UPDATE lf_ops.pantallas SET descripcion=' ' WHERE codigo='B2B-CARGA-002'",'MAP_OUTPUT_NOT_BOUND'],
+    ['duplicate',screen(second),decision,"INSERT INTO lf_ops.pantallas SELECT * FROM lf_ops.pantallas WHERE codigo='B2B-CARGA-002'",'MAP_SOURCE_ROW_INVALID'],
+    ['no-transitions',matched,null,'DELETE FROM lf_ops.estados_transiciones','MAP_SOURCE_UNAVAILABLE_OR_BOUND'],
+    ['contradictory-input',screen(second),decision,'','SKILL_APPLICABILITY_NOT_ATTESTED'],
+    ['contradictory-parent',screen(second),decision,`UPDATE lf_operation_execution SET manifest=jsonb_set(
+       manifest,'{router_profile_handoff,scope}','{"resolved_screen_code":"B2B-CARGA-001"}')`,'SKILL_APPLICABILITY_NOT_ATTESTED']
+  ]) {
+    await db.exec('SAVEPOINT invalid_map');
+    await prepareMap(scope,choice);
+    if (change) await db.exec(change);
+    const blocked=await invokeMap(name==='contradictory-input'?{pantalla_codigo:first}:{});
+    assert.equal(blocked.status,'BLOCKED',name+JSON.stringify(blocked));
+    assert.equal(blocked.blocking_code,code,name);
+    assert.equal((await counts())[1],0);
+    assert.equal(await query("SELECT count(*)::int value FROM lf_skill_invocation_v1 WHERE status='COMPLETED'"),0);
+    refused.push({name,code});
+    await db.exec('ROLLBACK TO invalid_map; RELEASE invalid_map');
+  }
+  for (const [mode,scope,choice,expected] of [
+    ['screen-explicit',screen(second),decision,correct],
+    ['screen-auto',{...matched,...screen(second)},null,correct],
+    ['module-auto',matched,null,summary],
+    ['module-explicit',{target_type:'MODULE',resolution_status:'UNRESOLVED',target_hint:'B2B_CARGAS / UPLOAD_BATCH'},decision,summary],
+    ['single-screen-module',matched,null,correct]
   ]) {
     await db.exec('SAVEPOINT scenario');
-    await setScope(scope);
+    if (mode==='single-screen-module') await db.exec("DELETE FROM lf_ops.pantallas WHERE codigo='B2B-CARGA-001'");
+    await prepareMap(scope,choice);
     const selected=(await plan(choice)).skills;
     assert.deepEqual(selected.map(s=>s.skill_code),[skill]);
-    const mapped=runPack({scope:selected[0].selection_evidence.map_scope,description});
-    await db.query('INSERT INTO fixture_provider VALUES ($1::jsonb)',[mapped]);
-    const result=await invoke(choice);
-    assert.equal(result.status,'COMPLETED');
-    assert.deepEqual(result.output,mapped);
-    const run=result.skill_run_id;
-    await input([{skill_code:skill,result}]);
+    const result=await invokeMap();
+    assert.equal(result.status,'COMPLETED',JSON.stringify(result));
+    const mapped=result.output,run=result.skill_run_id,use=result.map_use;
+    assert.equal(use.as_is,expected);
+    assert.equal(use.screen_code,expected===summary?null:second);
+    const chosen=result.selection_receipt.selection_evidence;
+    assert.equal(chosen.map_screen_code,scope.resolved_screen_code??null);
+    assert.deepEqual(chosen.map_scope,selected[0].selection_evidence.map_scope);
+    const projectMap=o=>project(chosen.map_scope,chosen.map_screen_code,o);
+    const reordered=structuredClone(mapped);
+    reordered.screens.reverse();
+    reordered.transitions.reverse();
+    assert.equal((await projectMap(reordered)).as_is,expected);
+    assert.equal(use.output_sha256,await digest(mapped));
+    assert.equal((await projectMap(reordered)).output_sha256,await digest(reordered));
+    if (mode==='screen-explicit') {
+      for (const [name,mutate] of [
+        ['foreign-module',m=>{m.source_refs[0].ref='supabase://lf_ops.pantallas?module_code=OTHER';
+            for(const s of m.screens) s.source_ref=m.source_refs[0].ref+'#'+s.screen_code;}],
+        ['foreign-entity',m=>{m.transitions[1].entity_type='OTHER';}],
+        ['altered-screen',m=>{m.screens[1].description='Descripción sustituida.';}],
+        ['altered-transition',m=>{m.transitions[0].audit_required=false;}],
+        ['foreign-screen-source',m=>{m.screens[1].source_ref=m.screens[0].source_ref;}],
+        ['bad-digest',m=>{m.source_refs[1].sha256='f'.repeat(64);}],
+        ['duplicate-code',m=>{m.screens.push(m.screens[1]);}]
+      ]) {
+        const changed=structuredClone(mapped); mutate(changed);
+        assert.equal(await projectMap(changed),null,name);
+        refused.push({name,code:'MAP_OUTPUT_NOT_BOUND'});
+      }
+    }
+    // A later catalogue update may neither rewrite nor replace this receipt.
+    await db.exec("UPDATE lf_ops.pantallas SET descripcion='Cambio posterior' WHERE codigo='B2B-CARGA-002'");
+    const replay=await invokeMap();
+    assert.equal(replay.replay,true);
+    assert.equal(replay.skill_run_id,run);
+    assert.deepEqual(replay.map_use,use);
+    assert.deepEqual(replay.output,mapped);
+    assert.deepEqual(await counts(),[1,1]);
+    await recordMap(result);
     const enter=await d06();
     assert.equal(enter.decision,'PRESERVE',JSON.stringify(enter));
     assert.equal(enter.effect_authority,false);
@@ -71,25 +148,56 @@ try {
     const {candidate,native,missing_source}=runPack({receipt:result});
     assert.equal(native.status,'PASS');
     assert.equal(missing_source,'FAIL');
-    assert.equal(candidate.process.as_is,description);
+    assert.equal(candidate.process.as_is,expected);
     const hash=await digest(candidate);
     const payload={profile_output:candidate,raw_output_sha256:hash,candidate_digest:'sha256:'+hash};
     const refs=['fixture://scope',result.evidence_ref];
-    // Keep the right invocation, same graph and a fresh matching 50/70 hash.
-    // A statement from a different snapshot must still be refused.
-    for (const [path,change] of [
-      ['OUTPUT_USE_50_NOT_BOUND',p=>{p.process.as_is='Descripción observada en otra consulta.';}],
-      ['OUTPUT_USE_50_NOT_BOUND',p=>{p.process.as_is=mapped.screens[0].definition_status;}],
-      ['OUTPUT_USE_50_NOT_BOUND',p=>{p.evidence_map.at(-1).source_ref='fixture://other';}]
+    const approval=await guard50(payload);
+    assert.equal(approval.valid,true,JSON.stringify(approval));
+    // Try the other screen with a fresh matching 50/70 digest. Also test
+    // replacing the resolved scope after the invocation without changing 50.
+    if (mode==='screen-explicit') {
+      for (const [name,alter] of [
+        ['scope-drift',()=>setScope(screen(first))],
+        ['receipt-omission',async ()=>{
+          await input([]);
+          await db.query('DELETE FROM lf_profile_skill_selection_receipt_v1 WHERE skill_run_id=$1',[run]);
+        }],
+        ['receipt-duplication',()=>input([{skill_code:skill,result},{skill_code:skill,result}])],
+        ['receipt-substitution',()=>input([{skill_code:skill,result:{...result,map_use:{...use,screen_code:first}}}])]
+      ]) {
+        await db.exec('SAVEPOINT evidence_drift');
+        await alter();
+        assert.equal((await guard50(payload)).valid,false,name);
+        await insert(50,'execute_profile',payload);
+        assert.equal((await judge(review(refs,hash))).valid,false,name);
+        assert.equal((await read(run,review(refs,hash))).status,'BLOCKED',name);
+        unbound.push({mode,name});
+        await db.exec('ROLLBACK TO evidence_drift; RELEASE evidence_drift');
+      }
+    }
+    for (const [name,change] of [
+      ['unrelated',p=>{p.process.as_is='Descripción observada en otra consulta.';}],
+      ['context-only',p=>{p.process.as_is=mapped.screens[0].definition_status;}],
+      ['wrong-source',p=>{p.evidence_map.at(-1).source_ref='fixture://other';}],
+      ...(!mode.startsWith('single')?[['first-screen',p=>{
+        p.process.as_is=mapped.screens.find(s=>s.screen_code===first).description;
+      }]]:[])
     ]) {
       await db.exec('SAVEPOINT counterexample');
       const other=structuredClone(candidate);
       change(other);
       const changed=await digest(other);
-      await insert(50,'execute_profile',{profile_output:other,raw_output_sha256:changed,candidate_digest:'sha256:'+changed});
+      const altered={profile_output:other,raw_output_sha256:changed,candidate_digest:'sha256:'+changed};
+      const rejected=await guard50(altered);
+      assert.equal(rejected.valid,false);
+      assert.ok(rejected.details.hard_fails.includes('MAP_OUTPUT_USE_50_NOT_BOUND'));
+      // Bypass the first check in this savepoint to exercise the second one.
+      await insert(50,'execute_profile',altered);
       const proposed=review(refs,changed);
-      assert.ok((await read(run,proposed)).findings.includes(path));
+      assert.ok((await read(run,proposed)).findings.includes('OUTPUT_USE_50_NOT_BOUND'));
       assert.equal((await judge(proposed)).valid,false);
+      unbound.push({mode,name});
       await db.exec('ROLLBACK TO counterexample; RELEASE counterexample');
     }
     await insert(50,'execute_profile',payload);
@@ -110,19 +218,24 @@ try {
     const rows=Object.values(await query("SELECT private.lf_profile_reviewed_execution_evidence_v1('reviewer',$1::jsonb) value",[{resolved_scope:parent}]));
     assert.deepEqual(rows.map(r=>r.step_order).sort(),[50,70]);
     assert.ok(rows.every(r=>r.candidate_sha256===hash));
-    results.push({mode,native_sha256:native.raw_output_sha256,...linked});
+    results.push({mode,screen_code:use.screen_code,source_ref:use.source_ref,as_is:use.as_is,replay:true,native_sha256:native.raw_output_sha256,...linked});
     await db.exec('ROLLBACK TO scenario; RELEASE scenario');
   }
-  assert.notEqual(results[0].output_sha256,results[1].output_sha256);
-  assert.notEqual(results[0].candidate_sha256,results[1].candidate_sha256);
+  assert.equal(results[0].output_sha256,results[1].output_sha256);
+  assert.equal(results[0].as_is,results[1].as_is);
+  assert.notEqual(results[0].as_is,results[2].as_is);
+  assert.notEqual(results[2].output_sha256,results[4].output_sha256);
+  await db.exec('ROLLBACK TO map_provider; RELEASE map_provider');
+  assert.equal(await query("SELECT to_regprocedure('public.lf_skill_h_lf_process_flow_map_v1(jsonb)') value"),null);
   const attribution=await qualifyConsumption(db,{query,judge},parent);
   await db.exec('ROLLBACK TO before_candidate');
   assert.equal(await pin(selectorName),initial);
+  assert.equal(await pin(pinNames.invoke),'2b42adbcfe9368384198b80f462a7b7be3b974c8fc346af6a75c89ae27fb130b');
   assert.equal(await pin(pinNames.trust),trustPin);
   assert.equal(await query('SELECT count(*)::int value FROM lf_skill_invocation_v1'),0);
   assert.equal(await query("SELECT to_regprocedure('private.lf_profile_skill_consumption_v1(text,text,jsonb)') value"),null);
   await db.exec('ROLLBACK');
-  console.log('LF_PROFILE_CHAIN_PG17_PASS',JSON.stringify({candidateRevision,d06Regression,attribution,results,rollback:true}));
+  console.log('LF_PROFILE_CHAIN_PG17_PASS',JSON.stringify({candidateRevision,d06Regression,attribution,results,refused,unbound,rollback:true}));
 } catch (err) {
   console.error(err.stack,err.where||'');
   process.exitCode=1;
