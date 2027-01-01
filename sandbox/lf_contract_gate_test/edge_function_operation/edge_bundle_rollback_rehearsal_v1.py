@@ -101,22 +101,115 @@ def validate_manifests(current: dict[str, bytes],
             raise CanaryBlocked("R17_INDEX_ENTRYPOINT_DRIFT")
 
 
-def state(directory: Path) -> dict[str, str]:
-    names = [p.name for p in directory.iterdir()]
-    if any(n not in RUNTIME_FILES for n in names):
-        raise CanaryBlocked("R17_UNDECLARED_TEMP_FILE")
-    if any(p.is_symlink() or not p.is_file() for p in directory.iterdir()):
-        raise CanaryBlocked("R17_TEMP_NONREGULAR_FILE")
-    return {name: sha256((directory / name).read_bytes()) for name in sorted(names)}
+VALIDATOR = "input-governance-validator-v1"
+ENTRY = VALIDATOR + "/index.ts"
+GUARD = "_shared/lf_ig_transport_guard_v1.ts"
+HELPER = "_shared/lf_ig_object_contract_v1.ts"
+PREIMAGE = (ENTRY, VALIDATOR + "/deno.json", GUARD)
+VALIDATOR_FILES = (*PREIMAGE, HELPER)
 
 
-def apply_bundle(directory: Path, bundle: dict[str, bytes]) -> int:
+def _git(*args: str) -> bytes:
+    try:
+        return subprocess.run(["git", *args], check=True, timeout=15,
+                              capture_output=True).stdout
+    except (subprocess.SubprocessError, OSError):
+        raise CanaryBlocked("R17_VALIDATOR_TREE_UNAVAILABLE") from None
+
+
+def rehearse_validator(source_tree: str, rollback_tree: str) -> dict:
+    """Local files only. The caller must independently pin both Git trees."""
+    validation = Path(__file__).resolve().parents[1] / "transversal_assets" / "validation_report"
+    sys.path.insert(0, str(validation))
+    try:
+        from validation_report import ValidationReport
+    finally:
+        sys.path.pop(0)
+
+    report = ValidationReport(("source", "rollback", "scope", "consumer"), name="ig-r17")
+    prefix = "supabase/functions/"
+    current, rollback = {}, {}
+
+    def read(domain, tree, files, bundle):
+        if not report.check(domain, isinstance(tree, str) and SHA40.fullmatch(tree),
+                            "R17_TREE_PIN_INVALID"):
+            return
+        if not report.check(domain, _git("cat-file", "-t", tree) == b"tree\n",
+                            "R17_TREE_REQUIRED"):
+            return
+        manifest = _git("ls-tree", "-r", tree, "--", prefix + VALIDATOR + "/",
+                        prefix + GUARD, prefix + HELPER).decode().splitlines()
+        report.check(domain, sorted(line.split("\t")[1] for line in manifest)
+                     == sorted(prefix + name for name in files), "R17_FILE_SET_DRIFT")
+        report.check(domain, all(line.startswith("100644 blob ") for line in manifest),
+                     "R17_NONREGULAR_BLOB")
+        for name in files:
+            blob = _git("cat-file", "blob", tree + ":" + prefix + name)
+            report.check(domain, bool(blob), "R17_EMPTY_BLOB", name)
+            bundle[name] = blob
+
+    report.run_domain("source", lambda _: read("source", source_tree, VALIDATOR_FILES, current))
+    report.run_domain("rollback", lambda _: read("rollback", rollback_tree, PREIMAGE, rollback))
+
+    def scope(r):
+        if not r.check("scope", set(current) == set(VALIDATOR_FILES) and
+                       set(rollback) == set(PREIMAGE), "R17_MISSING_PREIMAGE"):
+            return
+        delta = _git("diff", "--no-renames", "--name-only", rollback_tree, source_tree,
+                     "--", prefix).decode().splitlines()
+        r.check("scope", sorted(delta) == sorted((prefix + ENTRY, prefix + HELPER)),
+                "R17_OTHER_FUNCTION_DELTA")
+        clients = _git("grep", "-l", "-F", Path(HELPER).stem, source_tree,
+                       "--", prefix).decode().splitlines()
+        r.check("scope", clients == [source_tree + ":" + prefix + ENTRY],
+                "R17_HELPER_NOT_EXCLUSIVE")
+
+    report.run_domain("scope", scope)
+    report.check("consumer", b'from "../_shared/lf_ig_object_contract_v1.ts"' in
+                 current.get(ENTRY, b""), "R17_HELPER_IMPORT_MISSING")
+    report.check("consumer", b'from "./lf_ig_transport_guard_v1.ts"' in
+                 current.get(HELPER, b""), "R17_GUARD_IMPORT_MISSING")
+    report.raise_if_failed()
+    return {
+        "target": VALIDATOR, "source_tree": source_tree, "rollback_tree": rollback_tree,
+        "operation_code": OPERATION, "method": "LOCAL_EPHEMERAL_FILE_ONLY",
+        "provider_deployment_executed": False, "provider_rollback_executed": False,
+        "provider_idempotency_executed": False, "operation_effect_guard_reserved": False,
+        "r17_verdict": "PARTIAL_NOT_AUTHORIZED",
+        **_rehearse(current, rollback, validator=True),
+    }
+
+
+def state(directory: Path, *, validator=False) -> dict[str, str]:
+    files = VALIDATOR_FILES if validator else RUNTIME_FILES
+    parents = {Path(name).parent for name in files}
+    result = {}
+    for path in directory.rglob("*"):
+        name = path.relative_to(directory)
+        if path.is_symlink():
+            raise CanaryBlocked("R17_TEMP_NONREGULAR_FILE")
+        if name in parents and path.is_dir():
+            continue
+        if str(name) not in files:
+            raise CanaryBlocked("R17_UNDECLARED_TEMP_FILE")
+        if not path.is_file():
+            raise CanaryBlocked("R17_TEMP_NONREGULAR_FILE")
+        result[str(name)] = sha256(path.read_bytes())
+    return dict(sorted(result.items()))
+
+
+def apply_bundle(directory: Path, bundle: dict[str, bytes], *, validator=False) -> int:
     """Idempotent local target reconciliation. Return count of actual file changes."""
-    if not set(bundle).issubset(RUNTIME_FILES):
+    files = VALIDATOR_FILES if validator else RUNTIME_FILES
+    if not set(bundle).issubset(files):
         raise CanaryBlocked("R17_BUNDLE_TARGET_ESCAPE")
     changes = 0
-    for name in RUNTIME_FILES:
+    for name in files:
         path = directory / name
+        if path.parent.is_symlink() or directory.is_symlink():
+            raise CanaryBlocked("R17_UNSAFE_TEMP_PATH")
+        if validator:
+            path.parent.mkdir(exist_ok=True)
         if path.is_symlink() or (path.exists() and not path.is_file()):
             raise CanaryBlocked("R17_UNSAFE_TEMP_PATH")
         if name not in bundle:
@@ -131,27 +224,31 @@ def apply_bundle(directory: Path, bundle: dict[str, bytes]) -> int:
 
 def rehearse(current: dict[str, bytes], rollback: dict[str, bytes]) -> dict:
     validate_manifests(current, rollback)
+    return _rehearse(current, rollback, validator=False)
+
+
+def _rehearse(current, rollback, *, validator: bool) -> dict:
     with tempfile.TemporaryDirectory(prefix="lf-m105-r17-offline-") as tmp:
         directory = Path(tmp)
-        baseline_first = apply_bundle(directory, rollback)
-        initial = state(directory)
+        baseline_first = apply_bundle(directory, rollback, validator=validator)
+        initial = state(directory, validator=validator)
         expected_rollback = {n: sha256(data) for n, data in sorted(rollback.items())}
         expected_current = {n: sha256(data) for n, data in sorted(current.items())}
         if initial != expected_rollback:
             raise CanaryBlocked("R17_ROLLBACK_PREIMAGE_MISMATCH")
 
-        first_forward = apply_bundle(directory, current)
-        if state(directory) != expected_current:
+        first_forward = apply_bundle(directory, current, validator=validator)
+        if state(directory, validator=validator) != expected_current:
             raise CanaryBlocked("R17_LOCAL_FORWARD_PARITY_FAIL")
-        second_forward = apply_bundle(directory, current)
-        if second_forward != 0 or state(directory) != expected_current:
+        second_forward = apply_bundle(directory, current, validator=validator)
+        if second_forward != 0 or state(directory, validator=validator) != expected_current:
             raise CanaryBlocked("R17_LOCAL_FORWARD_REPLAY_NOT_IDEMPOTENT")
 
-        first_restore = apply_bundle(directory, rollback)
-        if state(directory) != initial:
+        first_restore = apply_bundle(directory, rollback, validator=validator)
+        if state(directory, validator=validator) != initial:
             raise CanaryBlocked("R17_LOCAL_ROLLBACK_PARITY_FAIL")
-        second_restore = apply_bundle(directory, rollback)
-        if second_restore != 0 or state(directory) != initial:
+        second_restore = apply_bundle(directory, rollback, validator=validator)
+        if second_restore != 0 or state(directory, validator=validator) != initial:
             raise CanaryBlocked("R17_LOCAL_ROLLBACK_REPLAY_NOT_IDEMPOTENT")
         if (directory / "cp2_edge_bridge.ts").exists():
             raise CanaryBlocked("R17_BRIDGE_RESIDUE")
