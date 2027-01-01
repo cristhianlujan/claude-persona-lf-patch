@@ -256,6 +256,8 @@ El [recorrido PG17](../../sandbox/lf_contract_gate_test/adaptive_harness/lf_prof
 
 Para reproducir desde la raíz con PGlite 0.3.16, Python 3 y jsonschema, ejecutar `node sandbox/lf_contract_gate_test/adaptive_harness/lf_map_scope_candidate_pg17.mjs <directorio-dist>` y `node sandbox/lf_contract_gate_test/adaptive_harness/lf_profile_chain_pg17.mjs <directorio-dist>`. Ambos revierten los datos de prueba. El plan base, la admisión, el registro de invocación y la resolución de la regla de prueba son sintéticos. La instalación por contrato, la calificación exacta, la regla sucesora y la activación requieren su propia ruta. Sin decisión de publicación. Las cifras de los tramos y de homologación se conservan.
 
+Para continuar el borrador #8645, el receptor #8644 debe conciliar el artefacto del RUN 53117635690 con el mandato que incorpora la prueba de avisos. El primer intento se detuvo antes de CLAIM con 42703 en la réplica reducida. Se verifican el mandato de origen y el de destino, la huella del archivo y el uso cero mediante `mandate_config_correction` del receptor existente. La nueva revisión requiere sus propios pines, juicio y recibo. Mantener los dos campos de procedencia del ensayo dentro del rollback y comprobar los once avisos en PASE.
+
 ### Hitos por tramo · corte del 22 de diciembre de 2026, reconciliado el 26 de diciembre
 
 Se cuenta una vez cada resultado indicado en la fila. Son hitos de seguimiento de esta sección, no porcentajes de todo el Harness. Un PR publicado acredita su contenido en main. Para cambios de base se exige además el registro del Train y para operación, el recibo del caso. Las referencias a PR de este resumen corresponden a GitHub en este repositorio.
