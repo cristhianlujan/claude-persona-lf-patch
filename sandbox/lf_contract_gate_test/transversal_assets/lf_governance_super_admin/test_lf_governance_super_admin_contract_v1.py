@@ -49,7 +49,19 @@ def main() -> int:
     controls = inventory["controls"]
     assert len(controls) == 25
     assert len({row["control_id"] for row in controls}) == 25
-    assert inventory["summary"]["unresolved_count"] == 0
+    summary = inventory["summary"]
+    # The current inventory separates control identity from target parent.
+    if ("unresolved_identity_count" in summary or "target_parent_unresolved_count" in summary
+            or any("target_parent_status" in row for row in controls)):
+        assert summary["unresolved_identity_count"] == 0
+        unresolved_parents = sum(row["target_parent_status"] == "UNRESOLVED" for row in controls)
+        assert unresolved_parents == summary["target_parent_unresolved_count"] == 8
+        assert all(row["target_parent_status"] in inventory["target_parent_status_vocabulary"]
+                   for row in controls)
+        assert all(row["binding_eligible"] is False for row in controls)
+    else:
+        assert summary["unresolved_count"] == 0
+        unresolved_parents = "not_reported"
     assert inventory["summary"]["binding_eligible_count"] == 0
     counts = Counter(row["classification"] for row in controls)
     assert counts["INTERNAL_CI_CHECK"] == 16
@@ -113,7 +125,8 @@ def main() -> int:
 
     print(
         "PASS_LF_GOVERNANCE_OWNERSHIP_POLICY_V1 "
-        "controls=25 internal=16 capabilities=2 unresolved=0 binding_eligible=0"
+        f"controls=25 internal=16 capabilities=2 unresolved_identity=0 "
+        f"unresolved_parents={unresolved_parents} binding_eligible=0"
     )
     return 0
 

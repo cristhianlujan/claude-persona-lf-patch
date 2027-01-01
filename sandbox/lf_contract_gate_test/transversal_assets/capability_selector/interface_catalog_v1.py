@@ -238,7 +238,33 @@ def discover_from_readback(requirement: dict, source: Any, mode: str, execution_
     state = source.get("state")
     if state not in ("PRESENT", "HISTORICAL_ONLY"):
         reason = source.get("code")
-        return unknown(reason if _text(reason) else "DISCOVERY_SOURCE_UNATTESTED")
+        result = unknown(reason if _text(reason) else "DISCOVERY_SOURCE_UNATTESTED")
+        # Only authenticated operation references, never selectable providers.
+        info = source.get("discovery_context")
+        if (state == "UNDETERMINED" and reason == "INTERFACE_EVIDENCE_MISSING"
+                and source.get("records") == [] and source.get("historical_references") == []
+                and isinstance(info, dict) and info.get("effect_authority") is False
+                and info.get("request") == requirement and
+                (_exact_signature(requirement) or
+                 (isinstance(requirement, dict) and set(requirement) == {"need"}
+                  and _valid_need(requirement["need"]) and context.get("need") == requirement["need"]))):
+            refs = info.get("references")
+            if (isinstance(refs, list) and len(refs) <= 20
+                    and all(isinstance(ref, dict) and ref.get("consumer_scope") == scope
+                            and ref.get("effect_authority") is False and _sha(ref.get("manifest_sha256"))
+                            and all(_text(ref.get(k)) and len(ref[k]) <= limit for k, limit in
+                                    (("capability_code", 128), ("version", 64), ("owner_scope", 128)))
+                            for ref in refs)
+                    and len({ref["capability_code"] for ref in refs}) == len(refs)):
+                result["discovery_guidance"] = {
+                    "references": [{k: ref[k] for k in ("capability_code", "version", "owner_scope",
+                                                         "manifest_sha256", "consumer_scope")} for ref in refs],
+                    "next_action": ("VERIFY_DECLARED_INTERFACE_AND_SCOPE" if refs else
+                                    "VERIFY_EXECUTION_BINDING" if mode == "PINNED" else
+                                    "VERIFY_OPERATION_SOURCE"),
+                    "effect_authority": False,
+                }
+        return result
     records = source.get("records")
     historical = source.get("historical_references")
     if not isinstance(records, list) or not isinstance(historical, list):

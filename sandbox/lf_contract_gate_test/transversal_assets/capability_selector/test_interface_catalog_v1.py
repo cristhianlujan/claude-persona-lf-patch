@@ -167,5 +167,34 @@ class OidcInterfaceReceiptTest(unittest.TestCase):
         self.assertIs(historic["effect_authority"], False)
 
 
+
+    def test_reference_without_offer(self):
+        from interface_catalog_v1 import discover_from_readback
+        ref = dict(capability_code="TEST", version="1", owner_scope="OWNER",
+                   manifest_sha256="a"*64, consumer_scope=CTX["consumer_scope"], effect_authority=False)
+        source = dict(schema_version="LF_CAPABILITY_INTERFACE_SOURCE_V1", context=CTX,
+                      state="UNDETERMINED", code="INTERFACE_EVIDENCE_MISSING",
+                      records=[], historical_references=[])
+
+        def consume(refs, request=NEED):
+            info = dict(request=request, references=refs, effect_authority=False)
+            out = discover_from_readback(NEED, dict(source, discovery_context=info),
+                                         "CURRENT", CTX["execution_id"])
+            self.assertEqual(out["candidates"], [])
+            self.assertEqual(out["state"], "UNDETERMINED")
+            self.assertIs(out["effect_authority"], False)
+            return out.get("discovery_guidance")
+
+        valid = consume([dict(ref, private_data="never export")])
+        self.assertNotIn("private_data", valid["references"][0])
+        self.assertEqual(valid["next_action"], "VERIFY_DECLARED_INTERFACE_AND_SCOPE")
+        self.assertEqual(consume([])["next_action"], "VERIFY_OPERATION_SOURCE")
+        self.assertIsNone(consume([ref], dict(NEED, contract_sha256="c"*64)))
+        for bad in ([dict(ref, consumer_scope="OPERATION/OTHER")], [dict(ref, effect_authority=True)],
+                    [dict(ref, manifest_sha256="invalid")], [ref, ref], [ref]*21, None):
+            with self.subTest(bad=bad):
+                self.assertIsNone(consume(bad))
+
+
 if __name__ == "__main__":
     unittest.main()

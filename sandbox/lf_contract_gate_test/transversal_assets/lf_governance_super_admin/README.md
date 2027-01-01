@@ -93,7 +93,7 @@ Esta superficie todavía no materializa ese binding E2E. `binding_materialized=f
 
 ## Fase 03 — proyección de registro candidata
 
-`LF_GOVERNANCE_registry_projection_v1.sql` añade una proyección **candidata y no aplicada** para que la identidad administrativa pueda quedar visible en `public.lf_activos` sin convertirla en capability ni operación.
+`LF_GOVERNANCE_registry_projection_v1.sql` conserva la propuesta histórica de registro para que la identidad administrativa pueda quedar visible en `public.lf_activos` sin convertirla en capability ni operación.
 
 Clasificación prevista:
 
@@ -108,7 +108,7 @@ Clasificación prevista:
 
 ### Relaciones materiales
 
-En `SADM-PP-L1-007` no existe todavía evidencia canónica que autorice un tipo de relación asset-to-asset para ownership administrativo. Por eso **no se inventa una relación** para satisfacer el inventario.
+En `SADM-PP-L1-007` no existía evidencia canónica que autorice un tipo de relación asset-to-asset para ownership administrativo. Por eso **no se inventa una relación** para satisfacer el inventario.
 
 La autoridad que debe resolver `control -> super_admin -> capability -> owner-runner -> carrier -> state -> source_revision` es `SADM-PP-L1-008`. Hasta ese lote:
 
@@ -117,11 +117,17 @@ La autoridad que debe resolver `control -> super_admin -> capability -> owner-ru
 - `GOBERNADO_POR` sigue reservado a la semántica ya observada del Router;
 - `binding_materialized=false` continúa correcto.
 
-### Estado de aplicación
+### Registro observado y contrato histórico
 
-La proyección es source-only. No se ha ejecutado en Supabase y no cambia la afirmación contractual `supabase_registered=false`.
+El contrato v1 y los planes que fijan su revisión conservan `supabase_registered=false`. Ese campo describe la revisión histórica. Para saber si la raíz figura ahora en el registro, consultar las tablas vigentes. En el corte del 1 de enero de 2027 UTC se observó una raíz compatible, documentalmente candidata, de solo lectura y con impacto automático bloqueado. No había entrada homónima en los registros de capacidades ni de operaciones.
 
-Para aplicar o promover esta proyección se requiere autorización separada. Este lote no autoriza merge, cutover, runtime ni producción.
+Se observaron 18 relaciones entrantes, 17 de tipo `RELACIONADO_CAPACIDADES` y una de tipo `DEPENDE_DE`. La anotación `NO_VERIFIED_EDGE_AT_L1_007` corresponde a la proyección original. El conteo puede cambiar. Ninguna de esas relaciones acredita por sí misma un vínculo ejecutable de control, responsable, ejecutor y transporte. Se conserva `binding_materialized=false`. Changeset Governance mantiene la decisión de aplicabilidad de PASE.
+
+### Reproducir el contraste
+
+1. Ejecutar únicamente `LF_GOVERNANCE_registry_readback_v1.sql` con la conexión autorizada de solo lectura. Guardar la fila agregada en una lista JSON privada fuera del repositorio. Conservar por separado la procedencia y el instante del corte. La proyección histórica contiene escritura y queda fuera de este procedimiento.
+2. Desde este directorio ejecutar `python3 test_lf_governance_registry_readback_v1.py --readback /ruta/privada/lectura.json`. Sin argumento se comprueban solo los archivos y los casos sintéticos. El contraste local comprueba la consistencia de la lectura aportada. Su resultado carece de autoridad para autenticar el origen, aprobar PASE o habilitar efectos.
+3. Comparar entre cortes la huella SHA-256 del arreglo JSONB ordenado de origen, destino y tipo. Una variación requiere inspección en la fuente autorizada. El resultado agregado omite nombres de terceros, filas de relaciones, identificadores de ejecución y cargas originales. Evitar publicar extractos del registro.
 
 ## No alcance
 
