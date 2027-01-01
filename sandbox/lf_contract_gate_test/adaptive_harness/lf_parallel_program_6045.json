@@ -4,10 +4,10 @@
       "id": "parallel_entry",
       "depends_on": [],
       "acceptance": [
-        "Verify the single PG17 environment for the same head and carrier run.",
-        "Check the CI receipt and operation revision of the first child.",
-        "Verify the second child uses its own context and CI pin.",
-        "Verify both observations refer to the same PASE run and exact head.",
+        "Verify D06 is installed and readable before the two workers start.",
+        "Verify the first operation records its own receipt after the shared setup.",
+        "Check the second operation did not reinstall the D06 package.",
+        "Verify the distinct CI pin on the same verified head and PASE run.",
         "Check both terminal child receipts against the same admitted entry stage.",
         "Require verified closure before sending the program identity to the successor."
       ],

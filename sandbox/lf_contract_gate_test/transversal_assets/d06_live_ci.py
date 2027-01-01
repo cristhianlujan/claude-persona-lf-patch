@@ -170,14 +170,13 @@ def consume_live_ci(receiver,eid,init,wait_policy,*,replay=None):
     require(context.get("operation_revision_sha256")==revision and context.get("effect_scope")=="NO_EFFECT",
             "D06_CI_CONTEXT_UNVERIFIED")
     adapter=ActionsObservation(receiver,descriptor,base)
-    source=(HERE/"d06_package_enforcement_v1.sql").read_text()
     poll=runpy.run_path(str(HERE/"d06_package_enforcement.py"))["poll_current"]
     refs=[]
     def live(name,psql):
         # Real replay without fixture publications. The same source executes
         # here and in the ordinary PASE tests; all effects remain isolated.
-        if psql(name,"SELECT to_regprocedure('private.lf_d06_package_enforcement_v1(jsonb,jsonb,jsonb,timestamptz,timestamptz)') IS NULL;").stdout.strip()=="t":
-            psql(name,source)
+        if replay is None:
+            prepare_live_package(name,psql)
         deadline=min(wait_policy["wait_limit"] or float("inf"),
                      time.monotonic()+wait_policy["window"]*wait_policy["windows"])
         until=(datetime.now(timezone.utc)+timedelta(seconds=max(0,deadline-time.monotonic()))).isoformat()
@@ -211,6 +210,15 @@ def consume_live_ci(receiver,eid,init,wait_policy,*,replay=None):
     return result
 
 
+def prepare_live_package(name,psql):
+    """Install the package before any parallel consumer sees the database."""
+    signature="private.lf_d06_package_enforcement_v1(jsonb,jsonb,jsonb,timestamptz,timestamptz)"
+    query=f"SELECT to_regprocedure('{signature}') IS NULL;"
+    if psql(name,query).stdout.strip()=="t":
+        psql(name,(HERE/"d06_package_enforcement_v1.sql").read_text())
+    require(psql(name,query).stdout.strip()=="f","D06_CI_PACKAGE_NOT_READY")
+
+
 def with_live_replay(receiver, callback):
     """Keep the exact PG17 replay alive only for the callback's sandbox run."""
     event=json.loads(Path(__import__("os").environ["GITHUB_EVENT_PATH"]).read_text())
@@ -218,6 +226,9 @@ def with_live_replay(receiver, callback):
     sys.path.insert(0,str(HERE.parent/"nucleo_ci"))
     try:
         replayer=runpy.run_path(str(HERE.parent/"nucleo_ci/run_pg17.py"),run_name="d06_live_nucleo")
-        return replayer["main"](argv=["--base",base,"--head",receiver.head],live_ci=callback)
+        def prepared(name,psql):
+            prepare_live_package(name,psql)
+            return callback(name,psql)
+        return replayer["main"](argv=["--base",base,"--head",receiver.head],live_ci=prepared)
     finally:
         sys.path.pop(0)

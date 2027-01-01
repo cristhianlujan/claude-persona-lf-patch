@@ -21,3 +21,5 @@ El programa fija una etapa paralela inicial y una sucesora. Solo el padre recibe
 El plan fija el contrato del sucesor en la etapa inicial. Tras el cierre verificado del padre, el Harness recupera la salida autenticada y admite el siguiente contrato en la misma corrida. La segunda entrega de la misma salida debe recuperar la reserva y la oferta originales. La prueba requiere un despacho y un juicio propio del sucesor. La reserva no concede autoridad de efecto.
 
 En la prueba de continuidad se conserva un solo entorno de PG17 mientras dura el programa. Cada operación consulta su contexto, evalúa G05 y guarda su propio recibo. El entorno se libera al retornar el callback. Se conserva el límite original de transporte.
+
+El caso concurrente exige preparar el paquete D06 una sola vez antes de iniciar los trabajadores. Cada uno debe registrar su recibo propio. La traza de #8633 conserva la colisión de instalación y el rechazo de reentrada sin archivo. La prueba nueva verifica la preparación previa con un plan y un mandato propios.
