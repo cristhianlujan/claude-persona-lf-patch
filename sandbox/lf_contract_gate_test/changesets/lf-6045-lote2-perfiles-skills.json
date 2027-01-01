@@ -13,6 +13,7 @@
     "sandbox/lf_contract_gate_test/adaptive_harness/lf_skill_consumption_profiles_pg17.mjs": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/lf_profile_chain_native_reviews.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/d06_required_skill_pg17.sql": "RUNTIME_TESTING",
+    "supabase/tests/lf_nucleo_aviso_perfil_pantallas_pg17.sql": "RUNTIME_TESTING",
     "docs/harness/PLAN_MAESTRO.md": "TRANSVERSAL_ASSETS",
     "sandbox/lf_contract_gate_test/changesets/lf-6045-lote2-perfiles-skills.json": "CHANGESET_MANIFEST"
   }
