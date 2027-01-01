@@ -1,0 +1,15 @@
+{
+  "solution_ref": "lf-discovery-context-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/CAPABILITY_INTERFACE_SOURCE.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/interface_catalog_v1.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/test_interface_catalog_v1.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/lf_governance_super_admin/LF_GOVERNANCE_registry_readback_v1.sql": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/lf_governance_super_admin/README.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/lf_governance_super_admin/test_lf_governance_super_admin_contract_v1.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-discovery-context-v1.json": "CHANGESET_MANIFEST",
+    "supabase/migrations/20270101001003_lf_capability_discovery_context_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/transversal_assets/lf_governance_super_admin/test_lf_governance_registry_readback_v1.py": "TRANSVERSAL_ASSETS",
+    "docs/harness/consumo/diagnostico_interfaces.md": "DOCUMENTATION"
+  }
+}
