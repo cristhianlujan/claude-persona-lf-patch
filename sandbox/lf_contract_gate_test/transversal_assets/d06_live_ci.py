@@ -153,7 +153,7 @@ def record_pin(receiver,eid,revision,payload):
             "package_digest":payload["receipt"]["package_digest"],"decision":payload["receipt"]["decision"],
             "effect_authority":False}
 
-def consume_live_ci(receiver,eid,init,wait_policy):
+def consume_live_ci(receiver,eid,init,wait_policy,*,replay=None):
     descriptor=json.loads((HERE/"d06_p3_contract_candidate_v1.json").read_text())["live_ci"]
     event=json.loads(Path(__import__("os").environ["GITHUB_EVENT_PATH"]).read_text())
     base=event["pull_request"]["base"]["sha"]
@@ -203,11 +203,21 @@ def consume_live_ci(receiver,eid,init,wait_policy):
         result=poll(observe=adapter.observe,consume=consume,record=record,
                     expected_subject=adapter.expected,legacy=lambda r:r,deadline=deadline,interval=5)
         return {"receipt":result,"records":refs}
+    if replay is None:
+        result=with_live_replay(receiver,live)
+    else:
+        result=live(*replay)
+    require(isinstance(result,dict) and bool(result["records"]),"D06_CI_LIVE_RECEIPT_REQUIRED")
+    return result
+
+
+def with_live_replay(receiver, callback):
+    """Keep the exact PG17 replay alive only for the callback's sandbox run."""
+    event=json.loads(Path(__import__("os").environ["GITHUB_EVENT_PATH"]).read_text())
+    base=event["pull_request"]["base"]["sha"]
     sys.path.insert(0,str(HERE.parent/"nucleo_ci"))
     try:
         replayer=runpy.run_path(str(HERE.parent/"nucleo_ci/run_pg17.py"),run_name="d06_live_nucleo")
-        result=replayer["main"](argv=["--base",base,"--head",receiver.head],live_ci=live)
+        return replayer["main"](argv=["--base",base,"--head",receiver.head],live_ci=callback)
     finally:
         sys.path.pop(0)
-    require(isinstance(result,dict) and bool(result["records"]),"D06_CI_LIVE_RECEIPT_REQUIRED")
-    return result

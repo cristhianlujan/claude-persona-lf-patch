@@ -4103,7 +4103,8 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         candidate=Path(__file__).resolve().parents[2]/"transversal_assets/d06_live_ci.py"
         if candidate.is_file() and isinstance(ci_module,dict) and ci_module.get("activation")!="DISABLED":
             try:
-                d06_ci=runpy.run_path(str(candidate))["consume_live_ci"](receiver,eid,init,native_wait_policy())
+                d06_ci=runpy.run_path(str(candidate))["consume_live_ci"](
+                    receiver,eid,init,native_wait_policy(),replay=init.get("live_ci_replay"))
             except RuntimeError as exc:
                 # The D06 adapter detects a stale exact head at its recorder.
                 # Resolve that same transition through the existing source-attempt
@@ -4514,7 +4515,7 @@ def start_local_successor(receiver, api, successor, parent, mandate, template, o
 
 
 def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,parent_steps,
-                          continuation_template,config,mandate,receipt_path,*,program=None):
+                          continuation_template,config,mandate,receipt_path,*,program=None,live_ci_replay=None):
     """One isolated, pinned parent, two independent claims and one join."""
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier, Event, Lock
@@ -4530,6 +4531,13 @@ def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,p
     successor=prepare_local_successor(receiver,api,program,Path.cwd())
     if successor is not None:
         require(not config.get("shared_recovery"),"NATIVE_AUTOMATIC_SHARED_RECOVERY_UNSUPPORTED")
+        if live_ci_replay is None:
+            adapter=Path(__file__).resolve().parents[2]/"transversal_assets/d06_live_ci.py"
+            def execute(name,psql):
+                print("NATIVE_AUTOMATIC_PG17_REPLAY_READY="+receiver.run,flush=True)
+                return run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,parent_steps,
+                    continuation_template,config,mandate,receipt_path,program=program,live_ci_replay=(name,psql))
+            return runpy.run_path(str(adapter))["with_live_replay"](receiver,execute)
     parent=eid+"-PARENT"
     ids=[eid+"-A",eid+"-B"]
     shared=config.get("shared_recovery",False)
@@ -4552,7 +4560,8 @@ def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,p
     def admit(key,code,items,role):
         init=admit_operation(receiver,key,code,items,continuation_template,binding,config["scope"],mandate,
                              program=program if role=="parent" else None)
-        init.update(direct_mandate=mandate,prior_recovery=None,mandate_role=role,local_parent_execution_id=parent)
+        init.update(direct_mandate=mandate,prior_recovery=None,mandate_role=role,local_parent_execution_id=parent,
+                    live_ci_replay=live_ci_replay)
         return init
 
     parent_init=admit(parent,op+"_PARENT",parent_steps,"parent")
@@ -4694,6 +4703,7 @@ def run_parallel_children(receiver,native_dispatch,consumer,owner,eid,op,steps,p
                "execution_id":first["execution_id"],"dispatch_count":first["dispatch_count"],
                "replay":"SAME_DISPATCH","effect_authority":False}
         print("NATIVE_AUTOMATIC_SUCCESSOR="+compact(proof),flush=True)
+        init["live_ci_replay"]=live_ci_replay
         init["automatic_successor"]=proof
         init["verified_parent"]=result
         final=consume_operation(receiver,native_dispatch,consumer,owner,first["execution_id"],

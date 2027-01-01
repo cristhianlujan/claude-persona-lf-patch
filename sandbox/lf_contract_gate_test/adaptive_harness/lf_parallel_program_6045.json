@@ -4,10 +4,10 @@
       "id": "parallel_entry",
       "depends_on": [],
       "acceptance": [
-        "Verify the declared entry stage and the immutable plan identity.",
-        "Check the parent program binding against the admitted operation and execution.",
-        "Check the successor dependency against the original plan.",
-        "Verify that local completion grants no global or operational authority.",
+        "Verify the single PG17 environment for the same head and carrier run.",
+        "Check the CI receipt and operation revision of the first child.",
+        "Verify the second child uses its own context and CI pin.",
+        "Verify both observations refer to the same PASE run and exact head.",
         "Check both terminal child receipts against the same admitted entry stage.",
         "Require verified closure before sending the program identity to the successor."
       ],
@@ -32,7 +32,7 @@
             "Verify one successor execution and dispatch after replay of the same parent receipt."
           ],
           "source_paths": [
-            "sandbox/lf_contract_gate_test/adaptive_harness/lf_parallel_program_6045.json",
+            "sandbox/lf_contract_gate_test/transversal_assets/d06_live_ci.py",
             "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
           ]
         }

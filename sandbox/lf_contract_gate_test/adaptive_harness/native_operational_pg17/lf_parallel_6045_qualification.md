@@ -19,3 +19,5 @@ El nuevo caso admite ambas hijas con el juez verificado. B exige el recibo termi
 El programa fija una etapa paralela inicial y una sucesora. Solo el padre recibe el vínculo de programa. La admisión comprueba las copias de ejecución y contrato. La salida identifica la etapa una vez verificados ambos recibos. La sucesora debe verificar el archivo original y reservar su consumo por el carril existente.
 
 El plan fija el contrato del sucesor en la etapa inicial. Tras el cierre verificado del padre, el Harness recupera la salida autenticada y admite el siguiente contrato en la misma corrida. La segunda entrega de la misma salida debe recuperar la reserva y la oferta originales. La prueba requiere un despacho y un juicio propio del sucesor. La reserva no concede autoridad de efecto.
+
+En la prueba de continuidad se conserva un solo entorno de PG17 mientras dura el programa. Cada operación consulta su contexto, evalúa G05 y guarda su propio recibo. El entorno se libera al retornar el callback. Se conserva el límite original de transporte.
