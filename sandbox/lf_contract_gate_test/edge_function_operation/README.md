@@ -32,8 +32,9 @@ Positive and negative tests: \`python -m unittest discover -s sandbox/lf_contrac
 
 Candidato sin efectos. Conserva el registro DEPLOY_SUPABASE_EDGE_FUNCTION_LF
 y su contrato de ocho pasos. No crear otra operación ni reutilizar eventos de
-otro alcance. No integrar mientras el filtro de push del workflow Edge pueda
-desplegar el caller como efecto lateral del cambio del ensayo.
+otro alcance. El despliegue automático del caller exige cambios de su fuente en el
+delta de main o en el PR integrado que acredita el workflow. Un cambio
+del ensayo o del propio workflow carece de esa autoridad.
 
 1. Usar el lector de autoridad existente con el destino exacto. El diagnóstico
    conserva todos los bloqueos y nunca habilita efectos. Una habilitación

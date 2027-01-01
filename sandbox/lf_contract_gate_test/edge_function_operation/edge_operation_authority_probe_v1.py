@@ -83,7 +83,7 @@ def diagnose(read: Callable[[str, dict[str, str]], list[dict[str, Any]]], target
         "status": "eq.IN_PROGRESS", "select": "execution_id,target_code"})
 
     blockers: list[str] = []
-    if len(registry) != 1 or registry[0].get("lifecycle_state_code") != "OP_OPERATIONAL" or registry[0].get("status") not in ("ACTIVE","OPERATIVA","ACTIVO"):
+    if len(registry) != 1 or registry[0].get("lifecycle_state_code") != "OP_OPERATIONAL" or registry[0].get("status") not in ("ACTIVE","OPERATIVA","ACTIVO","PRODUCCION_CONTROLADA"):
         blockers.append("OPERATION_NOT_OPERATIONAL")
     if len(route) != 1 or route[0].get("write_allowed") is not True or route[0].get("status") != "ACTIVE":
         blockers.append("ROUTE_WRITE_NOT_AUTHORIZED")
