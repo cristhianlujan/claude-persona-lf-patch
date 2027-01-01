@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-6045-ig-task-proposal",
+  "paths": {
+    "docs/harness/consumo/input_governance_por_tarea.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-6045-ig-task-proposal.json": "CHANGESET_MANIFEST",
+    "supabase/migrations/20270101075010_lf_ig_task_proposal_v1.sql": "MIGRATION",
+    "supabase/tests/lf_ig_task_proposal_pg17.sql": "RUNTIME_TESTING"
+  }
+}
