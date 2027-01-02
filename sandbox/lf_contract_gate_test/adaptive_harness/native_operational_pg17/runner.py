@@ -4085,6 +4085,13 @@ def _run(receiver,native_dispatch):
     def claim_hook():
         program_box[0]=claim_program_stage(program_api,receiver,program_box[0])
     prepare_steps(receiver,root,steps)
+    if len(steps)==1 and steps[0]["step_id"]=="profile_delta_history":
+        probe="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/delta_history_sample.py"
+        require(set(config)=={"scope","steps"} and steps[0]["kind"]=="EVALUATE"
+                and probe in steps[0]["source_paths"],"NATIVE_DELTA_PROBE_SCOPE_INVALID")
+        result=runpy.run_path(str(root/probe))["measure"](root)
+        require(result.get("effect_authority") is False,"NATIVE_DELTA_PROBE_SCOPE_INVALID")
+        steps[0]["history_measurement"]=result
     parent_steps=config.get("parent_steps")
     if "parent_steps" in config:
         prepare_steps(receiver,root,parent_steps)
