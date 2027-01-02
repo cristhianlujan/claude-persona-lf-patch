@@ -3,6 +3,10 @@ BEGIN;
 -- La réplica reducida no trae el portal Empresas ni las ejecuciones; producción sí. Solo para la prueba.
 CREATE TABLE IF NOT EXISTS public.lf_operation_execution(execution_id text PRIMARY KEY,operation_code text,target_type text,target_code text,status text,manifest jsonb,created_by_execution_id text);
 CREATE TABLE IF NOT EXISTS public.lf_operation_execution_steps(execution_id text,step_order int,step_id text,status text,evidence_payload jsonb,created_by_execution_id text);
+-- El consumidor del Harness puede haber instalado antes ambas tablas reducidas.
+-- Completar solo esta transacción de prueba y conservar la procedencia de 50 y 70.
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS created_by_execution_id text;
+ALTER TABLE public.lf_operation_execution_steps ADD COLUMN IF NOT EXISTS created_by_execution_id text;
 INSERT INTO saly.nucleo_nodos(codigo,padre,nivel,nota) VALUES ('EMPRESAS','GLOBAL','AMBITO','Portal de la prueba') ON CONFLICT (codigo) DO NOTHING;
 CREATE TEMP SEQUENCE av_token;
 CREATE FUNCTION pg_temp.puerta(p_negocio text, p_item jsonb) RETURNS jsonb LANGUAGE plpgsql AS $f$

@@ -472,6 +472,45 @@ class Entrega(unittest.TestCase):
         self.assertEqual(entregar.revision({"huella": "h", "respuestas": buenas}, "h"), (buenas, None))
         self.assertIsNotNone(entregar.revision({"huella": "otra", "respuestas": buenas}, "h")[1])
 
+    def test_juez_exige_cinco_respuestas_completas_y_tipadas(self):
+        buenas = [{"pregunta": n, "resultado": "CUMPLE", "evidencia": "Comparado con P-01"} for n in range(1, 6)]
+        def revisar(filas):
+            return entregar.revision({"huella": "h", "respuestas": filas}, "h")
+        self.assertIsNone(revisar(buenas[::-1])[1])
+        for dato in [True, 1, {}, {"texto": "P-01"}, ["P-01"], None, " "]:
+            with self.subTest(evidencia=dato):
+                self.assertIsNotNone(revisar([{**buenas[0], "evidencia": dato}, *buenas[1:]])[1])
+        for pregunta in [1.0, True, "1", None, 6]:
+            with self.subTest(pregunta=pregunta):
+                self.assertIsNotNone(revisar([{**buenas[0], "pregunta": pregunta}, *buenas[1:]])[1])
+        for sobra in [None, {}, {"pregunta": 1, "resultado": "NO_CUMPLE"}, buenas[0]]:
+            with self.subTest(sobra=sobra):
+                self.assertIsNotNone(revisar([*buenas, sobra])[1])
+        for juez in [[], ["x"], {"huella": "h", "respuestas": None}, {"huella": "h", "respuestas": {}}]:
+            with self.subTest(juez=juez):
+                self.assertIsNotNone(entregar.revision(juez, "h")[1])
+
+    def test_juez_no_se_hereda_al_cambiar_la_entrega(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(validador_externo, "ejecutar", return_value=([], None)):
+            for nombre, datos in FICHA.items():
+                (Path(d) / nombre).write_text(json.dumps(datos), "utf-8")
+            inicial = entregar.armar(d, TRAZAS, NUCLEO, d, completa=True)
+            juez = {"huella": inicial["juez"]["huella"], "respuestas": [
+                {"pregunta": n, "resultado": "CUMPLE", "evidencia": "Comparado con P-01"} for n in range(1, 6)]}
+            self.assertEqual(entregar.armar(d, TRAZAS, NUCLEO, d, juez)["estado"], "FICHA_LISTA")
+            nueva = copy.deepcopy(NUCLEO)
+            nueva["pendientes"][0]["en_pruebas"] = "AL_DIA"
+            revisada = entregar.armar(d, TRAZAS, nueva, d, juez, completa=True)
+            self.assertTrue(inicial["cambios"]["cambia"])
+            self.assertEqual(revisada["cambios"]["sigue_igual"][0]["falta"], "PONER_EN_USO")
+            self.assertNotEqual(inicial["juez"]["huella"], revisada["juez"]["huella"])
+            self.assertEqual(revisada["estado"], "FALTA_REVISION")
+            self.assertEqual(revisada["juez"]["respuestas"], [])
+
+    def test_la_huella_vincula_el_comparativo_incremental(self):
+        h = entregar.huella(FICHA, TRAZAS, NUCLEO, delta={"estado": "AL_DIA"})
+        self.assertNotEqual(h, entregar.huella(FICHA, TRAZAS, NUCLEO, delta={"estado": "ACTUALIZAR"}))
+
     def test_la_huella_cambia_con_la_regla_y_no_con_la_hora(self):
         base = entregar.huella(FICHA, TRAZAS, NUCLEO)
         self.assertEqual(entregar.huella(FICHA, TRAZAS, {**NUCLEO, "leido_en": "2026-12-25"}), base)

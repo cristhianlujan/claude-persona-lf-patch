@@ -66,12 +66,22 @@ CREATE FUNCTION pg_temp.rs_skill(id text,state0 text,tampered boolean DEFAULT fa
 $$;
 SET LOCAL request.jwt.claims='{"role":"service_role"}';
 SET LOCAL request.headers='{"x-lf-oidc-repository":"fixture/repo","x-lf-oidc-run":"123456","x-lf-rpc-sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}';
+-- TS-LF-REQUIRED-SKILL-V1 exercises only its original implementation, even
+-- when a successor is registered. No other revision inherits this fixture.
+CREATE TEMP VIEW rs_v1 AS
+ SELECT component_type,component_code,revision_sha256,contract_sha256
+ FROM private.lf_component_revisions_v1
+ WHERE component_type='VALIDATOR' AND component_code='required_skills_completed'
+ AND revision_sha256='6e6899be125dd2812ac1af51e2bb71fc327e4e1d4ceeab8a4062769e25f9e8bc'
+ AND implementation=private.lf_validator_descriptor_v1('required_skills_completed');
 INSERT INTO public.lf_qualification_receipts
  SELECT gen_random_uuid(),component_type,component_code,'LF_COMPONENT_QUALIFICATION_V1',revision_sha256,contract_sha256,'FIXTURE',NULL,now()
- FROM private.lf_component_revisions_v1 WHERE component_code='required_skills_completed';
+ FROM pg_temp.rs_v1;
 INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status) VALUES('fixture-rs','P4_FIXTURE','CAPABILITY','rs','IN_PROGRESS');
 INSERT INTO private.lf_component_activations_v1(component_type,component_code,consumer_scope,revision_sha256,qualification_id,promotion_execution_id)
- SELECT subject_type,subject_code,'MODULO.D06',revision_sha256,qualification_id,'fixture-rs' FROM public.lf_qualification_receipts WHERE subject_code='required_skills_completed';
+ SELECT subject_type,subject_code,'MODULO.D06',revision_sha256,qualification_id,'fixture-rs' FROM public.lf_qualification_receipts
+ WHERE subject_type='VALIDATOR' AND subject_code='required_skills_completed'
+ AND revision_sha256=(SELECT revision_sha256 FROM pg_temp.rs_v1);
 
 -- The real bridge and late reconciliation around the real recorder: only their
 -- neighbours outside this rule are fixtures.
@@ -107,7 +117,7 @@ BEGIN
  PERFORM pg_temp.rs_open('ZZT-RS-OLD');
  INSERT INTO rs VALUES('old_pin',to_jsonb((private.lf_execution_pin_current_v1('ZZT-RS-OLD','RULE_PACKAGE','GLOBAL')).pin_payload ? 'normative_reference_snapshot'));
  -- 2. Publish the rule through the real gates.
- SELECT 'VALIDATOR/required_skills_completed/'||revision_sha256 INTO STRICT ref0 FROM private.lf_component_revisions_v1 WHERE component_code='required_skills_completed';
+ SELECT 'VALIDATOR/required_skills_completed/'||revision_sha256 INTO STRICT ref0 FROM pg_temp.rs_v1;
  moment:=jsonb_build_object('selector_kind','SHARED_EVENT_ACTION_CONTRACT','lifecycle_stage','E4','event_contract_ref','fixture/p4','event_contract_sha256',repeat('c',64),
   'effect_scope','NO_EFFECT','domain','plataforma','occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1');
  req:=req||jsonb_build_object('codigo','RS_RULE','clave','rs_rule','alcance','ETAPA.CONSTRUCCION','modo','HEREDA','efecto','CORREGIR',
