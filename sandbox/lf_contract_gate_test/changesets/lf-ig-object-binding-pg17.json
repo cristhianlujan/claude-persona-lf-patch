@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-ig-object-binding-pg17",
+  "paths": {
+    "sandbox/lf_contract_gate_test/nucleo_ci/ig_object_binding_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/ig_object_binding_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-ig-object-binding-pg17.json": "CHANGESET_MANIFEST",
+    "docs/harness/PLAN_MAESTRO.md": "DOCUMENTATION",
+    "docs/harness/consumo/ig_politicas_de_admision.md": "DOCUMENTATION"
+  }
+}

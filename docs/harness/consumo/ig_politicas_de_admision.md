@@ -26,3 +26,23 @@ En una transacción desechable PG17 sin TCP se usan el catálogo, la reserva, lo
 Con el catálogo de pantalla se esperan dos pasos de objeto ausentes y QUAL_FAILED. Al incorporar ambos pasos a la proyección se espera revisión pendiente. Verificar que una capacidad sin calificación bloquea antes del ticket. Revertir la transacción y comprobar ausencia de filas de ensayo. Los pasos de objeto y el cambio de admisión corresponden solo al ensayo.
 
 Antes de una activación se requiere calificar la revisión completa, la oferta de la capacidad y el transporte autorizado. Preservar los pines de ejecuciones anteriores. Si se desiste después de la declaración, mantener las versiones sin activar, conservar el recibo y retirar la candidata por el carril gobernado. No borrar el historial.
+
+## Prueba de vinculación en el portador PG17 de PASE
+
+Las altas #8643 y #8647 dejan el contrato sucesor y la matriz en estado candidato.
+La operación efectiva de pantalla continúa con sus dos pasos originales.
+
+En una revisión que cambie el caso Python de vinculación, el portador existente
+`nucleo_ci/run_pg17.py` selecciona la migración de lectura de objetos de #8638
+y prepara una base PG17 desechable. La prueba utiliza identidades ficticias.
+Para cada uno de MODULE, PROCESS, FLOW y API verifica la entrada protegida,
+el reintento con el mismo recibo, el rechazo de plan o revisión ajenos,
+la selección de la interfaz fijada y la denegación de consumo sin calificación.
+También exige rechazo de un ticket vencido, ausencia de recibos de calificación
+y preservación de la definición y los permisos de la sobrecarga de pantalla.
+
+En el trabajo PASE del HEAD exacto, comprobar que se ejecutó el paso de PG17
+y que figura `IG_OBJECT_BINDING_PG17_PASS scope=FIXTURE_ONLY qualification=HELD`.
+Un paso omitido o con `NUCLEO_CI_NOT_APPLICABLE` carece de esa evidencia.
+El resultado de aislamiento no acredita fuentes de producto, autorización de
+escritura, activación de la capacidad ni la revisión independiente Q11.
