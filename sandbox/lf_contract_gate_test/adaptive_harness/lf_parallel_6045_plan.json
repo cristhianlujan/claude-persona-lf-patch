@@ -1,0 +1,31 @@
+{
+  "stages": [
+    {
+      "id": "trace_contracts",
+      "depends_on": [],
+      "acceptance": [
+        "Check the active status filter and distinguish candidate rows from enforced bindings.",
+        "Keep the producer and judge evidence keys distinct and preserve unresolved authority."
+      ]
+    },
+    {
+      "id": "trace_dispatch",
+      "depends_on": [],
+      "acceptance": [
+        "Check the order of the two dispatch sweeps and their exclusion of newly escalated work.",
+        "Verify that the deadline guard preserves the owner, cursor and original dispatch."
+      ]
+    },
+    {
+      "id": "consolidate",
+      "depends_on": [
+        "trace_contracts",
+        "trace_dispatch"
+      ],
+      "acceptance": [
+        "Verify both authenticated predecessor exits and exclusive joint admission.",
+        "Verify the inherited recovery budget and the absence of transferred authority."
+      ]
+    }
+  ]
+}
