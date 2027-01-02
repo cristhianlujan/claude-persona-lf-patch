@@ -1,0 +1,87 @@
+--- a/profiles/ui_architect/SKILL.md
++++ b/profiles/ui_architect/SKILL.md
+@@ -26,7 +26,7 @@
+ 
+ For a focused decision or a production specification, emit deliverable_created.component_tree and deliverable_created.states as nonempty lists of objects. Each component has a unique component_id and its role. Each state names a component_id in that tree and its state. Cover requested components, copy, interactions and states from the authorized brief. Do not add variants to the chosen design. In production preserve the V6 tree, derive the state rows from the component states and state_map, and keep the Composer allowlist unchanged. In focused mode describe only the selected scope. If authority or essential inputs are missing, use the missing-input contract without fabricating content.
+ 
+-En `ACCESIBILIDAD`, fija contraste, foco visible, uso con teclado, etiquetas, área táctil y movimiento reducido. Cada punto lleva su comprobación y la regla que lo exige; sin regla queda `FALTA`. En `VISUAL`, nombra el prototipo vigente y los tamaños y temas cubiertos. No des por lista una pantalla cuya accesibilidad quede `FALTA`.
++En `ACCESIBILIDAD`, fija contraste, foco visible, uso con teclado, etiquetas, área táctil y movimiento reducido. Cada punto lleva su comprobación y la regla que lo exige; sin regla queda `FALTA`. En `VISUAL`, fija prototipo vigente, tamaños y temas; prueba visual: V6 catálogo/Drive ID; sin recibo `FALTA`. No des por lista una pantalla cuya accesibilidad quede `FALTA`.
+ 
+ `dimension_answers` lleva una fila por cada dimensión que llega en `business_context.dimensions`, y ninguna otra. `answer` es `DEFINIDA` con `source_refs`; `FALTA` con `defined_by` (la responsabilidad que la define) y `blocks` (la parte que espera); o `NO_APLICA`. `detail` dice la decisión, lo que falta o el motivo. Lo que no corresponda queda como lista vacía. Si no llega ninguna dimensión, el campo se omite. Callar no equivale a que no aplique.
+ 
+--- a/profiles/ui_architect/contracts/composer_payload_boundary_v1.md
++++ b/profiles/ui_architect/contracts/composer_payload_boundary_v1.md
+@@ -33,6 +33,11 @@
+ - `context`: an object carrying execution/provenance metadata needed for audit and downstream Quality.
+ 
+ `governance_envelope` must never be nested under `deliverable_created` or copied into `composer_payload`.
++
++## Visual evidence at the producing profile
++
++For an existing or newly rendered external design, UI Architect owns the handoff of visual evidence when it is the profile that produces or observes the design. A specification is not proof that a render exists or that it matches the revision. For a visual verification claim, consume POL-LF-SOURCE-RESOLUTION v1.4: exact provider revision and node, original exported bytes, `source_artifact_ref`, `source_image_sha256`, `source_dimensions`, and the existing producer/reader receipt. Put private provenance in the existing non-render governance context and transport by the existing private reference carrier; never put bytes, provider links or credentials in a public Issue. The authorized common reader—not the RAW, a declared checksum, or this structural validator—must establish authenticity, consumer scope and freshness. For every new visual asset, reuse the logical Supabase catalog (public.lf_activos projected by public.v_lf_fuente_operativa): canonical code and name, type/subtype, version, business scope and owner, status, and metadata.purpose describing its use. IMAGE_ASSET physical bytes live in Drive; the catalog binds metadata.drive_file_id as the primary locator (folder/path is descriptive only), metadata.storage_refs.google_drive, checksum_sha256, mime_type and source_governance. The existing source_artifact_ref identifies the catalog record, not a Drive URL. The producer receipt binds the exact source revision/node and exported image bytes, dimensions and hash to that asset; each consumer must be authorized by the existing reader. A Drive ID is stable across folder changes but not a content-version pin; changed bytes need the existing verified revision/successor path, never silently replace a pinned image. A catalog record or provider checksum alone is not visual verification. Do not expose Drive IDs, folders or links in Composer or public Issues. The producer must return `VISUAL=FALTA` (with the responsibility and blocked visual check) when that evidence cannot be resolved. A reference to a previous execution or an unsupported external URI alone does not prove the visual revision. A specification-only result retains its current contract; it must not claim visual verification. Do not change historical pins, the Composer projection, permissions, GOV-037, or any reader or route. The current judge assesses visual utility only on admitted evidence.
++
+ 
+ ## Governed internal artifact
+ `deliverable_created` remains the evidence-bearing internal UI artifact used by deterministic and semantic validation. Existing V5 action evidence such as `semantic_authority.source_refs` and `precision_basis.source_refs` may remain there for audit and GOV-037 resolution.
+--- a/profiles/ui_architect/validators/runtime_validate.py
++++ b/profiles/ui_architect/validators/runtime_validate.py
+@@ -38,6 +38,19 @@
+             errors = _schema_errors(payload,"schemas/ui_missing_input.schema.json")
+         else:
+             errors = [{"code":"OUTPUT_MODE_UNRECOGNIZED"}]
++        # Existing VISUAL dimension / GOV-037 boundary: raw provider locations
++        # are not source receipts. This is a structural rejection, never proof
++        # of authenticity for other references, which remains with the common reader.
++        rows = payload.get("dimension_answers")
++        if isinstance(rows, list):
++            boundary = _load("ui_visual_ref_boundary", "validators/validate_composer_payload_boundary.py")
++            for idx, row in enumerate(rows):
++                if (isinstance(row, dict) and row.get("dimension") == "VISUAL"
++                        and row.get("answer") == "DEFINIDA" and isinstance(row.get("source_refs"), list)):
++                    for ref in row["source_refs"]:
++                        if boundary.is_private_visual_location(ref):
++                            errors.append({"code": "UNSUPPORTED_REF_SCHEME",
++                                           "detail": f"dimension_answers/{idx}/source_refs: use an admitted source receipt or FALTA"})
+         return {"status":"PASS" if not errors else "BLOCKED","errors":errors}
+     except Exception as exc:
+         return {"status":"BLOCKED","errors":[{"code":"VALIDATOR_FAIL_CLOSED","detail":type(exc).__name__}]}
+--- a/profiles/ui_architect/validators/validate_composer_payload_boundary.py
++++ b/profiles/ui_architect/validators/validate_composer_payload_boundary.py
+@@ -38,6 +38,9 @@
+     "routing",
+     "worker",
+     "evidence_map",
++    "drive_file_id",
++    "drive_folder_id",
++    "storage_refs",
+ }
+ 
+ FORBIDDEN_VALUE_FRAGMENTS = (
+@@ -65,6 +68,18 @@
+     "verdict", "attestation", "prebound", "commit_sha", "runtime_source",
+     "execution_contract", "repository_ref", "provider_ref", "audit_trace", "model_id",
+ )
++
++
++def is_private_visual_location(value: Any) -> bool:
++    """Provider/storage locations are provenance, not visual evidence receipts."""
++    return isinstance(value, str) and any(
++        token in value.casefold() for token in (
++            "figma://", "figma.com/design/", "figma.com/file/",
++            "figma.com/proto/", "github-private://",
++            "drive://", "drive.google.com/file/", "drive.google.com/open?",
++            "drive.google.com/uc?", "drive.google.com/drive/folders/",
++        )
++    )
+ 
+ 
+ def _fail(code: str, detail: str, errors: list[dict[str, str]]) -> None:
+@@ -138,6 +153,8 @@
+         for idx, item in enumerate(value):
+             _scan_forbidden(item, f"{path}[{idx}]", errors)
+     elif isinstance(value, str):
++        if is_private_visual_location(value):
++            _fail("COMPOSER_INTERNAL_VALUE_LEAK", f"{path}: contains provider/storage location", errors)
+         for fragment in FORBIDDEN_VALUE_FRAGMENTS:
+             if fragment in value:
+                 _fail("COMPOSER_INTERNAL_VALUE_LEAK", f"{path}: contains {fragment}", errors)

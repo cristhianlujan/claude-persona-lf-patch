@@ -173,5 +173,189 @@ class ReceiptReader(unittest.TestCase):
             self.assertIn("EVIDENCE_SOURCE_UNRESOLVED:0", run(bad)[1])
 
 
+    def test_visual_source_boundary_in_both_existing_resolvers(self):
+        """A historical step receipt is not a provider-bound visual artifact."""
+        import runpy
+
+        source = "EXEC-PROFILE-GATE2-" + "B" * 24
+        step = f"supabase://public.lf_operation_execution_steps/{source}#50"
+        direct = "figma://synthetic-file/version-2/node-1"
+        catalog = "supabase://public/lf_activos/SYNTHETIC-IMAGE"
+        old_digest = "a" * 64
+        material = {"schema": "LF_REVIEWED_EXECUTION_STEP_V1", "execution_id": source,
+                    "operation_code": "EJECUCION_PERFIL_LF", "execution_status": "COMPLETED",
+                    "step_order": 50, "step_status": "STEP_PASS_WITH_EVIDENCE",
+                    "candidate_sha256": old_digest}
+        none = lambda *_: None  # noqa: E731
+        # A caller-supplied reference does not make a new provider available.
+        read = receipt_reader(None, {step: material, direct: {"content": "untrusted"},
+                                     catalog: {"drive_file_id": "untrusted"}})
+        sources = resolved_evidence("CONSUMER", [step, direct, catalog, step], read_step=read,
+                                    read_artifact=none, read_blob=none)
+        self.assertEqual(set(sources), {step})
+        for profile in ("quality_pack", "evidence_lineage_reviewer_lf"):
+            with self.subTest(profile=profile):
+                api = runpy.run_path(str(ROOT / "profiles" / profile / "validators/trusted_ref_resolver.py"))
+                # Unsupported schemes fail before touching the local Git reader.
+                fallback = api["TrustedRefResolver"].__new__(api["TrustedRefResolver"])
+                make = api["ServerEvidenceResolver"]
+                error = api["ResolutionError"]
+                observed = make(sources, fallback).resolve(step)
+                self.assertEqual(observed["sha256"], old_digest)
+                self.assertNotIn("source_image_sha256", observed["record"])
+                self.assertNotIn("source_dimensions", observed["record"])
+                with self.assertRaisesRegex(error, "UNSUPPORTED_REF_SCHEME"):
+                    make(sources, fallback).resolve(direct)
+                with self.assertRaisesRegex(error, "UNSUPPORTED_REF_SCHEME"):
+                    make(sources, fallback).resolve(catalog)
+                with self.assertRaisesRegex(error, "SERVER_EVIDENCE_NOT_SUPPLIED"):
+                    make({}, fallback).resolve(step)
+                tampered = copy.deepcopy(sources)
+                tampered[step]["content"] += " "
+                with self.assertRaisesRegex(error, "SERVER_EVIDENCE_DIGEST_MISMATCH"):
+                    make(tampered, fallback).resolve(step)
+
+    def test_visual_material_transport_d_preserves_receipts_not_authority(self):
+        """Deduplication is lossless for already admitted material only."""
+        from scripts.lf_profile_evidence_transport import TAG, expand, pack
+
+        # Synthetic, not an authenticated external capture. Two distinct
+        # admitted receipt identities share exactly the same material.
+        output = {"source_ref": "synthetic-fixture", "visual_bytes": "abc" * 2048}
+        original = {"receipts": [{"receipt_id": "R1", "output": output},
+                                 {"receipt_id": "R2", "output": output}]}
+        packet = pack(original, "receipts")
+        self.assertEqual(packet["transport"], TAG)
+        self.assertEqual(len(packet["pool"]), 1)
+        restored = expand(packet)
+        self.assertEqual(restored, original)
+        self.assertIsNot(restored["receipts"][0]["output"], restored["receipts"][1]["output"])
+        damaged = copy.deepcopy(packet)
+        next(iter(damaged["pool"].values()))["visual_bytes"] = "modified"
+        with self.assertRaisesRegex(ValueError, "Invalid D evidence"):
+            expand(damaged)
+
+
+    def test_visual_transport_read_once_per_admission_not_global_cache(self):
+        """Count actual reader invocations; a context receipt is not a visual receipt."""
+        from collections import Counter
+        import base64
+
+        owners = ("EXEC-PROFILE-GATE2-" + "A" * 24,
+                  "EXEC-PROFILE-GATE2-" + "B" * 24)
+        asset = "supabase://public/lf_activos/SYNTHETIC-IMAGE-ASSET"
+        stored = "github://example/example@" + "a" * 40 + "/synthetic.png"
+        # An ordinary UTF-8 context projection may cite an asset but cannot
+        # by itself prove that asset, its bytes, or its provider revision.
+        events = [f"supabase://public.lf_eventos/{n}#context_receipt" for n in (123, 124)]
+        reviewed = {event: {"schema": "LF_ADMITTED_PROFILE_CONTEXT_V1",
+                            "consumer_execution_id": owner,
+                            "context_receipt": {"execution_id": owner, "source_refs": [asset]}}
+                    for owner, event in zip(owners, events)}
+        reviewed[asset] = {"content": "not a registered reader projection"}
+        read = receipt_reader(None, reviewed)
+        calls = Counter()
+        def counted(execution, ref):
+            calls[execution, ref] += 1
+            return read(execution, ref)
+
+        png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jp+0AAAAASUVORK5CYII=")
+        def binary(execution, ref):
+            calls[execution, ref] += 1
+            return png
+        none = lambda *_: None  # noqa: E731
+        for owner, event in zip(owners, events):
+            found = resolved_evidence(owner, [event, event, asset, asset, stored, stored],
+                                      read_step=counted, read_artifact=none, read_blob=binary)
+            self.assertEqual(set(found), {event})
+            self.assertEqual(json.loads(found[event]["content"])["consumer_execution_id"], owner)
+            self.assertEqual([calls[owner, ref] for ref in (event, asset, stored)], [1, 1, 1])
+        # Reading the same receipt in another execution must be authorized again.
+        self.assertEqual(resolved_evidence(owners[1], [events[0], events[0]],
+                                           read_step=counted, read_artifact=none, read_blob=binary), {})
+        self.assertEqual(calls[owners[1], events[0]], 1)
+
+    def test_ui_origin_candidate_uses_existing_contract_and_boundary(self):
+        """Non-effect candidate only: apply patch to an isolated copy of the real pack."""
+        patch = ROOT / "sandbox/lf_contract_gate_test/adaptive_harness/ui_architect_origin_evidence_candidate.patch"
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            pack = work / "profiles/ui_architect"
+            shutil.copytree(ROOT / "profiles/ui_architect", pack, ignore=shutil.ignore_patterns("__pycache__"))
+            subprocess.run(["git", "apply", "--no-index", "--check", str(patch)], cwd=work, check=True)
+            subprocess.run(["git", "apply", "--no-index", str(patch)], cwd=work, check=True)
+            # Use the current runtime projection, not a second section parser.
+            from services.profile_runtime_api.profile_runtime_api.repository import RepositoryBindings
+            binding = json.loads((pack / "contracts/runtime_binding.json").read_text(encoding="utf-8"))
+            projection = binding["model_context"]["source_projection"]
+            selected = RepositoryBindings._markdown_section_projection(
+                (pack / "SKILL.md").read_text(encoding="utf-8"), projection["include_sections"])
+            self.assertLessEqual(len(selected), projection["max_chars"])
+            self.assertIn("prueba visual: V6 catálogo/Drive ID; sin recibo `FALTA`", selected)
+            import runpy
+            validator = runpy.run_path(str(pack / "validators/runtime_validate.py"))["validate"]
+            boundary = runpy.run_path(str(pack / "validators/validate_composer_payload_boundary.py"))
+            fixture = json.loads((pack / "examples/runtime_valid_v6.json").read_text(encoding="utf-8"))
+            self.assertEqual(validator(fixture)["status"], "PASS")
+            current = copy.deepcopy(fixture)
+            current["dimension_answers"] = [{"dimension": "VISUAL", "answer": "DEFINIDA",
+                "detail": "Especificación visual sustentada por el contexto admitido.", "source_refs": [
+                    "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-" + "B" * 24 + "#50"],
+                "defined_by": [], "blocks": []}]
+            # No change to legacy/specification-only behavior. This does not certify the image.
+            self.assertEqual(validator(current)["status"], "PASS")
+            self.assertEqual(current["composer_payload"], fixture["composer_payload"])
+            for direct in ("figma://synthetic/version-2/node-1",
+                           "https://www.figma.com/design/synthetic?version-id=2",
+                           "https://FIGMA.COM/proto/synthetic",
+                           "github-private://owner/private@revision/source",
+                           "drive://synthetic-file-id",
+                           "https://drive.google.com/file/d/synthetic-file-id/view",
+                           "https://DRIVE.GOOGLE.COM/open?id=synthetic-file-id"):
+                with self.subTest(direct=direct):
+                    invalid = copy.deepcopy(current)
+                    invalid["dimension_answers"][0]["source_refs"].append(direct)
+                    invalid["governance_envelope"]["context"]["source_image_sha256"] = "a" * 64
+                    errors = validator(invalid)["errors"]
+                    self.assertIn("UNSUPPORTED_REF_SCHEME", {e["code"] for e in errors})
+                    self.assertFalse(any(direct in str(e) for e in errors))
+                    # Provenance may stay in the non-render envelope, not in public/render payload.
+                    pending = copy.deepcopy(fixture)
+                    pending["governance_envelope"]["context"]["source_refs"] = [direct]
+                    pending["dimension_answers"] = [{"dimension": "VISUAL", "answer": "FALTA",
+                        "detail": "Falta recibo verificable de la revisión visual.", "source_refs": [],
+                        "defined_by": ["UI"], "blocks": ["Acreditación de la revisión visual"]}]
+                    self.assertEqual(validator(pending)["status"], "PASS")
+                    self.assertEqual(boundary["build_composer_payload"](pending["deliverable_created"]),
+                                     fixture["composer_payload"])
+                    leak = copy.deepcopy(pending)
+                    leak["deliverable_created"]["risk_controls"].append(direct)
+                    leak["composer_payload"] = boundary["build_composer_payload"](leak["deliverable_created"])
+                    codes = {e["code"] for e in validator(leak)["errors"]}
+                    self.assertIn("COMPOSER_INTERNAL_VALUE_LEAK", codes)
+
+            # The catalog reference is a producer locator, not an observed
+            # image receipt. FALTA remains valid, and storage IDs never render.
+            pending = copy.deepcopy(fixture)
+            context = pending["governance_envelope"]["context"]
+            context["source_artifact_ref"] = "supabase://public/lf_activos/SYNTHETIC-IMAGE"
+            context["drive_file_id"] = "synthetic-file-id"
+            context["source_image_sha256"] = "a" * 64
+            pending["dimension_answers"] = [{"dimension": "VISUAL", "answer": "FALTA",
+                "detail": "Activo catalogado; falta recibo de revisión y lectura autorizada.",
+                "source_refs": [], "defined_by": ["UI"], "blocks": ["Acreditación visual"]}]
+            self.assertEqual(validator(pending)["status"], "PASS")
+            self.assertEqual(boundary["build_composer_payload"](pending["deliverable_created"]),
+                             fixture["composer_payload"])
+            # A bare identifier is not a URL, so also exercise the existing
+            # metadata-key leak scanner on an otherwise matching projection.
+            leak = copy.deepcopy(pending)
+            leak["deliverable_created"]["component_tree"][0]["content"] = {"drive_file_id": "synthetic-file-id"}
+            leak["composer_payload"] = boundary["build_composer_payload"](leak["deliverable_created"])
+            errors = boundary["validate"](leak)
+            self.assertIn("COMPOSER_INTERNAL_KEY_LEAK", {e["code"] for e in errors})
+            self.assertFalse(any("synthetic-file-id" in str(e) for e in errors))
+
+
 if __name__ == "__main__":
     unittest.main()
