@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-harness-parallel-6045-dispatch",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_parallel_6045_dispatch.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-parallel-6045-dispatch.json": "CHANGESET_MANIFEST"
+  }
+}
