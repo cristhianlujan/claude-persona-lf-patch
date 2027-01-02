@@ -180,6 +180,7 @@ def repair_state(archives: list[dict], prior_runs: list[int] | None, excluded: l
         run, job = item.get("run") or {}, item.get("job") or {}
         rid = run.get("id")
         ok = (rid in prior_runs and job.get("run_id") == rid and job.get("head_sha") == run.get("head_sha")
+              and run.get("run_attempt") == job.get("run_attempt") == 1
               and set(item) == {"run", "job"} and verify_excluded(run, job))
         if ok:
             proven.add(rid)

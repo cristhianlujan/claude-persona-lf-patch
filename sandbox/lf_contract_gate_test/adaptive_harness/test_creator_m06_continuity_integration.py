@@ -9,6 +9,7 @@ import runpy
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "construction_contracts"))
@@ -209,14 +210,15 @@ HEAD_SHA = __import__("subprocess").run(["git", "-C", str(REPO), "rev-parse", "H
 JOB_LOGS = {}  # transport keyed by job id: the only way the verifier obtains a log
 RUNNER["verified_native_bootstrap_failure"].__globals__["terminal_actions_job_log"] = (
     lambda receiver, job: JOB_LOGS.get(job["id"]))
-VERIFY_EXCLUDED = lambda run, job: RUNNER["verified_native_bootstrap_failure"](None, run, job)  # noqa: E731
+FIXTURE_RECEIVER = SimpleNamespace(repo="fixture/repo", pr_number=17)
+VERIFY_EXCLUDED = lambda run, job: RUNNER["verified_native_bootstrap_failure"](FIXTURE_RECEIVER, run, job)  # noqa: E731
 FAILED_STEP = "Actual main and active issue polling with real local dispatch claim"
 
 
 def failed_run(run_id, job_id, log):
     JOB_LOGS[job_id] = log.encode()
-    run = {"id": run_id, "head_sha": HEAD_SHA, "status": "completed", "conclusion": "failure"}
-    job = {"id": job_id, "run_id": run_id, "head_sha": HEAD_SHA, "status": "completed", "conclusion": "failure",
+    run = {"id": run_id, "run_attempt": 1, "head_sha": HEAD_SHA, "status": "completed", "conclusion": "failure"}
+    job = {"id": job_id, "run_id": run_id, "run_attempt": 1, "head_sha": HEAD_SHA, "status": "completed", "conclusion": "failure",
            "steps": [{"name": FAILED_STEP, "conclusion": "failure"}]}
     return {"run": run, "job": job}
 
@@ -251,6 +253,12 @@ class BoundedRepairThroughD07(unittest.TestCase):
         a1 = archive(1, 1)
         proven = failed_run(102, 9102, pre_admission_log())
         self.assertEqual(self.state([a1], prior_runs=[101, 102], excluded=[proven])["state"], "REPAIR_ALLOWED")
+        for field in ("run_id", "head_sha", "run_attempt"):
+            mismatched = copy.deepcopy(proven)
+            mismatched["job"][field] = {"run_id": 103, "head_sha": "0" * 40, "run_attempt": 2}[field]
+            with self.subTest(field=field):
+                self.assertIn("EXCLUSION_UNPROVEN:102",
+                              self.state([a1], prior_runs=[101, 102], excluded=[mismatched])["errors"])
         self.assertEqual(self.state([a1], prior_runs=[101, 102], excluded=[{"run": {"id": 102}}])["errors"],
                          ["EXCLUSION_UNPROVEN:102", "HISTORY_INCOMPLETE:102"])
         admitted = failed_run(103, 9103, pre_admission_log() + "NATIVE_PG17_ADMISSION_OPEN={}")
