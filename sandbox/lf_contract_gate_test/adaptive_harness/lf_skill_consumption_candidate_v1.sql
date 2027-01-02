@@ -79,7 +79,9 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $bound$
    JOIN public.lf_operation_execution_steps s ON s.execution_id=e.execution_id
       AND s.step_id='input_validate' AND s.step_order=40 AND s.status='STEP_PASS_WITH_EVIDENCE'
    CROSS JOIN LATERAL (SELECT c.selection_evidence->'selection_evidence' AS chosen,
-                              s.evidence_payload->'resolved_scope' AS scope0) v
+                              s.evidence_payload->'resolved_scope' AS scope0,
+                              e.manifest->'skill_selection_decision' AS decision,
+                              e.manifest#>'{router_profile_handoff,scope}' AS admitted) v
    CROSS JOIN LATERAL (SELECT private.lf_process_map_use_v1(
       v.chosen->'map_scope',v.chosen->>'map_screen_code',i.output) AS projection OFFSET 0) u
    WHERE i.parent_execution_id=parent_id AND i.skill_run_id=run_id AND i.status='COMPLETED'
@@ -90,6 +92,37 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $bound$
      AND c.selection_evidence @> jsonb_build_object('execution_id',parent_id,'skill_code',i.skill_code,
           'channel',c.channel,'selection_mode',c.selection_mode)
      AND c.selection_sha256=encode(sha256(convert_to(c.selection_evidence::text,'UTF8')),'hex')
+     -- Reconstruct the published pre-40 CONTEXT_PACK input. Recomputing
+     -- a receipt digest cannot change the request bound by the invocation.
+     AND to_jsonb(i)->>'input_sha256'=encode(sha256(convert_to(jsonb_build_object(
+       'execution_id',parent_id,'request_text',e.manifest#>>'{router_profile_handoff,literal_request}',
+       'profile_code',e.target_code,'scope',v.scope0,'consumer','CONTEXT_PACK',
+       'pantalla_codigo',v.scope0->>'resolved_screen_code')::text,'UTF8')),'hex')
+     AND NOT EXISTS (SELECT FROM (VALUES
+       (v.admitted->>'resolved_screen_code',v.chosen->>'map_screen_code'),
+       (v.admitted->>'module_code',v.chosen#>>'{map_scope,module_code}'),
+       (v.admitted->>'entity_type',v.chosen#>>'{map_scope,entity_type}')
+     ) AS t(supplied,bound) WHERE supplied IS NOT NULL AND supplied IS DISTINCT FROM bound)
+     -- Compare to the original bound decision, never to a later catalogue.
+     AND CASE WHEN c.selection_mode='SEMANTIC_DESCRIPTOR' THEN
+       jsonb_typeof(v.decision->'selected_skill_codes')='array'
+       AND v.decision->'selected_skill_codes' ? i.skill_code
+       AND v.chosen->'descriptor_revision'=v.decision->'descriptor_revisions'->i.skill_code
+       AND v.chosen->>'descriptor_revision' ~ '[^[:space:]]'
+       AND v.chosen->>'review_mode'='CURRENT_CONTEXT_REVIEW'
+       AND v.chosen->'review_mode'=v.decision->'review_mode'
+       AND v.chosen->>'reason'=btrim(v.decision->>'reason')
+       AND v.chosen->'evidence_refs'=v.decision->'evidence_refs'
+       AND EXISTS (SELECT FROM jsonb_array_elements(CASE
+         WHEN jsonb_typeof(v.decision->'evidence_refs')='array' THEN v.decision->'evidence_refs' END) ref
+         WHERE ref=v.chosen->'source_ref' OR (ref->>'skill_code'=i.skill_code
+           AND ref->'source_revision'=v.chosen->'descriptor_revision'
+           AND (NOT ref ? 'source_ref' OR ref->'source_ref'=v.chosen->'source_ref')))
+     ELSE c.selection_mode IN ('DETERMINISTIC_INPUT_UNIQUE','DETERMINISTIC_POLICY')
+       AND v.chosen->>'source_revision' ~ '[^[:space:]]'
+       AND (c.selection_mode='DETERMINISTIC_POLICY' OR v.decision IS NULL)
+     END
+     AND v.chosen ? 'map_screen_code'
      AND (v.chosen->>'map_screen_code') IS NOT DISTINCT FROM (v.scope0->>'resolved_screen_code')
      AND private.lf_map_scope_match_v1(v.chosen->'map_scope',v.scope0,
        e.manifest#>>'{router_profile_handoff,literal_request}',c.selection_mode='SEMANTIC_DESCRIPTOR')
@@ -97,6 +130,9 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $bound$
      AND i.evidence_ref='SKILLRUN:'||run_id||':'||(u.projection->>'output_sha256')
      AND candidate#>'{process,as_is}'=u.projection->'as_is'
      AND (SELECT count(*)=1 AND bool_and((r->>'skill_code'=i.skill_code
+         AND (NOT r ? 'effect_authorized' OR r->'effect_authorized'='false'::jsonb)
+         AND (NOT r->'result' ? 'skill_code' OR r#>>'{result,skill_code}'=i.skill_code)
+         AND (NOT r->'result' ? 'profile_code' OR r#>>'{result,profile_code}'=i.profile_code)
          AND r#>>'{result,skill_run_id}'=run_id AND r#>>'{result,status}'='COMPLETED' AND r#>>'{result,parent_execution_id}'=parent_id
          AND r#>'{result,output}'=i.output AND r#>>'{result,evidence_ref}'=i.evidence_ref
          AND r#>>'{result,selection_mode}'=c.selection_mode
@@ -106,32 +142,63 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $bound$
          WHEN jsonb_typeof(s.evidence_payload->'skill_execution_receipts')='array'
          THEN s.evidence_payload->'skill_execution_receipts' END) r
        WHERE r->>'skill_code'=i.skill_code OR r#>>'{result,skill_run_id}'=run_id)
-     AND EXISTS (SELECT FROM jsonb_array_elements(CASE
-       WHEN jsonb_typeof(candidate->'evidence_map')='array' THEN candidate->'evidence_map' END) m
-       WHERE m->>'source_ref' IN (i.evidence_ref,'supabase://public.lf_skill_invocation_v1/'||run_id,
-         'supabase://public/lf_skill_invocation_v1/'||run_id)
-         AND jsonb_typeof(m->'supports')='array' AND m->'supports' ? 'process.as_is')
+     -- Require the map receipt and reject contradictory evidence for this
+     -- conclusion. Run references are checked by the common consumer.
+     AND (SELECT bool_or(ref IN (i.evidence_ref,'supabase://public.lf_skill_invocation_v1/'||run_id,
+                               'supabase://public/lf_skill_invocation_v1/'||run_id))
+          AND bool_and((CASE
+            WHEN starts_with(ref,'supabase://lf_ops.pantallas?') THEN
+              ref IN (u.projection->>'source_ref',i.output#>>'{source_refs,0,ref}')
+              OR (u.projection->>'screen_code' IS NULL AND EXISTS (
+                SELECT FROM jsonb_array_elements(CASE WHEN jsonb_typeof(i.output->'screens')='array'
+                  THEN i.output->'screens' END) s0
+                WHERE s0->>'source_ref'=ref AND s0->>'description' ~ '[^[:space:]]'))
+            ELSE true END) IS TRUE)
+       FROM jsonb_array_elements(CASE
+         WHEN jsonb_typeof(candidate->'evidence_map')='array' THEN candidate->'evidence_map' END) m
+       CROSS JOIN LATERAL (SELECT m->>'source_ref' AS ref) citation
+       WHERE jsonb_typeof(m->'supports')='array' AND m->'supports' ? 'process.as_is')
  )
 $bound$;
 REVOKE ALL ON FUNCTION private.lf_process_map_bound_v1(text,text,jsonb) FROM PUBLIC;
 
--- Isolated candidate for an opt-in successor of a profile contract. No writer,
--- grant, activation or amendment of stored receipts. Keep historical pins.
--- A prepared review is a structural precheck. Only rereading 70 can return
--- LINKED, which documents the transfer, not the quality of the conclusion.
-CREATE FUNCTION private.lf_profile_skill_consumption_v1(
- p_parent_execution_id text, p_skill_run_id text, p_review jsonb DEFAULT NULL
+-- Check the whole list. An extra invocation reference cannot be hidden by
+-- one valid citation. Other skills of this parent can provide context.
+CREATE FUNCTION private.lf_profile_skill_refs_valid_v1(parent_id text, run_id text, refs jsonb, render_ref text)
+RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $refs$
+ SELECT jsonb_typeof(refs)='array' AND NOT EXISTS (
+   SELECT FROM jsonb_array_elements(CASE WHEN jsonb_typeof(refs)='array' THEN refs END) v
+   CROSS JOIN LATERAL (SELECT v#>>'{}' AS ref) t
+   WHERE jsonb_typeof(v)<>'string' OR ref !~ '[^[:space:]]'
+      OR (render_ref IS NOT NULL AND starts_with(ref,'supabase://saly.creative_renders_v1/')
+          AND ref<>render_ref)
+      OR ((starts_with(ref,'SKILLRUN:') OR starts_with(ref,'supabase://public.lf_skill_invocation_v1/')
+           OR starts_with(ref,'supabase://public/lf_skill_invocation_v1/')) AND NOT EXISTS (
+        SELECT FROM public.lf_skill_invocation_v1 i
+        JOIN public.lf_profile_skill_selection_receipt_v1 c
+          USING(parent_execution_id,skill_run_id,profile_code,skill_code)
+        WHERE i.parent_execution_id=parent_id AND i.status='COMPLETED'
+          AND (i.skill_run_id=run_id OR i.skill_code<>(SELECT skill_code FROM public.lf_skill_invocation_v1
+               WHERE parent_execution_id=parent_id AND skill_run_id=run_id))
+          AND i.evidence_ref='SKILLRUN:'||i.skill_run_id||':'||encode(sha256(convert_to(i.output::text,'UTF8')),'hex')
+          AND ref IN (i.evidence_ref,'supabase://public.lf_skill_invocation_v1/'||i.skill_run_id,
+              'supabase://public/lf_skill_invocation_v1/'||i.skill_run_id)
+      )))
+$refs$;
+REVOKE ALL ON FUNCTION private.lf_profile_skill_refs_valid_v1(text,text,jsonb,text) FROM PUBLIC;
+
+-- One material-use decision for the proposed step 50 and the stored 50 used
+-- at step 70. This function cannot return a final or prechecked link.
+CREATE FUNCTION private.lf_profile_skill_use_v1(
+ p_parent_execution_id text, p_skill_run_id text, candidate jsonb
 ) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog AS $$
 DECLARE
  i public.lf_skill_invocation_v1%ROWTYPE;
  c public.lf_profile_skill_selection_receipt_v1%ROWTYPE;
  e public.lf_operation_execution%ROWTYPE;
  s40 public.lf_operation_execution_steps%ROWTYPE;
- s50 public.lf_operation_execution_steps%ROWTYPE;
- s70 public.lf_operation_execution_steps%ROWTYPE;
  findings text[]:=ARRAY[]::text[];
- candidate jsonb; digest50 text; review jsonb; judge_evidence jsonb;
- accepted_at timestamptz; supported text; receipts jsonb; sources text[]; output_digest text; render_ref text;
+ supported text; receipts jsonb; sources text[]; output_digest text; render_ref text;
  clean constant text:='STEP_PASS_WITH_EVIDENCE';
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_parent_execution_id;
@@ -141,9 +208,6 @@ BEGIN
  WHERE parent_execution_id=p_parent_execution_id AND skill_run_id=p_skill_run_id;
  SELECT * INTO s40 FROM public.lf_operation_execution_steps
  WHERE execution_id=p_parent_execution_id AND step_order=40 AND step_id='input_validate';
- SELECT * INTO s50 FROM public.lf_operation_execution_steps
- WHERE execution_id=p_parent_execution_id AND step_order=50 AND step_id='execute_profile';
-
  output_digest:=encode(sha256(convert_to(i.output::text,'UTF8')),'hex');
  sources:=ARRAY[i.evidence_ref, 'supabase://public.lf_skill_invocation_v1/'||i.skill_run_id,
                 'supabase://public/lf_skill_invocation_v1/'||i.skill_run_id];
@@ -172,39 +236,33 @@ BEGIN
           ELSE false END) IS NOT TRUE
  THEN findings:=array_append(findings,'SELECTION_NOT_BOUND'); END IF;
 
+ IF (s40.evidence_payload#>>'{scope_authority_packet,execution_id}'=p_parent_execution_id
+     AND s40.evidence_payload#>'{scope_authority_packet,sha256}'=s40.evidence_payload->'scope_authority_packet_sha256'
+     AND s40.evidence_payload->>'scope_authority_packet_sha256'='sha256:'||
+       encode(sha256(convert_to(((s40.evidence_payload->'scope_authority_packet')-'sha256')::text,'UTF8')),'hex')) IS NOT TRUE
+ THEN findings:=array_append(findings,'SCOPE_40_NOT_BOUND'); END IF;
  receipts:=s40.evidence_payload->'skill_execution_receipts';
- IF s40.status IS DISTINCT FROM clean OR NOT EXISTS (
+ IF s40.status IS DISTINCT FROM clean OR
+   (SELECT count(*) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(receipts)='array' THEN receipts END) r
+     WHERE r->'skill_code'=to_jsonb(i.skill_code) OR r#>>'{result,skill_run_id}'=i.skill_run_id)<>1 OR NOT EXISTS (
    SELECT FROM jsonb_array_elements(CASE WHEN jsonb_typeof(receipts)='array' THEN receipts END) r
-   WHERE r->'skill_code'=to_jsonb(i.skill_code) AND (
+   WHERE r->'skill_code'=to_jsonb(i.skill_code)
+     AND coalesce(r->'effect_authorized','false'::jsonb)='false'::jsonb AND (
      (r->>'status'='DEFERRED_NATIVE_SPEC_REQUIRED' AND r->'effect_authorized'='false'::jsonb
-       AND NOT r ? 'result')
+       AND NOT r ? 'result'
+       AND EXISTS (SELECT FROM public.lf_skill_selector_policy_v1 p
+         WHERE p.profile_code=i.profile_code AND p.skill_code=i.skill_code AND p.enabled
+           AND p.applicability_contract#>'{native_spec_preparation,generic_auto_invoke}'='false'::jsonb))
      OR (NOT r ? 'status' AND r#>>'{result,status}'='COMPLETED'
+       AND coalesce(r#>'{result,effect_authorized}','false'::jsonb)='false'::jsonb
+       AND (NOT r->'result' ? 'skill_code' OR r#>>'{result,skill_code}'=i.skill_code)
+       AND (NOT r->'result' ? 'profile_code' OR r#>>'{result,profile_code}'=i.profile_code)
        AND r#>'{result,skill_run_id}'=to_jsonb(i.skill_run_id)
        AND r#>'{result,parent_execution_id}'=to_jsonb(i.parent_execution_id)
        AND r#>'{result,output}'=i.output AND r#>'{result,evidence_ref}'=to_jsonb(i.evidence_ref)
        AND r#>'{result,selection_mode}'=to_jsonb(c.selection_mode)
        AND r#>'{result,selection_receipt}'=c.selection_evidence)))
  THEN findings:=array_append(findings,'RECEIPT_40_NOT_BOUND'); END IF;
-
- -- observed_at can refer to a previous, blocked attempt. A later timestamp
- -- alone cannot make a post-approval invocation eligible.
- accepted_at:=s50.observed_at;
- IF s50.updated_at>s50.observed_at AND EXISTS (
-   SELECT FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s50.evidence_payload->'attempt_history')='array'
-     THEN s50.evidence_payload->'attempt_history' END) a
-   WHERE a->>'outcome'='BLOCKED' AND a->>'code'='TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING'
-     AND a#>>'{details,d06_decision}'='REPAIR' AND a#>>'{details,d06_receipt}' ~ '^[0-9a-f]{64}$'
-     AND CASE WHEN pg_input_is_valid(a->>'at','timestamptz')
-       THEN (a->>'at')::timestamptz BETWEEN s50.observed_at AND i.created_at ELSE false END)
- THEN accepted_at:=s50.updated_at; END IF;
- IF (i.created_at<=accepted_at) IS NOT TRUE
- THEN findings:=array_append(findings,'INVOCATION_TIME_NOT_BOUND'); END IF;
- candidate:=s50.evidence_payload->'profile_output';
- digest50:=encode(sha256(convert_to(candidate::text,'UTF8')),'hex');
- IF (s50.status=clean AND jsonb_typeof(candidate)='object'
-     AND s50.evidence_payload->>'raw_output_sha256'=digest50
-     AND s50.evidence_payload->>'candidate_digest'='sha256:'||digest50) IS NOT TRUE
- THEN findings:=array_append(findings,'CANDIDATE_50_NOT_BOUND'); END IF;
 
  -- Resolve only transfers represented by the existing typed consumers.
  -- A shared subject, nested status, snapshot URI or later render cannot stand
@@ -216,7 +274,12 @@ BEGIN
        AND i.output->>'skill_code'=i.skill_code AND i.output#>>'{result,skill_code}'=i.skill_code
        AND candidate->>'business'=e.manifest#>>'{router_profile_handoff,business}'
        AND i.output#>'{result,business}'=candidate->'business'
-       AND i.output->'business'=candidate->'business' THEN
+       AND i.output->'business'=candidate->'business'
+       AND i.output->>'status'='COMPLETED' AND i.output#>'{result,no_write}'='true'::jsonb
+       AND i.output->'write_performed'='false'::jsonb AND i.output->'effect_authority'='false'::jsonb
+       AND i.output#>>'{result,status}'='REVIEW_READY_WITH_FINDINGS'
+       AND i.output->>'runtime_blob_sha' ~ '^[a-f0-9]{40}$'
+       AND i.output#>>'{server_checks,request_sha256}' ~ '^[a-f0-9]{64}$' THEN
    -- Data/Security use the skill finding ID and the profile conclusion ID.
    -- Programming links the reviewed ficha digest in its quote and binds a
    -- finding to the same receipt and responsible party.
@@ -226,6 +289,7 @@ BEGIN
    JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(candidate->'findings')='array'
           THEN candidate->'findings' END) f ON f->'source_refs' ? (m->>'source_ref')
    WHERE m->>'source_ref'=ANY(sources) AND m->>'state'='RECIBO'
+     AND m->'business'=candidate->'business'
      AND jsonb_typeof(m->'supports')='array' AND jsonb_typeof(f->'source_refs')='array'
      AND f->>'statement' ~ '[^[:space:]]' AND f->>'id' ~ '[^[:space:]]'
      AND EXISTS (
@@ -234,7 +298,19 @@ BEGIN
        WHERE CASE WHEN i.output->'result' ? 'ficha_sha256' THEN
            i.output#>>'{result,ficha_sha256}' ~ '^[a-f0-9]{64}$'
            AND jsonb_typeof(m->'quote')='string'
-           AND substring(m->>'quote' FROM '(?<![[:xdigit:]])[a-f0-9]{64}(?![[:xdigit:]])')=i.output#>>'{result,ficha_sha256}'
+           AND m->>'quote'='Ficha sha256 '||(i.output#>>'{result,ficha_sha256}')||'.'
+           AND m->'supports' ? (f->>'id') AND f->>'claim'='DECISION_PENDIENTE'
+           AND f->>'statement'=format('La ficha de %s deja %s pendiente a cargo de %s.',
+               i.output#>>'{result,modulo}',item->>'count',item->>'owner')
+           AND EXISTS (
+             SELECT FROM jsonb_array_elements(CASE WHEN jsonb_typeof(candidate->'requirements')='array'
+               THEN candidate->'requirements' END) req
+             JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(candidate->'delivery')='array'
+               THEN candidate->'delivery' END) part ON part->'requirement_refs' ? (req->>'id')
+             WHERE req->'owner_module'=i.output#>'{result,modulo}' AND m->'supports' ? (req->>'id')
+               AND req->'finding_refs' ? (f->>'id') AND req->'source_refs' ? (m->>'source_ref')
+               AND part->>'readiness'='BLOCKED'
+               AND strpos(part->>'waiting_for',f->>'statement')>0)
            AND m->'supports' ? 'FICHA' AND item->>'kind'='PENDIENTE'
            AND jsonb_typeof(item->'count')='number'
            AND item->'count'=to_jsonb((SELECT count(DISTINCT x->>'id')
@@ -246,6 +322,10 @@ BEGIN
          ELSE
            m->'supports' ? (f->>'id') AND jsonb_typeof(f->'skill_finding_refs')='array'
            AND f->'kind'=item->'kind' AND jsonb_typeof(item->'kind')='string'
+           AND (i.skill_code<>'DATA_IMPACT_REVIEW' OR (
+              m->'revision'=i.output->'runtime_blob_sha' AND m->'supports' ? (item->>'id')
+              AND f->'statement'=item->'statement' AND m->'quote'=item->'statement'
+              AND f->'skill_finding_refs'=jsonb_build_array(item->'id')))
            AND f->'skill_finding_refs' ? (item->>'id') AND item->>'id' ~ '[^[:space:]]'
            AND EXISTS (SELECT FROM jsonb_array_elements(CASE WHEN jsonb_typeof(candidate->'skill_runs')='array'
              THEN candidate->'skill_runs' END) run
@@ -255,8 +335,11 @@ BEGIN
    ORDER BY f->>'id' LIMIT 1;
  ELSIF i.output->>'schema_version'='SALY_VISUAL_CONTEXT_INVENTORY_V0_1' THEN
    -- Only the evidenced negative decision, never generation or a final render.
-   IF i.output->>'status'='SOURCE_INVENTORY_ONLY'
+   IF i.skill_code='SALY_VISUAL_CONTEXT_INVENTORY' AND i.output->>'status'='SOURCE_INVENTORY_ONLY'
      AND i.output->>'business_code'=e.manifest#>>'{router_profile_handoff,business}'
+     AND i.output#>>'{transport_receipt,execution_id}'=p_parent_execution_id
+     AND i.output#>'{transport_receipt,selected_skill_codes}' ? i.skill_code
+     AND i.output->'write_performed'='false'::jsonb AND i.output->'effect_authority'='false'::jsonb
      AND i.output->'image_generation_allowed'='false'::jsonb
      AND jsonb_typeof(i.output->'blocking_codes')='array'
      AND i.output->'blocking_codes' ? 'ACTIVE_STANDARD_NOT_RESOLVED'
@@ -275,7 +358,7 @@ BEGIN
    -- The read-only snapshot is an input, never evidence that this skill
    -- produced a PNG. Bind the decision to both the precise render and run.
    render_ref:='supabase://saly.creative_renders_v1/'||(i.output#>>'{last_render,render_id}');
-   IF to_regclass('saly.creative_renders_v1') IS NOT NULL
+   IF i.skill_code='SALY_CREATIVE_FACTORY' AND to_regclass('saly.creative_renders_v1') IS NOT NULL
      AND i.output->>'execution_id'=p_parent_execution_id
      AND i.output->>'effect'='READ_ONLY' AND i.output->>'status'='READY'
      AND i.output->>'evidence_rule'='EDGE_COMPUTED_FROM_BYTES'
@@ -306,9 +389,71 @@ BEGIN
          AND candidate->>'size_or_coverage'=r.width::text||' × '||r.height::text||' px')
      THEN supported:='size_or_coverage'; END IF;
    END IF;
-   IF supported IS NULL THEN findings:=array_append(findings,'RENDER_USE_NOT_ATTESTED'); END IF;
+
+ END IF;
+ IF supported IS NOT NULL AND EXISTS (
+   SELECT FROM (
+     SELECT x AS refs FROM jsonb_path_query(candidate,'strict $.** ? (exists (@.source_refs)).source_refs','{}',true) x
+     UNION ALL
+     SELECT jsonb_agg(m->'source_ref') FROM jsonb_array_elements(CASE
+       WHEN jsonb_typeof(candidate->'evidence_map')='array' THEN candidate->'evidence_map' END) m
+     WHERE m ? 'source_ref' HAVING count(*)>0
+   ) lists WHERE private.lf_profile_skill_refs_valid_v1(p_parent_execution_id,p_skill_run_id,refs,render_ref) IS NOT TRUE
+ ) THEN supported:=NULL; END IF;
+ IF render_ref IS NOT NULL AND supported IS NULL THEN
+   findings:=array_append(findings,'RENDER_USE_NOT_ATTESTED');
  END IF;
  IF supported IS NULL THEN findings:=array_append(findings,'OUTPUT_USE_50_NOT_BOUND'); END IF;
+
+
+ RETURN jsonb_build_object('valid',cardinality(findings)=0,'findings',findings,'supported_path',supported,
+   'output_sha256',output_digest,'selection_sha256',c.selection_sha256,'render_ref',render_ref,
+   'scope_pin',s40.evidence_payload->'scope_authority_packet_sha256');
+END $$;
+REVOKE ALL ON FUNCTION private.lf_profile_skill_use_v1(text,text,jsonb) FROM PUBLIC;
+
+-- Isolated candidate for an opt-in successor of a profile contract. No writer,
+-- grant, activation or amendment of stored receipts. Keep historical pins.
+-- A prepared review is a structural precheck. Only rereading 70 can return
+-- LINKED, which documents the transfer, not the quality of the conclusion.
+CREATE FUNCTION private.lf_profile_skill_consumption_v1(
+ p_parent_execution_id text, p_skill_run_id text, p_review jsonb DEFAULT NULL
+) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog AS $$
+DECLARE
+ i public.lf_skill_invocation_v1%ROWTYPE;
+ s50 public.lf_operation_execution_steps%ROWTYPE;
+ s70 public.lf_operation_execution_steps%ROWTYPE;
+ findings text[]; proof jsonb;
+ candidate jsonb; digest50 text; review jsonb; judge_evidence jsonb;
+ accepted_at timestamptz; render_ref text;
+ clean constant text:='STEP_PASS_WITH_EVIDENCE';
+BEGIN
+ SELECT * INTO i FROM public.lf_skill_invocation_v1
+ WHERE parent_execution_id=p_parent_execution_id AND skill_run_id=p_skill_run_id;
+ SELECT * INTO s50 FROM public.lf_operation_execution_steps
+ WHERE execution_id=p_parent_execution_id AND step_order=50 AND step_id='execute_profile';
+ candidate:=s50.evidence_payload->'profile_output';
+ proof:=private.lf_profile_skill_use_v1(p_parent_execution_id,p_skill_run_id,candidate);
+ render_ref:=proof->>'render_ref';
+ findings:=ARRAY(SELECT jsonb_array_elements_text(proof->'findings'));
+ -- observed_at can refer to a previous, blocked attempt. A later timestamp
+ -- alone cannot make a post-approval invocation eligible.
+ accepted_at:=s50.observed_at;
+ IF s50.updated_at>s50.observed_at AND EXISTS (
+   SELECT FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s50.evidence_payload->'attempt_history')='array'
+     THEN s50.evidence_payload->'attempt_history' END) a
+   WHERE a->>'outcome'='BLOCKED' AND a->>'code'='TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING'
+     AND a#>>'{details,d06_decision}'='REPAIR' AND a#>>'{details,d06_receipt}' ~ '^[0-9a-f]{64}$'
+     AND CASE WHEN pg_input_is_valid(a->>'at','timestamptz')
+       THEN (a->>'at')::timestamptz BETWEEN s50.observed_at AND i.created_at ELSE false END)
+ THEN accepted_at:=s50.updated_at; END IF;
+ IF (i.created_at<=accepted_at) IS NOT TRUE
+ THEN findings:=array_append(findings,'INVOCATION_TIME_NOT_BOUND'); END IF;
+ digest50:=encode(sha256(convert_to(candidate::text,'UTF8')),'hex');
+ IF (s50.status=clean AND jsonb_typeof(candidate)='object'
+     AND s50.evidence_payload->>'raw_output_sha256'=digest50
+     AND s50.evidence_payload->>'candidate_digest'='sha256:'||digest50) IS NOT TRUE
+ THEN findings:=array_append(findings,'CANDIDATE_50_NOT_BOUND'); END IF;
 
  IF p_review IS NULL THEN
    SELECT * INTO s70 FROM public.lf_operation_execution_steps
@@ -319,6 +464,12 @@ BEGIN
  review:=coalesce(p_review,s70.evidence_payload)->'semantic_judge_result';
  judge_evidence:=review->'judge_v3_evidence';
  IF (review->>'status'='PASS' AND review->>'validator_status'='PASS'
+     AND 'sha256:'||(review->>'scope_packet_sha256')=proof->>'scope_pin'
+     AND review#>'{result,scope_packet_sha256}'=review->'scope_packet_sha256'
+     AND review#>'{judge_v3_evidence,scope_packet_sha256}'=review->'scope_packet_sha256'
+     AND review#>'{result,verdict}'=review->'verdict'
+     AND review#>'{result,blocking_codes}'='[]'::jsonb
+     AND review#>'{result,unsupported_claims}'='[]'::jsonb
      AND review->>'candidate_sha256'=digest50 AND review#>>'{result,candidate_sha256}'=digest50
      AND review#>>'{judge_v3_evidence,candidate_sha256}'=digest50) IS NOT TRUE
  THEN findings:=array_append(findings,'CANDIDATE_70_NOT_BOUND'); END IF;
@@ -332,13 +483,14 @@ BEGIN
                           (judge_evidence#>'{decision_checks,context_resolution_valid,source_refs}'),
                           (judge_evidence#>'{decision_checks,evidence_supported,source_refs}')) AS v(refs)
       WHERE (jsonb_typeof(refs)='array' AND refs ? i.evidence_ref
+        AND private.lf_profile_skill_refs_valid_v1(p_parent_execution_id,p_skill_run_id,refs,render_ref)
         AND (render_ref IS NULL OR refs ? render_ref)) IS NOT TRUE)
  THEN findings:=array_append(findings,'RECEIPT_70_NOT_BOUND'); END IF;
  RETURN jsonb_build_object('status',CASE WHEN cardinality(findings)>0 THEN 'BLOCKED'
    WHEN p_review IS NULL THEN 'LINKED' ELSE 'PRECHECK_LINKED' END,
    'findings',findings,'skill_run_id',i.skill_run_id,'receipt_ref',i.evidence_ref,
-   'output_sha256',output_digest,
-   'selection_sha256',c.selection_sha256,'candidate_sha256',digest50,
-   'supported_path',supported,'effect_authority',false);
+   'output_sha256',proof->>'output_sha256',
+   'selection_sha256',proof->>'selection_sha256','candidate_sha256',digest50,
+   'supported_path',proof->>'supported_path','effect_authority',false);
 END $$;
 REVOKE ALL ON FUNCTION private.lf_profile_skill_consumption_v1(text,text,jsonb) FROM PUBLIC;

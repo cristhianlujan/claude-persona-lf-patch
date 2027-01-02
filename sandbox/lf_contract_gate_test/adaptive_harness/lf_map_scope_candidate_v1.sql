@@ -132,9 +132,12 @@ BEGIN
        OR p_decision->>'review_mode' IS DISTINCT FROM 'CURRENT_CONTEXT_REVIEW'$n$],
     [$o$      v_selected:=v_selected||jsonb_build_array(v_item||jsonb_build_object($o$,
      $n$      IF v_item ? 'map_scope' AND (
-        EXISTS(SELECT FROM jsonb_array_elements(v_refs) ref
-          WHERE (jsonb_typeof(ref)='string' AND ref#>>'{}'=nullif(v_item->>'source_ref',''))
-             OR (ref->>'skill_code'=k AND ref->>'source_revision'=v_item->>'source_revision'
+        -- A ticket may cite two skills. Require at least one reference to
+        -- this map and validate every such reference, in either order.
+        (SELECT bool_and((jsonb_typeof(ref)='string'
+             OR (ref->>'skill_code'=k AND ref->'source_revision'=v_item->'source_revision'
+               AND (NOT ref ? 'source_ref' OR ref->'source_ref'=v_item->'source_ref')
+               AND (NOT ref ? 'descriptor_revision' OR ref->'descriptor_revision'=v_item->'source_revision')
                AND jsonb_typeof(ref->'source_section')='string'
                AND (
                  (ref->>'kind'='PURPOSE' AND ref->>'source_section'='description'
@@ -145,7 +148,10 @@ BEGIN
                    WHERE section->>'kind'=ref->>'kind'
                      AND section->>'source_section'=ref->>'source_section'
                      AND nullif(btrim(section->>'value'),'') IS NOT NULL)
-               )))
+               ))) IS TRUE)
+         FROM jsonb_array_elements(v_refs) ref
+         WHERE ref->>'skill_code'=k OR ref->>'source_ref'=nullif(v_item->>'source_ref','')
+           OR (jsonb_typeof(ref)='string' AND ref#>>'{}'=nullif(v_item->>'source_ref','')))
         AND private.lf_map_scope_match_v1(v_item->'map_scope',v_input->'scope',v_ctx->>'request_text',true)
       ) IS NOT TRUE THEN
         RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_NOT_ATTESTED',

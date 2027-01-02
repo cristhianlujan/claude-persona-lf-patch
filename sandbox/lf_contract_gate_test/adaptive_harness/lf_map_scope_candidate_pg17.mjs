@@ -17,6 +17,13 @@ const screenScope={
   screen_selection_result:{decision:'SELECTED',selected_screen_code:'B2B-CARGA-002'}
 };
 const byPurpose={...selection,evidence_refs:[{kind:'PURPOSE',skill_code:skill,source_revision:'r1',source_section:'description'}]};
+const [purpose]=byPurpose.evidence_refs;
+const [descriptor]=selection.evidence_refs;
+const mixedRefs=[
+  {source_revision:'stale'},{descriptor_revision:'stale'},{source_revision:null},
+  {source_section:'invented'},{source_section:null},{kind:'invented'},
+  {source_ref:'fixture://other'},{skill_code:'OTHER',source_ref:descriptor}
+].flatMap(change=>[[descriptor,{...purpose,...change}],[{...purpose,...change},purpose]]);
 const empty={selected_skill_codes:[],reason:'La solicitud no necesita el mapa'};
 const wrong=[
   {target_type:'PROCESS',resolution_status:'UNRESOLVED',target_hint:'skill PROGRAMMING_ANALYSIS_LF'},
@@ -178,6 +185,22 @@ try {
     assert.equal(await query('select count(*)::int value from lf_skill_invocation_v1'),0);
     assert.equal(await query('select count(*)::int value from lf_profile_skill_selection_receipt_v1'),0);
   });
+  for (const evidence_refs of mixedRefs) await scenario(async()=>{
+    await setScope(matched);
+    const decision={...selection,evidence_refs};
+    assert.equal((await plan(decision)).blocking_code,'SKILL_APPLICABILITY_NOT_ATTESTED');
+    assert.equal((await invoke(decision)).blocking_code,'SKILL_APPLICABILITY_NOT_ATTESTED');
+    assert.equal(await query('select count(*)::int value from lf_skill_invocation_v1'),0);
+    assert.equal(await query('select count(*)::int value from lf_profile_skill_selection_receipt_v1'),0);
+  });
+  await scenario(async()=>{
+    await setScope(matched);
+    const evidence_refs=[descriptor,{...purpose,source_ref:descriptor},
+      {...purpose,skill_code:'OTHER',source_revision:'r2',source_ref:'fixture://other'}];
+    const result=await invoke({...selection,evidence_refs});
+    assert.equal(result.status,'COMPLETED');
+    assert.deepEqual(result.selection_receipt.selection_evidence.evidence_refs,evidence_refs);
+  });
   for (const scope of rejectedScreens) await scenario(async()=>{
     await setRequest(screenLiteral);
     await setScope(scope);
@@ -258,7 +281,8 @@ try {
   assert.equal(await query('select count(*)::int value from lf_skill_invocation_v1'),0);
   await db.exec('ROLLBACK');
   console.log('LF_MAP_SCOPE_CANDIDATE_PG17_PASS',JSON.stringify({wrong:wrong.length,explicit:legit.length,
-    invalid:invalid.length,rejectedScreens:rejectedScreens.length,subscriptions:subscriptions.length,channels:24,scopePin,selector:nextSelector,trust:nextTrust,rollback:true}));
+    invalid:invalid.length,mixedRefs:mixedRefs.length,rejectedScreens:rejectedScreens.length,
+    subscriptions:subscriptions.length,channels:24,scopePin,selector:nextSelector,trust:nextTrust,rollback:true}));
 } catch(error) {
   console.error(error.stack,error.where,error.detail);
   process.exitCode=1;
