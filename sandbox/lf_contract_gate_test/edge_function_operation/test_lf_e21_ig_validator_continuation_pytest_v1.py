@@ -128,5 +128,61 @@ class E21IGValidatorTransport(unittest.TestCase):
             self.assertEqual(checkpoint["next_step"],"execute_profile")
             self.assertFalse(checkpoint["last_run_completed"])
 
+    def test_validated_object_holds_parent_until_ledger_readback(self):
+        ticket = "11111111-1111-4111-8111-111111111111"
+        subject = dict(execution_id="CHILD-OBJECT", instancia="saly", tipo="API",
+                       codigo="TEST", alcance_ref="test:api", sha256="a"*64)
+        source = dict(execution_id=RUN, profile_code="PROFILE_TEST", outcome="SOURCE_BINDING_REQUIRED",
+                      target_repo="test/fixture", target_path="profiles/test/SKILL.md",
+                      source_revision_required="a"*40, operation_plan=dict(
+                          profile_code="PROFILE_TEST", status="READY", operation_code="EJECUCION_PERFIL_LF",
+                          steps=[{} for _ in range(11)], skills=[dict(skill_code=SKILL)]))
+        runtime = dict(transport="DIRECT_EDGE_INVOCATION", queue_required=False, polling_required=False,
+                       request_headers={"X-LF-Profile-Runtime-Ticket": ticket},
+                       request_body=dict(execution_id=RUN, action="profile_skill_runtime_v1", skill_code=SKILL),
+                       ticket_expires_at=(datetime.now(timezone.utc)+timedelta(minutes=1)).isoformat())
+        invoke = dict(execution_id=RUN, profile_code="PROFILE_TEST", phase="SKILL_RUNTIME_REQUIRED",
+                      result=dict(skill_code=SKILL, input_governance_runtime_request=runtime))
+        env = dict(LF_PROFILE_EDGE_URL="https://test.invalid", GITHUB_SHA="a"*40,
+                   GITHUB_REPOSITORY="test/fixture")
+        for case in ("valid", "missing_readback", "conflicting_pin", "blocked"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                target = root/source["target_path"]
+                target.parent.mkdir(parents=True)
+                target.write_text("Synthetic profile", encoding="utf-8")
+                inner = dict(objeto=subject, consumer="RULE_REVIEW", status="VALIDATED",
+                             receipt_sha256="b"*64, failures=[], continuation_allowed=False)
+                reply = dict(outcome="TERMINAL", terminal_status="VALIDATED", execution_id=RUN,
+                             skill_code=SKILL, runtime_slug="input-governance-agent-v1",
+                             transport="DIRECT_EDGE_INVOCATION", production_authorized=False,
+                             promotion_authorized=False, continuation_allowed=False,
+                             ledger_readback_required=True, result=dict(result=inner))
+                if case == "missing_readback":
+                    del reply["ledger_readback_required"]
+                elif case == "conflicting_pin":
+                    reply["receipt_sha256"] = "c"*64
+                elif case == "blocked":
+                    reply = dict(outcome="BLOCKED", code="IG_OBJECT_REVIEW_REQUIRED",
+                                 ledger_readback_required=True, continuation_allowed=False)
+                responses = [(200, source), (200, invoke), (409 if case == "blocked" else 200, reply)]
+                with patch.dict(os.environ, env), patch("pathlib.Path.cwd", return_value=root), \
+                     patch.object(MODULE, "oidc", return_value="test"), \
+                     patch.object(MODULE, "call_json", side_effect=responses) as send:
+                    self.assertEqual(MODULE.main((RUN, "", None, None)), 1)
+                self.assertEqual(send.call_count, 3)
+                self.assertEqual(send.call_args.args[1:], (runtime["request_body"], runtime["request_headers"]))
+                raw = (root/"profile-native-continuation.json").read_text()
+                self.assertNotIn(ticket, raw)
+                self.assertNotIn(subject["execution_id"], raw)
+                state = json.loads(raw)
+                self.assertFalse(state["continuation_allowed"])
+                self.assertFalse(state["pass_claimed"])
+                self.assertTrue(state["ledger_readback_required"])
+                self.assertEqual(state["next_step"], "input_governance")
+                observed = state["ig_observation"]
+                self.assertEqual(observed["evidence_quality"], "UNVERIFIED")
+                self.assertEqual(observed.get("declared_receipt_sha256"), "b"*64 if case == "valid" else None)
+
 if __name__=="__main__":
     unittest.main()

@@ -2,7 +2,8 @@ import {CP2_PREFLIGHT_ACTION, CP2_EXECUTE_ACTION, Cp2Fault, executeCp2} from "./
 import { PROFILE_CONTINUATION_ACTIONS, PROFILE_SOURCE_BIND_ACTION, PROFILE_CONTINUE_ACTION, handleProfileContinuation, withVerifiedRpc } from "./profile_continuation.ts";
 import { NUCLEO_RULE_ACTION, handleNucleoRule } from "./nucleo_rule.ts";
 import { SALY_P5_ACTIONS } from "./saly_p5_executor.ts";
-import {validateLfIgTransport,IG_RPC_REQUIRED,IG_RUNTIME_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
+import {validateLfIgTransport, IG_RPC_REQUIRED, IG_RUNTIME_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
+import {igObjectRequest, checkObjectResult} from "../_shared/lf_ig_object_contract_v1.ts";
 export const OIDC_ISSUER = "https://token.actions.githubusercontent.com";
 export const OIDC_AUDIENCE = "lf-profiles-governance-caller-v1";
 
@@ -15,6 +16,7 @@ const RECURATION_ACTION = "input_readiness_recurate_v1";
 const RECURATION_POLL_ACTION = "input_readiness_poll_v1";
 const CONTEXT_PACK_ACTION = "input_readiness_context_pack_v1";
 const CONTEXT_PACK_RUNTIME_ACTION = "input_readiness_context_pack_runtime_v1";
+const PROFILE_TICKET_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RUNTIME_TICKET_RPC = "lf_profile_input_governance_runtime_ticket_consume_v1";
 const PILOT_ACTION = "input_readiness_pilot_v1";
 const SCREEN_ACTION = "input_readiness_screen_v1";
@@ -414,8 +416,9 @@ async function callRuntime(
   body: Record<string, unknown>,
   timeoutMs = config.defaultTimeoutMs,
   preserveBlocked409 = false,
+  requiredFields: readonly string[] = IG_RUNTIME_REQUIRED[slug] ?? [],
 ): Promise<Record<string, unknown>> {
-  const preflight=validateLfIgTransport("CALLER_EDGE:"+slug,body,IG_RUNTIME_REQUIRED[slug] ?? []);
+  const preflight = validateLfIgTransport("CALLER_EDGE:" + slug, body, requiredFields);
   if(preflight) throw new CallerFault(preflight.code,400,{field:preflight.field,downstream_call_attempted:false});
   const response = await deps.fetchFn(`${config.supabaseUrl}/functions/v1/${slug}`, {
     method: "POST",
@@ -568,7 +571,7 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
             ? runtimeBody.skill_code.trim() : "";
           if (!/^[A-Za-z0-9][A-Za-z0-9_-]{10,127}$/.test(executionId)
             || !/^[A-Z][A-Z0-9_]{2,63}$/.test(skillCode)
-            || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(runtimeTicket)) {
+            || !PROFILE_TICKET_PATTERN.test(runtimeTicket)) {
             return json({outcome:"BLOCKED",code:"PROFILE_SKILL_TICKET_INPUT_INVALID"},400);
           }
           const skillTicketBody={p_ticket:runtimeTicket,p_execution_id:executionId,p_skill_code:skillCode};
@@ -599,22 +602,36 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
               || !body || typeof body!=="object" || Array.isArray(body)) {
             return json({outcome:"BLOCKED",code:"PROFILE_SKILL_TICKET_NOT_AUTHORIZED"},403);
           }
-          const authorizedScreen = (body as Record<string,unknown>).pantalla_id;
+          const input = body as Record<string, unknown>;
+          const invocationBody = {...input, ticket: runtimeTicket};
+          // The consumed SQL ticket is the only source of object identity.
+          const isIG = skillCode === "INPUT_GOVERNANCE_CONTEXT_PACK";
+          const isAgent = slug === "input-governance-agent-v1";
+          const objectRoute = (isIG || isAgent) && ("objeto" in input || input.consumer === "RULE_REVIEW");
+          const ig = objectRoute ? igObjectRequest(invocationBody, PROFILE_TICKET_PATTERN) : null;
+          const held = {outcome:"BLOCKED", continuation_allowed:false, ledger_readback_required:true,
+            production_authorized:false, promotion_authorized:false};
+          if (objectRoute && (!ig || !isIG || !isAgent || slug !== config.inputGovernanceSlug ||
+              "ticket" in input || ticket.pantalla_id != null || ig.p_objeto.execution_id === executionId)) {
+            return json({...held, code:"IG_OBJECT_SCOPE_INVALID"}, 409);
+          }
+          const authorizedScreen = input.pantalla_id;
           if (authorizedScreen !== undefined &&
               (typeof authorizedScreen !== "number" ||
                !Number.isSafeInteger(authorizedScreen) || authorizedScreen <= 0)) {
             return json({outcome:"BLOCKED",code:"PROFILE_SKILL_TICKET_SCREEN_INVALID"},403);
           }
           const pantallaId = typeof authorizedScreen === "number" ? authorizedScreen : null;
-          const invocationBody = {...body as Record<string,unknown>,ticket:runtimeTicket};
           // A selected skill is independent of the parent profile lifecycle.
           // Cap the one-use ticket invocation; never wait for a full synchronous
           // Curator/Validator recuration. Failed or timed-out skills are findings.
           let result: Record<string, unknown>;
           try {
             result = await callRuntime(config,deps,slug,invocationBody,
-              Math.min(config.recurationTimeoutMs, 12_000));
+              Math.min(config.recurationTimeoutMs, 12_000), false,
+              ig ? ["objeto", "consumer", "ticket"] : undefined);
           } catch (error) {
+            if (ig) return json({...held, code:"IG_OBJECT_HANDOFF_FAILED"}, 409);
             return json({
               outcome:"BLOCKED",code:"SKILL_RUNTIME_BOUNDED_FAILURE_AS_FINDING",
               execution_id:executionId,skill_code:skillCode,terminal_status:"BLOCKED",
@@ -630,6 +647,37 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
             ? result.result as Record<string,unknown> : {};
           const terminalStatus = typeof governed.status==="string"
             ? governed.status:directStatus;
+          if (ig) {
+            // Only the Agent's objectReply envelope may report an observation.
+            // Neither a receipt nor a terminal status advances the parent.
+            const cycles = result.cycles;
+            if (Object.keys(result).length !== 6 || result.runtime !== slug ||
+                typeof cycles !== "number" || !Number.isSafeInteger(cycles) || cycles < 1 || cycles > 3 ||
+                result.production_authorized !== false || result.promotion_authorized !== false ||
+                result.continuation_allowed !== false) {
+              return json({...held, code:"IG_OBJECT_REVIEW_REQUIRED"}, 409);
+            }
+            try {
+              const phase = terminalStatus === "BLOCKED" && !("receipt_sha256" in governed)
+                ? "execute" : "validator";
+              const checked = checkObjectResult(governed, ig.p_objeto, phase);
+              if (Object.keys(governed).some(key => !Object.hasOwn(checked, key))) {
+                return json({...held, code:"IG_OBJECT_SCOPE_DIVERGENT"}, 409);
+              }
+              if (terminalStatus !== "VALIDATED") {
+                // The ledger owns failure details. Do not relay free-form worker text.
+                const observation: Record<string, unknown> = {...checked};
+                delete observation.failures;
+                return json({...held, code:"IG_OBJECT_REVIEW_REQUIRED",
+                  terminal_status:terminalStatus, result:{result:observation}}, 409);
+              }
+              return json({...held, outcome:"TERMINAL", terminal_status:"VALIDATED",
+                execution_id:executionId, skill_code:skillCode, runtime_slug:slug,
+                transport:"DIRECT_EDGE_INVOCATION", result:{result:checked}}, 200);
+            } catch {
+              return json({...held, code:"IG_OBJECT_SCOPE_DIVERGENT"}, 409);
+            }
+          }
           // The scope comes only from the SQL-consumed one-use ticket.
           // A downstream worker cannot replace that authorized screen.
           if (governed.pantalla_id !== undefined && governed.pantalla_id !== pantallaId) {
@@ -661,7 +709,7 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
         if (action !== CONTEXT_PACK_RUNTIME_ACTION) {
           return json({ outcome: "BLOCKED", code: "PROFILE_RUNTIME_TICKET_ACTION_MISMATCH" }, 403);
         }
-        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(runtimeTicket)) {
+        if (!PROFILE_TICKET_PATTERN.test(runtimeTicket)) {
           return json({ outcome: "BLOCKED", code: "PROFILE_RUNTIME_TICKET_INVALID" }, 401);
         }
 
