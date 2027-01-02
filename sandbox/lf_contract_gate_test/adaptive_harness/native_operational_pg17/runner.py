@@ -1997,6 +1997,68 @@ def admitted_program_binding(program):
         "effect_authority":False}
 
 
+def native_judge_readback_sql():
+    """Match each required step to the existing judge before issuing any offer."""
+    return r"""
+      WITH proposed AS (
+        SELECT task,ord::int AS pos FROM jsonb_array_elements(:'steps'::jsonb)
+          WITH ORDINALITY AS items(task,ord)
+      ), checked AS (
+        SELECT p.pos,p.task->>'step_id' AS step_id,j.judge_code,j.judge_sha,
+          (s.active AND s.required AND s.step_order=p.pos AND s.execution_order=p.pos
+           AND s.evidence_required='NATIVE_JUDGMENT'
+           AND c.status='ACTIVE' AND c.step_order=p.pos AND c.execution_order=p.pos
+           AND c.input_required=p.task AND c.mini_judge_code='J_'||upper(s.step_id)
+           AND b.status='ACTIVE_ENFORCEMENT' AND b.step_order=p.pos
+           AND b.judge_code=c.mini_judge_code AND b.required_evidence_keys=c.required_evidence_keys
+           AND b.clean_result_value='STEP_CLEAN_PASS' AND b.blocked_result_value='BLOCKED'
+           AND b.return_result_value='RETURN_TO_WORKER_FOR_SELF_REPAIR'
+           AND j.status='ACTIVE' AND j.judge_code=b.judge_code
+           AND j.judge_path=p.task#>>'{source_paths,0}'
+           AND j.judge_sha=private.lf_canonical_sha256_v1(p.task)
+           AND j.pass_if=p.task->'criteria' AND j.fail_if='["NATIVE_VERDICT_NOT_PASS"]'::jsonb
+           AND j.result_values='["STEP_CLEAN_PASS","BLOCKED","RETURN_TO_WORKER_FOR_SELF_REPAIR"]'::jsonb
+          ) IS TRUE AS valid
+        FROM proposed p
+        LEFT JOIN public.lf_operation_steps s ON s.operation_code=:'op' AND s.step_id=p.task->>'step_id'
+        LEFT JOIN public.lf_operation_step_contracts c ON c.operation_code=s.operation_code AND c.step_id=s.step_id
+        LEFT JOIN public.lf_operation_step_judge_bindings b ON b.operation_code=s.operation_code AND b.step_id=s.step_id
+        LEFT JOIN public.lf_operation_judges j ON j.operation_code=s.operation_code AND j.judge_code=c.mini_judge_code
+      )
+      SELECT (count(*)=jsonb_array_length(:'steps'::jsonb)
+              AND count(DISTINCT pos)=count(*) AND bool_and(valid)
+              AND count(*)=(SELECT count(*) FROM public.lf_operation_steps
+                           WHERE operation_code=:'op' AND active AND required)) IS TRUE AS judge_ready,
+             jsonb_agg(to_jsonb(checked) ORDER BY pos) AS judge_readback FROM checked
+    """
+
+
+def native_judge_preflight(steps):
+    readback=native_judge_readback_sql()+r" \gset"+ "\n"
+    if len(steps)!=1 or steps[0]["step_id"]!="verify_judge_binding":
+        return readback
+    # Negative controls touch only the just-created fixture inside this transaction.
+    probes=(
+        ("inactive_binding","UPDATE public.lf_operation_step_judge_bindings SET status='INACTIVE' WHERE operation_code=:'op'"),
+        ("mismatched_code","UPDATE public.lf_operation_step_contracts SET mini_judge_code='J_MISSING' WHERE operation_code=:'op'"),
+        ("divergent_criteria","UPDATE public.lf_operation_judges SET pass_if='[]'::jsonb WHERE operation_code=:'op'")
+    )
+    sql=""
+    for label,mutation in probes:
+        sql+="SAVEPOINT judge_probe;\n"+mutation+";\n"+readback
+        sql+=r"""SELECT NOT :'judge_ready'::boolean AS """+label+r""" \gset
+        ROLLBACK TO SAVEPOINT judge_probe;
+        RELEASE SAVEPOINT judge_probe;
+        """+"\n"
+    return sql+readback+r"""
+      SELECT (:'judge_ready'::boolean AND :'inactive_binding'::boolean
+              AND :'mismatched_code'::boolean AND :'divergent_criteria'::boolean) AS judge_ready,
+             jsonb_build_object('inactive_binding',:'inactive_binding'::boolean,
+                  'mismatched_code',:'mismatched_code'::boolean,
+                  'divergent_criteria',:'divergent_criteria'::boolean) AS judge_probes \gset
+    """
+
+
 def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,mandate=None,*,program=None):
     policy_source=modular_policy_source(receiver,eid,scope)
     template=continuation_template(policy_source["policy_payload"])
@@ -2044,6 +2106,9 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
       INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_order,step_id,judge_code,clean_result_value,blocked_result_value,return_result_value,required_evidence_keys,status)
       SELECT operation_code,step_order,step_id,mini_judge_code,'STEP_CLEAN_PASS','BLOCKED','RETURN_TO_WORKER_FOR_SELF_REPAIR',required_evidence_keys,'ACTIVE_ENFORCEMENT'
       FROM public.lf_operation_step_contracts WHERE operation_code=:'op';
+      \set judge_probes '{}'
+      """+native_judge_preflight(steps)+r"""
+      \if :judge_ready
       INSERT INTO private.lf_harness_shadow_scope_v1(operation_code,enabled,classification_version,dependency_version,normalization_version,input_locators,mode,reuse_targets)
       VALUES(:'op',true,1,1,(SELECT max(normalization_version) FROM private.lf_harness_normalization_keys_v1),
        '{"EXECUTION_MODE":[["execution_mode"]],"MODEL_ID":[["model_id"]]}','REUSE_GOVERNED',ARRAY[:'head']);
@@ -2067,10 +2132,19 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
       VALUES(:'eid',:'op','OTHER',:'head',:'repo','sandbox/native','IN_PROGRESS',:'manifest'::jsonb,:'eid',private.lf_canonical_sha256_v1(:'steps'::jsonb),:'creator');
       SELECT public.lf_execution_admit_v1(:'eid',:'facts'::jsonb) AS admission \gset
       SELECT public.lf_harness_dispatch_enqueue_v1(50) AS enqueued \gset
-      SELECT jsonb_build_object('admission',:'admission'::jsonb,'enqueued',:'enqueued'::jsonb,'offer',private.lf_native_sandbox_offer_v1(:'eid'));
-      COMMIT;""",eid,"",op=op,repo=receiver.repo,paths=compact([p for s in steps for p in s["source_paths"]]),
+      SELECT jsonb_build_object('admission',:'admission'::jsonb,'enqueued',:'enqueued'::jsonb,
+        'judge_readback',:'judge_readback'::jsonb,'judge_probes',:'judge_probes'::jsonb,
+        'offer',private.lf_native_sandbox_offer_v1(:'eid'));
+      COMMIT;
+      \else
+        ROLLBACK;
+        SELECT jsonb_build_object('code','NATIVE_REQUIRED_JUDGE_UNVERIFIED',
+             'judge_readback',:'judge_readback'::jsonb,'judge_probes',:'judge_probes'::jsonb);
+      \endif
+      """,eid,"",op=op,repo=receiver.repo,paths=compact([p for s in steps for p in s["source_paths"]]),
       steps=compact(steps),template=compact(template),manifest=compact(manifest),facts=compact(observed),binding=compact(binding),
       creator=binding.get("parent_execution_id",eid),policy_source=compact(policy_source))
+    require(init.get("code")!="NATIVE_REQUIRED_JUDGE_UNVERIFIED","NATIVE_REQUIRED_JUDGE_UNVERIFIED:"+compact(init))
     require(init["admission"]["outcome"]=="ADMITTED","NATIVE_ADMISSION_FAILED:"+compact(init))
     snapshot=modular_policy_readback(receiver,eid)
     revisions=[p["sha256"] for p in init["admission"]["pins"] if p["kind"]=="OPERATION_REVISION"]
