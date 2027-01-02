@@ -240,6 +240,92 @@ def resolved_evidence(execution, refs, *, read_artifact, read_step, read_blob):
     return result
 
 
+
+def declared_profile_source_readback(*, prepared, binding, output_code, source,
+                                     expected_digest, read_blob):
+    """Candidate producer for the declared repository-binding fact.
+
+    All arguments are recovered by the owning carrier from the sealed PREPARED
+    occurrence, verified producer declaration and pinned provider readback.
+    They must never be supplied by the model or its evidence manifest. This
+    returns material for the existing Ledger writer, not a Ledger receipt,
+    permission, activation or proof that a caller is authorized.
+    """
+    from sandbox.lf_contract_gate_test.transversal_assets.validation_report.validation_report import ValidationReport
+
+    report = ValidationReport(("occurrence", "declaration", "source", "digest"),
+                              name="profile-source-producer")
+    obj = lambda value: value if isinstance(value, dict) else {}
+    prepared, binding, source = map(obj, (prepared, binding, source))
+    occurrence = obj(prepared.get("occurrence"))
+    is_sha = lambda v, n: isinstance(v, str) and re.fullmatch(
+        r"[0-9a-f]{" + str(n) + "}", v) is not None
+    execution = occurrence.get("execution_id")
+    sealed = (obj(prepared.get("occurrence_binding")).get("phase") == "PREPARED"
+              and is_sha(prepared.get("receipt_sha256"), 64)
+              and occurrence.get("schema_version") == "LF_HARNESS_OCCURRENCE_BINDING_V1"
+              and occurrence.get("effect_scope") == "NO_EFFECT"
+              and isinstance(execution, str) and bool(execution)
+              and isinstance(occurrence.get("event_id"), str)
+              and bool(occurrence["event_id"]))
+    report.check("occurrence", sealed, "SOURCE_READBACK_OCCURRENCE_REQUIRED",
+                 "Recover the same sealed no-effect occurrence.")
+    pins = ("operation_revision_sha256", "step_contract_sha256", "event_contract_sha256")
+    report.check("occurrence", all(is_sha(occurrence.get(k), 64)
+                 and occurrence[k] == binding.get(k) for k in pins),
+                 "SOURCE_READBACK_OCCURRENCE_DRIFT", "Recover the exact contract pins.")
+    report.check("declaration", binding.get("state") == "DECLARATION_VERIFIED"
+                 and binding.get("effect_authority") is False
+                 and is_sha(binding.get("producer_definition_sha256"), 64),
+                 "SOURCE_READBACK_PRODUCER_UNDECLARED", "Resolve the existing producer declaration.")
+    outputs = binding.get("normative_outputs")
+    selected = [d for d in outputs if isinstance(d, dict) and d.get("output_code") == output_code] \
+        if isinstance(outputs, list) else []
+    declaration = obj(selected[0]) if len(selected) == 1 else {}
+    refs = obj(declaration.get("fact_resolver_refs"))
+    fact = "source_repository_binding_valid"
+    resolver = declaration.get("resolver_id")
+    material = obj(declaration.get("material_source"))
+    report.check("declaration", len(selected) == 1 and set(refs) == {fact}
+                 and isinstance(refs.get(fact), str) and bool(refs[fact].strip())
+                 and resolver == "LF_GITHUB_SOURCE_READBACK_V1"
+                 and material.get("mode") == "VERIFIED_LEDGER_READBACK"
+                 and all(isinstance(material.get(k), str) and bool(material[k].strip())
+                         for k in ("gate_code", "receipt_kind", "subject_type"))
+                 and material.get("receipt_kind") != "NORMATIVE_FACT_MATERIAL",
+                 "SOURCE_READBACK_OUTPUT_UNDECLARED", "Use the exact declared source output.")
+    repo, rev, path = (source.get(k) for k in ("target_repo", "source_revision_required", "target_path"))
+    source_ok = (source.get("execution_id") == execution and isinstance(execution, str)
+                 and isinstance(repo, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo)
+                 and is_sha(rev, 40) and isinstance(path, str)
+                 and re.fullmatch(r"profiles/[a-z0-9][a-z0-9_-]*/SKILL[.]md", path))
+    report.check("source", source_ok, "SOURCE_READBACK_BINDING_MISMATCH",
+                 "Recover the admitted profile repository, revision and canonical entrypoint.")
+    ref = f"github://{repo}@{rev}/{path}" if source_ok else None
+    # Never read a foreign or malformed source. The reader is the existing
+    # execution-bound provider callback; no URI/pin comes from model output.
+    item = resolved_evidence(execution, [ref], read_artifact=lambda *_: None,
+                             read_step=lambda *_: None, read_blob=read_blob).get(ref) \
+        if source_ok and sealed and callable(read_blob) else None
+    report.check("source", item is not None, "SOURCE_READBACK_MATERIAL_MISSING",
+                 "Read the actual admitted bytes through the existing provider.")
+    report.check("digest", isinstance(expected_digest, str)
+                 and expected_digest.startswith("sha256:") and is_sha(expected_digest[7:], 64)
+                 and item is not None and expected_digest == "sha256:" + item["sha256"],
+                 "SOURCE_READBACK_DIGEST_MISMATCH", "Use the independently pinned provider digest.")
+    report.write_report()
+    if not report.passed:
+        return {"validation": report.result(), "producer_readback": None}
+    return {"validation": report.result(), "producer_readback": {
+        "schema_version": "LF_DECLARED_PRODUCER_READBACK_V1",
+        "occurrence": occurrence, "output_code": output_code,
+        "producer_revision": binding["operation_revision_sha256"],
+        "producer_digest": binding["producer_definition_sha256"],
+        "resolver_id": resolver, "source_head_sha": rev,
+        "fixture_only": False, "effect_authority": False,
+        "facts": {fact: {"resolver_ref": refs[fact], "value": True}},
+    }}
+
 def jit_ekb_refs(profile_output):
     """Request exact reference names only; authority/content remain on the server."""
     if not isinstance(profile_output, dict) or not isinstance(profile_output.get("evidence_map"), list):

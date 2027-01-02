@@ -101,3 +101,101 @@ BEGIN
  PERFORM pg_temp.ok(NOT has_function_privilege('service_role','private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)','EXECUTE'),'ACL unchanged');n:=n+1;
  RAISE NOTICE 'LF_D03_GENERIC_MATERIALIZER_PASS cases=% fixture_only=true effect_authority=false',n;
 END $generic$;
+
+-- Source-family pilot: actual pinned repository bytes, explicit disposable authority.
+-- Same D03/writer/binder, no new production declarations or permissions.
+CREATE TEMP TABLE srcr_source_fixture (e text, le text, prepared jsonb, binding jsonb, source jsonb, result jsonb);
+DO $source_prepare$
+DECLARE e text:='EXEC-SRCR-SOURCE-'||gen_random_uuid()::text;
+ le text:='EXEC-LEDGER-'||gen_random_uuid()::text; orch text:='EXEC-ORCH-'||gen_random_uuid()::text;
+ cap text:='FIXTURE_D03_PRODUCER';
+ plan text:=private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid()));
+ revision text:=substr(private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid())),1,40);
+ auth jsonb:=jsonb_build_object('authority_receipt_ref','github-oidc://fixture/repo/actions/runs/1','request_sha256',private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid())));
+ d jsonb; out0 jsonb; prep jsonb; rb jsonb; result0 jsonb; a jsonb; receipt0 jsonb; proof jsonb;
+ provider0 record; n int:=0; code0 text:='PROFILE_REPOSITORY_SOURCE'; fact0 text:='source_repository_binding_valid';
+ gate0 text:='PRODUCER_READBACK'; kind0 text:='SOURCE_PRODUCER_READBACK'; subject0 text:='HARNESS_OCCURRENCE';
+BEGIN
+ INSERT INTO plataforma.nucleo_hechos(codigo,tipo_dato) VALUES ('source_repository_binding_valid','boolean') ON CONFLICT DO NOTHING;
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+ VALUES(e,'OP_GENERICA','PERFIL',e,'cristhianlujan/claude-persona-lf-patch','profiles/systemic_root_cause_repair_lf','IN_PROGRESS',
+   jsonb_build_object('executor_mode','GPT_NATIVE','capability_code',cap,'orchestrator_execution_id',orch,'plan_digest',plan)),
+ (le,'OP_GENERICA','CAPABILITY',le,'fixture','fixture/ledger','IN_PROGRESS',
+   jsonb_build_object('capability_code','EVIDENCE_LEDGER','orchestrator_execution_id',orch,'plan_digest',plan));
+ INSERT INTO public.lf_capability_binding
+ SELECT le,capability_code,version,manifest_sha256,'BOUND' FROM public.lf_capability_current WHERE capability_code='EVIDENCE_LEDGER';
+ INSERT INTO private.lf_orchestrator_dispatch_receipts_v1 VALUES(orch,le,'EVIDENCE_LEDGER',plan);
+ INSERT INTO public.lf_operation_execution_steps VALUES(e,0,'init_execution','STEP_CLEAN_PASS','fixture://init','{}');
+ PERFORM public.lf_execution_admit_v1(e);
+ -- A non-PIP producer, already declared and verified by stage context.
+ FOR provider0 IN SELECT resolver_id,provider,verification_method FROM private.lf_evidence_resolver_registry_v1
+   WHERE resolver_id ='LF_GITHUB_SOURCE_READBACK_V1' ORDER BY resolver_id
+ LOOP
+  out0:=jsonb_build_object('output_code',code0,'resolver_id',provider0.resolver_id,
+   'fact_resolver_refs',jsonb_build_object(fact0,'fixture/competent-producer/profile-repository-readback'),
+   'material_source',jsonb_build_object('mode','VERIFIED_LEDGER_READBACK','gate_code',gate0,'receipt_kind',kind0,'subject_type',subject0));
+  d:=jsonb_build_object('step_id','init_execution','harness_action','ADMIT','event_code','EXECUTION_REGISTERED',
+   'event_contract_sha256',(SELECT contract_sha256 FROM private.lf_event_type_contracts_v2 WHERE event_type='EXECUTION_REGISTERED'),
+   'step_contract_sha256',(private.lf_execution_pin_current_v1(e,'STEP_CONTRACT_SET')).pin_payload->'steps'->>'init_execution',
+   'producer_ref','public.fixture_stage_producer_v1(text)',
+   'producer_definition_sha256',encode(sha256(convert_to(pg_get_functiondef('public.fixture_stage_producer_v1(text)'::regprocedure),'UTF8')),'hex'),
+   'normative_outputs',jsonb_build_array(out0));
+  UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',jsonb_build_array(d)) WHERE contract_code='CONTRACT-OP';
+  auth:=auth||jsonb_build_object('request_sha256',private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid())));
+  prep:=public.lf_execution_transition_decide_v1(e,'init_execution','ADMIT',auth);
+  PERFORM pg_temp.ok(prep#>>'{occurrence_binding,phase}'='PREPARED','generic sealed occurrence '||prep::text);
+  result0:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',code0);
+  PERFORM pg_temp.ok(result0->>'reason'='FACT_MATERIAL_SOURCE_RECEIPT_NOT_UNIQUE','missing source denies '||result0::text);n:=n+1;
+
+  INSERT INTO srcr_source_fixture(e,le,prepared,binding,source)
+  SELECT e,le,prep,public.lf_execution_stage_context_v1(e,'init_execution','ADMIT')#>'{harness,producer_binding}',
+    jsonb_build_object('execution_id',x.execution_id,'target_repo',x.target_repo,'target_path',x.target_path||'/SKILL.md')
+  FROM public.lf_operation_execution x WHERE x.execution_id=e;
+ END LOOP;
+END $source_prepare$;
+-- Pin the source in the database carrier before invoking the producer.
+\set lf_srcr_source_head `git rev-parse HEAD`
+UPDATE srcr_source_fixture SET source=source||jsonb_build_object('source_revision_required',:'lf_srcr_source_head');
+SELECT jsonb_build_object('prepared',prepared,'binding',binding,'source',source)::text AS lf_srcr_source_input FROM srcr_source_fixture \gset
+\setenv LF_SRCR_SOURCE_INPUT :lf_srcr_source_input
+\set lf_srcr_source_result `python3 sandbox/lf_contract_gate_test/profile_execution_runtime/test_declared_profile_source_readback.py --pg17`
+UPDATE srcr_source_fixture SET result=:'lf_srcr_source_result'::jsonb;
+\setenv LF_SRCR_SOURCE_INPUT
+DO $source_consume$
+DECLARE f record; rb jsonb; a jsonb; m jsonb; proof jsonb; nr jsonb;
+ gate0 text:='PRODUCER_READBACK'; kind0 text:='SOURCE_PRODUCER_READBACK'; subject0 text:='HARNESS_OCCURRENCE';
+ cap text:='FIXTURE_D03_PRODUCER'; code0 text:='PROFILE_REPOSITORY_SOURCE';
+BEGIN
+ SELECT * INTO STRICT f FROM srcr_source_fixture;
+ PERFORM pg_temp.ok(f.result#>>'{positive,validation,verdict}'='PASS','producer deterministic report PASS');
+ PERFORM pg_temp.ok(jsonb_array_length(f.result->'negatives')=7 AND NOT EXISTS(
+   SELECT 1 FROM jsonb_array_elements(f.result->'negatives') AS x(v)
+   WHERE v#>>'{validation,verdict}' IS DISTINCT FROM 'FAIL' OR v->'producer_readback' IS DISTINCT FROM 'null'::jsonb),
+   'all negative producer cases fail closed');
+ rb:=f.result#>'{positive,producer_readback}';
+ PERFORM pg_temp.ok(rb->'occurrence'=f.prepared->'occurrence','producer returns exact prepared occurrence');
+ a:=public.fn_lf_evidence_ledger_anchor_v1(f.e,cap,gate0,kind0,subject0,rb#>>'{occurrence,event_id}',
+   private.lf_sha256_jsonb_v1(rb),rb->>'source_head_sha',rb#>>'{occurrence,authority_receipt_ref}',
+   'LF_GITHUB_SOURCE_READBACK_V1','GITHUB',f.result->>'provider_ref',
+   'GITHUB_API_READBACK_PLUS_OFFLINE_HASH','VERIFIED',
+   '{"provider_readback_verified":true,"digest_recomputed":true,"fixture_authority_only":true}',
+   jsonb_build_object('producer_readback',rb),f.le);
+ PERFORM pg_temp.ok(a->>'decision'='ANCHORED','actual producer output anchored through fixture Ledger');
+ m:=private.lf_harness_prepare_fact_material_candidate_v1(f.e,'init_execution','ADMIT',f.prepared->>'receipt_sha256',code0);
+ PERFORM pg_temp.ok(m->>'state'='MATERIAL_PREPARED'
+   AND m#>'{material,facts,source_repository_binding_valid,value}'='true'::jsonb
+   AND m->>'persisted'='false' AND m->>'effect_authority'='false','D03 consumes genuine source bytes projection '||m::text);
+ nr:=public.fn_lf_evidence_ledger_anchor_v1(f.e,cap,'ADMIT','NORMATIVE_FACT_MATERIAL',subject0,rb#>>'{occurrence,event_id}',
+   m->>'subject_sha256',rb->>'source_head_sha',rb#>>'{occurrence,authority_receipt_ref}',
+   'LF_GITHUB_SOURCE_READBACK_V1','GITHUB',f.result->>'provider_ref',
+   'GITHUB_API_READBACK_PLUS_OFFLINE_HASH','VERIFIED',
+   '{"provider_readback_verified":true,"digest_recomputed":true,"fixture_authority_only":true}',
+   jsonb_build_object('normative_fact_material',m->'material'),f.le);
+ proof:=private.lf_harness_fact_receipt_binding_v1(f.e,'init_execution','ADMIT',f.prepared->>'receipt_sha256',
+   'supabase://private/lf_evidence_ledger_v1/'||(nr->>'receipt_id')||'#'||(nr->>'receipt_sha256'));
+ PERFORM pg_temp.ok(proof->>'state'='PRODUCER_MATERIAL_BOUND' AND proof->>'effect_authority'='false','existing binder consumes normative receipt '||proof::text);
+ proof:=private.lf_harness_fact_receipt_binding_v1(f.e,'init_execution','ADMIT',f.prepared->>'receipt_sha256',
+   'supabase://private/lf_evidence_ledger_v1/'||(a->>'receipt_id')||'#'||(a->>'receipt_sha256'));
+ PERFORM pg_temp.ok(proof->>'reason'='FACT_PRODUCER_MATERIAL_MISMATCH','source cannot substitute normative receipt');
+ RAISE NOTICE 'LF_SRCR_PROFILE_SOURCE_PRODUCER_PG17_PASS negatives=7 source_head=% fixture_authority_only=true effect_authority=false',rb->>'source_head_sha';
+END $source_consume$;
