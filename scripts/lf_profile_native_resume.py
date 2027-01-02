@@ -1482,7 +1482,7 @@ def record_skill_creation_checkpoint(request, reply, http_status, success, *, tr
     return True
 
 
-def record_incomplete_continuation(execution_id, profile_code, phase, next_step, required_input, parent_handoff=None, owner_wait=None, required_skills=()):
+def record_incomplete_continuation(execution_id, profile_code, phase, next_step, required_input, parent_handoff=None, owner_wait=None, required_skills=(), ig_observation=None):
     """Persist a bounded cursor, never report an incomplete governed execution as success.
 
     This does not run a semantic model or open a new route. The LF agent that
@@ -1510,6 +1510,10 @@ def record_incomplete_continuation(execution_id, profile_code, phase, next_step,
         "next_action": "PRODUCE_REAL_REQUIRED_INPUT_AND_RESUME_GOVERNED",
         "owner_reauthorization_required": False,
     }
+    if ig_observation is not None:
+        checkpoint.update(ig_observation=ig_observation, continuation_allowed=False,
+                          ledger_readback_required=True, pass_claimed=False,
+                          next_action="RECONCILE_WITH_GOVERNED_INPUT_READINESS_RESULT")
     if required_skills:
         checkpoint.update(
             required_skill_codes=required_skills,
@@ -1553,7 +1557,7 @@ def record_incomplete_continuation(execution_id, profile_code, phase, next_step,
         encoding="utf-8",
     )
     # The owner question belongs in the existing continuation artifact only.
-    print(json.dumps({k: v for k, v in checkpoint.items() if k != "owner_question"},
+    print(json.dumps({k: v for k, v in checkpoint.items() if k not in ("owner_question", "ig_observation")},
                      ensure_ascii=False, sort_keys=True))
     diagnostic = _PRIVATE_NATIVE_DIAGNOSTIC.get()
     if diagnostic is not None:
@@ -4217,6 +4221,51 @@ def main(request=None, parent_handoff=None):
         # The worker may legitimately be CURATING/VALIDATING, or fail during
         # validation. NEVER fabricate a terminal IG READY or production grant.
         governed = ig.get("result", {}).get("result") if isinstance(ig.get("result"), dict) else None
+        # The one-use ticket is consumed server-side. A returned object is only
+        # an observation. Never advance or request a second ticket before the
+        # authoritative child and receipt have been reconciled by the owner.
+        if (body["skill_code"] == "INPUT_GOVERNANCE_CONTEXT_PACK"
+                and (ig.get("terminal_status") == "VALIDATED"
+                     or str(ig.get("code", "")).startswith("IG_OBJECT_")
+                     or body.get("consumer") == "RULE_REVIEW" or "objeto" in body
+                     or (isinstance(governed, dict) and
+                         (governed.get("consumer") == "RULE_REVIEW" or "objeto" in governed)))):
+            observation = {"evidence_quality": "UNVERIFIED", "raw_payload_persisted": False}
+            review = governed if isinstance(governed, dict) else {}
+            subject = review.get("objeto")
+            pin = review.get("receipt_sha256")
+            if (ig_code == 200 and ig.get("outcome") == "TERMINAL"
+                    and ig.get("ledger_readback_required") is True
+                    and set(ig) == {"outcome", "terminal_status", "execution_id", "skill_code",
+                                    "runtime_slug", "transport", "result", "production_authorized",
+                                    "promotion_authorized", "continuation_allowed", "ledger_readback_required"}
+                    and isinstance(ig["result"], dict) and set(ig["result"]) == {"result"}
+                    and set(review) == {"objeto", "consumer", "status", "receipt_sha256",
+                                        "failures", "continuation_allowed"}
+                    and ig.get("terminal_status") == review.get("status") == "VALIDATED"
+                    and ig.get("execution_id") == execution_id and ig.get("skill_code") == body["skill_code"]
+                    and ig.get("runtime_slug") == "input-governance-agent-v1"
+                    and ig.get("transport") == "DIRECT_EDGE_INVOCATION"
+                    and ig.get("production_authorized") is False and ig.get("promotion_authorized") is False
+                    and ig.get("continuation_allowed") is False and review.get("continuation_allowed") is False
+                    and all(v.get(k, False) is False for v in (ig, review)
+                            for k in ("production_authorized", "promotion_authorized", "effect_authority"))
+                    and not any("pantalla_id" in v for v in (body, ig, review))
+                    and review.get("consumer") == "RULE_REVIEW" and review.get("failures") == []
+                    and isinstance(pin, str) and re.fullmatch("[0-9a-f]{64}", pin)
+                    and isinstance(subject, dict) and subject == body.get("objeto", subject)
+                    and set(subject) == {"execution_id", "instancia", "tipo", "codigo", "alcance_ref", "sha256"}
+                    and all(isinstance(v, str) and v and v.strip() == v for v in subject.values())
+                    and subject["execution_id"] != execution_id
+                    and subject["instancia"] in ("saly", "lf_ops", "plataforma")
+                    and subject["tipo"] in ("MODULE", "PROCESS", "FLOW", "API")
+                    and re.fullmatch("[0-9a-f]{64}", subject["sha256"])):
+                canonical = json.dumps(subject, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+                observation.update(declared_receipt_sha256=pin,
+                                   subject_canonical_sha256=hashlib.sha256(canonical.encode()).hexdigest())
+            return record_incomplete_continuation(
+                execution_id, source.get("profile_code"), "INPUT_GOVERNANCE_BLOCKED",
+                "input_governance", "GOVERNED_INPUT_READINESS_RESULT", ig_observation=observation)
         predecision = governed.get("predecision_crosscheck") if isinstance(governed, dict) else None
         blocked_terminal = (
             not terminal_blocked_replayed

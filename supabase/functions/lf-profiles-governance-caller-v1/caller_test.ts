@@ -1140,3 +1140,70 @@ Deno.test("exact private Train accepts opaque installation credential formats wi
     assertEquals((await response.json()).code,expected);
   }
 });
+
+Deno.test("CP2: selected IG objects require the consumed ticket and exact Agent reply", async () => {
+  const parent = "EXEC-PROFILE-GATE2-000000000000000000000035";
+  const skill = "INPUT_GOVERNANCE_CONTEXT_PACK";
+  const ticket = "11111111-2222-4333-8444-555555555555";
+  const slug = BASE_ENV.LF_CALLER_INPUT_GOVERNANCE_SLUG;
+  const cases = ["MODULE", "PROCESS", "FLOW", "API", "mixed", "self", "replaced", "ambiguous",
+    "wrong_cycle", "extra_receipt", "granted", "failed", "not_ready", "unavailable"];
+  for (const scenario of cases) {
+    const ok = ["MODULE", "PROCESS", "FLOW", "API"].includes(scenario);
+    const obj = {execution_id:scenario === "self" ? parent : "TEST-CHILD-35", instancia:"saly",
+      tipo:ok ? scenario : "API", codigo:"FIX-OBJECT", alcance_ref:"test://scope", sha256:"a".repeat(64)};
+    const request = {objeto:obj, consumer:"RULE_REVIEW"};
+    let consumed = 0;
+    let dispatched = 0;
+    const handler = createHandler({
+      getEnv: name => BASE_ENV[name],
+      jwks: MOCK_JWKS,
+      jwtVerifyFn: async () => { throw new Error("unexpected OIDC on a consumed profile ticket"); },
+      fetchFn: async (url, opts) => {
+        const body = JSON.parse(String(opts?.body));
+        if (String(url).endsWith("/rpc/lf_profile_skill_runtime_ticket_consume_v1")) {
+          consumed++;
+          assertEquals(body, {p_ticket:ticket, p_execution_id:parent, p_skill_code:skill});
+          return Response.json({authorized:true, execution_id:parent, skill_code:skill,
+            runtime_slug:slug, request_body:scenario === "mixed" ? {...request, pantalla_id:9} : request});
+        }
+        assertEquals(String(url), BASE_ENV.SUPABASE_URL + "/functions/v1/" + slug);
+        dispatched++;
+        assertEquals(body, {...request, ticket});
+        if (scenario === "unavailable") return Response.json({}, {status:503});
+        const result: Record<string, unknown> = {
+          objeto:scenario === "replaced" ? {...obj, codigo:"OTHER"} : obj, consumer:"RULE_REVIEW",
+          status:"VALIDATED", receipt_sha256:"b".repeat(64), failures:[], continuation_allowed:false,
+        };
+        if (scenario === "granted") result.continuation_allowed = true;
+        if (scenario === "ambiguous") result.execution_id = parent;
+        if (scenario === "failed" || scenario === "not_ready") {
+          result.status = "BLOCKED";
+          result.failures = ["not for transport"];
+          if (scenario === "not_ready") delete result.receipt_sha256;
+        }
+        return Response.json({runtime:slug, result, cycles:scenario === "wrong_cycle" ? 4 : 3,
+          continuation_allowed:false, production_authorized:false, promotion_authorized:false,
+          ...(scenario === "extra_receipt" ? {receipt_sha256:"c".repeat(64)} : {})});
+      },
+    });
+    const response = await handler(new Request("https://test.invalid", {method:"POST",
+      headers:{"x-lf-profile-runtime-ticket":ticket}, body:JSON.stringify({
+        action:"profile_skill_runtime_v1", execution_id:parent, skill_code:skill,
+      })}));
+    const data = await response.json();
+    assertEquals(consumed, 1, scenario);
+    assertEquals(dispatched, ["mixed","self"].includes(scenario) ? 0 : 1, scenario);
+    assertEquals(response.status, ok ? 200 : 409, scenario);
+    assertEquals(data.outcome, ok ? "TERMINAL" : "BLOCKED", scenario);
+    assertEquals(data.ledger_readback_required, true, scenario);
+    for (const key of ["production_authorized","promotion_authorized","continuation_allowed"]) {
+      assertEquals(data[key], false, scenario);
+    }
+    if (ok) {
+      assertEquals(data.result.result.objeto, obj);
+      assertEquals(data.result.result.receipt_sha256, "b".repeat(64));
+    }
+    assert(!JSON.stringify(data).includes(ticket) && !JSON.stringify(data).includes("not for transport"));
+  }
+});
