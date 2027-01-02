@@ -1,0 +1,12 @@
+{
+  "solution_ref": "lf-6045-ui-habilidades-lectura",
+  "paths": {
+    "docs/harness/INDEX.md": "TRANSVERSAL_ASSETS",
+    "docs/harness/consumo/saly_visual_context_inventory.md": "TRANSVERSAL_ASSETS",
+    "docs/harness/consumo/saly_creative_factory.md": "TRANSVERSAL_ASSETS",
+    "skills/creative_factory/README.md": "TRANSVERSAL_ASSETS",
+    "skills/creative_factory/evals/check_read_only_pg17.py": "RUNTIME_TESTING",
+    "skills/saly_visual_context_inventory/README.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-6045-ui-habilidades-lectura.json": "CHANGESET_MANIFEST"
+  }
+}
