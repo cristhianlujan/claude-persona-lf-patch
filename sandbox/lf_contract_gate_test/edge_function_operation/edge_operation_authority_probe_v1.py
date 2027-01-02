@@ -75,14 +75,15 @@ def diagnose(read: Callable[[str, dict[str, str]], list[dict[str, Any]]], target
     judges = read("lf_operation_judges", {"operation_code": "eq."+OPERATION,"status":"eq.ACTIVE_ENFORCEMENT","select":"judge_code"})
     bindings = read("lf_operation_step_judge_bindings", {"operation_code": "eq."+OPERATION,"status":"eq.ACTIVE_ENFORCEMENT","select":"step_id"})
     # Informational R17 discovery only; presence does not establish attestation.
-    r17 = read("lf_eventos", {"evento_tipo": "eq.RUNTIME_PREFLIGHT", "select": "id,entidad_codigo",
+    r17 = read("lf_eventos", {"evento_tipo": "eq.RUNTIME_PREFLIGHT", "entidad_codigo": "eq."+target,
+                               "entidad_tipo": "eq."+TARGET_TYPE, "select": "id,entidad_codigo",
                                "order": "id.desc", "limit": "30"})
     executions = read("lf_operation_execution", {"operation_code": "eq."+OPERATION,
         "target_type": "eq."+TARGET_TYPE, "target_code": "eq."+target,
         "status": "eq.IN_PROGRESS", "select": "execution_id,target_code"})
 
     blockers: list[str] = []
-    if len(registry) != 1 or registry[0].get("lifecycle_state_code") != "OP_OPERATIONAL" or registry[0].get("status") not in ("ACTIVE","OPERATIVA","ACTIVO"):
+    if len(registry) != 1 or registry[0].get("lifecycle_state_code") != "OP_OPERATIONAL" or registry[0].get("status") not in ("ACTIVE","OPERATIVA","ACTIVO","PRODUCCION_CONTROLADA"):
         blockers.append("OPERATION_NOT_OPERATIONAL")
     if len(route) != 1 or route[0].get("write_allowed") is not True or route[0].get("status") != "ACTIVE":
         blockers.append("ROUTE_WRITE_NOT_AUTHORIZED")
@@ -113,6 +114,87 @@ def diagnose(read: Callable[[str, dict[str, str]], list[dict[str, Any]]], target
         "blockers": blockers,
         "can_deploy": False, "effect_executed": False,
     }
+
+
+
+def review_execution(execution_id, target, main_sha, *, read_step, validate_typed):
+    """Replay the eight canonical steps without dispatching a provider effect.
+
+    Operations supplies both readers in process. read_step returns the raw
+    evidence, its independent authority snapshot and G05 envelope, all for the
+    exact execution and step. Never deserialize a reader from a request.
+    """
+    import math
+    from sandbox.lf_contract_gate_test.edge_function_operation.edge_deploy_guard_v1 import preflight
+    from sandbox.lf_contract_gate_test.edge_function_operation.edge_operation_step_judges_v1 import (
+        STEPS, HEX40, HEX64, validate_step,
+    )
+    from sandbox.lf_contract_gate_test.transversal_assets.validation_report.validation_report import ValidationReport
+
+    report = ValidationReport(STEPS, name="edge-operation")
+    request_hash = None
+
+    def inspect(step):
+        nonlocal request_hash
+        e, a, envelope = read_step(execution_id, step)
+        def check(ok, code):
+            report.check(step, ok, code)
+
+        check(isinstance(execution_id, str) and execution_id.strip()
+              and a.get("execution_id") == execution_id, "EXECUTION_MISMATCH")
+        check(a.get("target") == target and type(a.get("target_count")) is int,
+              "TARGET_MISMATCH")
+        check(a.get("main_sha") == main_sha, "SOURCE_DRIFT")
+        digest = a.get("request_sha256")
+        if step == STEPS[0]:
+            request_hash = digest
+        check(isinstance(digest, str) and HEX64.fullmatch(digest)
+              and digest == request_hash, "REQUEST_DRIFT")
+        check(envelope.get("actual") == e and envelope.get("comparison_passed") is True,
+              "EVIDENCE_MISMATCH")
+        if not report.check_typed(step, envelope, lambda payload: validate_typed(payload) is True,
+                                  "G05_INVALID"):
+            return
+        if step == "source_baseline":
+            rollback = a.get("deployed_rollback_git_sha")
+            check(isinstance(rollback, str) and HEX40.fullmatch(rollback)
+                  and rollback != main_sha, "ROLLBACK_INVALID")
+        if step == "r17_preflight":
+            check(all(type(v) in (float, int) and math.isfinite(v)
+                      for v in [a.get("time_budget_ms"), *e.get("timing", {}).values()]),
+                  "R17_NONFINITE")
+        if step == "effect_guard":
+            check(a.get("effect_scope") == TARGET_TYPE + ":" + target, "EFFECT_TARGET")
+        if step == "edge_deploy":
+            check(bool(a.get("deploy_execution_id")), "DEPLOY_EXECUTION_MISSING")
+        if step == "independent_readback":
+            check(type(a.get("prior_verify_jwt")) is bool and
+                  type(a.get("deployed_verify_jwt")) is bool, "JWT_UNVERIFIED")
+            check(bool(a.get("rollback_state")), "ROLLBACK_STATE_MISSING")
+        if any(f["domain"] == step for f in report.failures):
+            return
+        try:
+            validate_step(step, e, a)
+        except ValueError as exc:
+            check(False, str(exc))
+        if step == "source_baseline":
+            # Only a source preflight. A replay can never reserve or authorize.
+            try:
+                preflight(dict(operation_code=OPERATION, target_type=TARGET_TYPE,
+                               function_slug=target, target_path="supabase/functions/" + target,
+                               main_sha=main_sha, source_sha=e.get("exact_main_sha"),
+                               rollback_sha=rollback, rollback_source_equals_deployed=a.get("rollback_bytes_equal_live"),
+                               jwt_mode_preserved=a.get("jwt_mode_preserved"),
+                               only_target_function_changed=a.get("only_target_changed"),
+                               db_write_required=False, no_release_promotion=True, execute=False))
+            except ValueError as exc:
+                check(False, str(exc))
+
+    for step in STEPS:
+        report.run_domain(step, lambda _, key=step: inspect(key))
+    report.write_report()
+    return dict(report.result(), operation_code=OPERATION, execution_id=execution_id,
+                target=target, main_sha=main_sha, can_deploy=False, effect_executed=False)
 
 
 def main() -> int:

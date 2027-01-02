@@ -28,3 +28,43 @@ Positive and negative tests: \`python -m unittest discover -s sandbox/lf_contrac
 4. Run single OIDC preflight and verify deliberate \`VNEXT_RELEASE_OR_SIGNED_AUTHORITY_MISSING\` denial until real release is signed. Never trigger the 13-screen execution from deployment itself.
 
 **Status:** Candidate code and unit tests; NO deployment, NO operation route activation, NO CP2 completion.
+## Revisión de la operación Edge para el Validador de IG
+
+Candidato sin efectos. Conserva el registro DEPLOY_SUPABASE_EDGE_FUNCTION_LF
+y su contrato de ocho pasos. No crear otra operación ni reutilizar eventos de
+otro alcance. El despliegue automático del caller exige cambios de su fuente en el
+delta de main o en el PR integrado que acredita el workflow. Un cambio
+del ensayo o del propio workflow carece de esa autoridad.
+
+1. Usar el lector de autoridad existente con el destino exacto. El diagnóstico
+   conserva todos los bloqueos y nunca habilita efectos. Una habilitación
+   futura exige revisión calificada y vigente, acción con escritura permitida,
+   contrato operativo y ejecución exacta admitida.
+2. Antes de cada transición, el transporte protegido debe fijar los commits
+   de main y de reversión. Usar `read_validator("before", ...)` contra la
+   versión del proveedor y `rehearse_validator(source_tree, rollback_tree)`
+   contra los árboles Git de esos commits. El segundo verifica el delta de
+   funciones, el import exclusivo y la restauración e idempotencia locales.
+   Ninguna medición local demuestra latencia del proveedor.
+3. Solo la autoridad de Operaciones puede atestar R17 para ese destino y
+   revisión, verificar la firma SUPER_ADMIN y reservar el efecto exacto.
+   El proveedor sigue fuera del alcance de esta revisión. Conservar JWT.
+   En una transición autorizada, usar el mismo lector en modo after o
+   rollback con la versión inmediatamente anterior al efecto. Ante deriva,
+   bloquear la continuidad y reconciliar el recibo antes de cualquier reintento.
+4. Desde la raíz con PYTHONPATH=. usar `review_execution` del módulo
+   edge_operation_authority_probe_v1 para revisar el historial. El lector
+   interno recibe ejecución y paso y devuelve evidencia, contexto obtenido
+   independientemente y sobre G05. El validador inyectado comprueba el sobre
+   contra el registro tipado. No admitir esos argumentos desde el solicitante.
+   El resultado es diagnóstico. No sustituye controles en línea, calificación,
+   reserva, cierre del ledger ni autorización de publicación.
+
+Pruebas de los tres adaptadores desde la raíz en un entorno sin credenciales
+
+```sh
+D=sandbox/lf_contract_gate_test/edge_function_operation
+PYTHONPATH=. python3 "$D/test_edge_operation_review_v1.py"
+PYTHONPATH=. python3 "$D/test_edge_validator_rehearsal_v1.py"
+PYTHONPATH=. python3 -m unittest discover -s "$D" -p test_ig_validator_object_readback_v1.py
+```
