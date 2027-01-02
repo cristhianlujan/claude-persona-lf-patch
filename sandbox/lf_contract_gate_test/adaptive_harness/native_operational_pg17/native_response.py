@@ -26,6 +26,21 @@ def build(request, request_comment_id, material, receiver):
         raise ValueError("NATIVE_RESPONSE_SCOPE_INVALID")
     if request["phase"] == "CLAIM" and material != request["reply_format"]:
         raise ValueError("NATIVE_RESPONSE_CLAIM_MISMATCH")
+    if request["phase"] == "EVALUATE":
+        contract = request["task"]["contract"]
+        allowed = contract["task"]["evidence_refs"]
+        judgment = material
+        if "repair_contract" in request["task"]:
+            if material.get("evidence_ref") not in allowed:
+                raise ValueError("NATIVE_CRITERION_EVIDENCE_INVALID")
+            judgment = material.get("corrected_judgment")
+        findings = judgment.get("findings") if isinstance(judgment, dict) else None
+        if judgment is not None and (not isinstance(findings, list) or not findings
+                or any(not isinstance(item, dict)
+                       or not isinstance(item.get("evidence_ref"), str)
+                       or not item["evidence_ref"].strip()
+                       or item["evidence_ref"] not in allowed for item in findings)):
+            raise ValueError("NATIVE_CRITERION_EVIDENCE_INVALID")
     payload = json.dumps(material, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     if not 1 <= len(payload) <= receiver.MATERIAL_MAX_CHARS:
         raise ValueError("NATIVE_RESPONSE_MATERIAL_SIZE")
@@ -131,7 +146,7 @@ def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=Fa
          and all(isinstance(parent.get(k),str) and len(parent[k])==64
                  and all(c in "0123456789abcdef" for c in parent[k])
                  for k in ("request_sha256","operation_revision_sha256"))
-         and type(ledger.get("scope_count")) is int and ledger["scope_count"] in (1,2)
+         and type(ledger.get("scope_count")) is int and ledger["scope_count"] in (1,2,3)
          and all(type(ledger.get(k)) is int and ledger[k]>=0
                  for k in ("total","verified","attempts_used","rejudges","inherited_attempts_used"))
          and ledger["total"]==ledger["verified"]==ledger["attempts_used"]+ledger["rejudges"]
@@ -139,6 +154,24 @@ def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=Fa
          and (ledger["inherited_attempts_used"]==0 or
              isinstance(proof.get("prior_archive_digest"),str)
              and proof["prior_archive_digest"].startswith("sha256:")))
+    if ledger["scope_count"]==3:
+        children=receipt.get("child_receipts")
+        bindings=receipt.get("parent_binding_readbacks")
+        need(isinstance(children,list) and isinstance(bindings,list) and len(children)==len(bindings)==2
+             and receipt.get("exit_gate",{}).get("parent_completion_attested") is True
+             and receipt.get("execution_id")==parent.get("execution_id"))
+        ids=set()
+        for child,bound in zip(children,bindings):
+            gate=child.get("exit_gate",{})
+            terminal=bound.get("proof",{})
+            need(gate.get("state")=="TERMINAL_READBACK_VERIFIED" and gate.get("lease_held") is False
+                 and gate.get("open_dispatches")==0 and child.get("head_sha")==run.get("head_sha")
+                 and str(child.get("run_id"))==str(run.get("id")) and child.get("effect_authority") is False
+                 and terminal.get("child_execution_id")==child.get("execution_id")
+                 and terminal.get("binding",{}).get("parent_execution_id")==parent.get("execution_id")
+                 and terminal.get("child_receipt_sha256s")==[h["receipt"]["receipt_sha256"] for h in child["history"]])
+            ids.add(child["execution_id"])
+        need(len(ids)==2 and receipt.get("execution_id") not in ids)
     for row in proof["last_failures"].values():
         need(isinstance(row,dict) and row.get("identity_verifiable") is True
              and row.get("outcome") in ("FAIL","BLOCKED","RETURN")
@@ -253,7 +286,41 @@ def self_test(receiver):
         for i in range(4)]}
     eval_binding = dict(binding, phase="EVALUATE")
     eval_request = dict(request, binding=eval_binding, phase="EVALUATE")
+    refs = [item["evidence_ref"] for item in evaluation["findings"]]
+    eval_request["task"] = {"contract": {"task": {"evidence_refs": refs}}}
     long_answer = build(eval_request, ident, evaluation, receiver)
+    # Four findings can cite three sources, but each must cite a pinned source.
+    eval_request["task"]["contract"]["task"]["evidence_refs"] = refs[:3]
+    last = evaluation["findings"][-1]
+    for invalid in (None, "", refs[3]):
+        last["evidence_ref"] = invalid
+        try:
+            build(eval_request, ident, evaluation, receiver)
+        except ValueError as exc:
+            assert str(exc) == "NATIVE_CRITERION_EVIDENCE_INVALID"
+        else:
+            raise AssertionError("unbound evidence accepted")
+    last.pop("evidence_ref")
+    try:
+        build(eval_request, ident, evaluation, receiver)
+    except ValueError as exc:
+        assert str(exc) == "NATIVE_CRITERION_EVIDENCE_INVALID"
+    else:
+        raise AssertionError("missing evidence accepted")
+    last["evidence_ref"] = refs[0]
+    build(eval_request, ident, evaluation, receiver)
+    repair_request = dict(eval_request, task=dict(eval_request["task"], repair_contract={}))
+    repair = {"evidence_ref": refs[0], "corrected_judgment": evaluation}
+    build(repair_request, ident, repair, receiver)
+    last.pop("evidence_ref")
+    try:
+        build(repair_request, ident, repair, receiver)
+    except ValueError as exc:
+        assert str(exc) == "NATIVE_CRITERION_EVIDENCE_INVALID"
+    else:
+        raise AssertionError("unbound correction accepted")
+    last["evidence_ref"] = refs[0]
+    print("NATIVE_CRITERION_EVIDENCE_PREFLIGHT_PASS")
     assert 1000 < len(long_answer["material"]) <= receiver.MATERIAL_MAX_CHARS
     assert receiver.response_material(dict(comment, body=PREFIX+json.dumps(long_answer)), eval_binding, ident, owner) == long_answer
     oversized = dict(long_answer, material="x"*(receiver.MATERIAL_MAX_CHARS+1))
