@@ -843,7 +843,10 @@ class ClaimTransport(unittest.TestCase):
     def evaluation(self):
         self.binding={"phase":"EVALUATE","dispatch_id":7}
         self.public.update(binding=self.binding,phase="EVALUATE")
-        return self.helper["build"](self.public,10,{"verdict":"PASS","findings":[]},self.receiver)
+        ref="github://fixture/transport"
+        self.public["task"]={"contract":{"criteria":["proof"],"task":{"evidence_refs":[ref]}}}
+        finding={"criterion":"proof","verdict":"PASS","reason":"Transport fixture","evidence_ref":ref}
+        return self.helper["build"](self.public,10,{"verdict":"PASS","findings":[finding]},self.receiver)
 
     def scan_evaluation(self,comments):
         from unittest.mock import patch
