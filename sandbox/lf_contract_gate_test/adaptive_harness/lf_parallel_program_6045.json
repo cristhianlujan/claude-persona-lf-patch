@@ -1,0 +1,26 @@
+{
+  "stages": [
+    {
+      "id": "parallel_entry",
+      "depends_on": [],
+      "acceptance": [
+        "Verify the declared entry stage and the immutable plan identity.",
+        "Check the parent program binding against the admitted operation and execution.",
+        "Check the successor dependency against the original plan.",
+        "Verify that local completion grants no global or operational authority.",
+        "Check both terminal child receipts against the same admitted entry stage.",
+        "Require verified closure before sending the program identity to the successor."
+      ]
+    },
+    {
+      "id": "successor",
+      "depends_on": [
+        "parallel_entry"
+      ],
+      "acceptance": [
+        "Verify the authenticated parent exit and its exact program and stage.",
+        "Verify exclusive successor admission and the inherited budget without transferring approvals."
+      ]
+    }
+  ]
+}
