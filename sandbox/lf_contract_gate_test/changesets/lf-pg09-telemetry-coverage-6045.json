@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-pg09-telemetry-coverage-6045",
+  "paths": {
+    "scripts/lf_profile_native_resume.py": "RUNTIME_SCRIPT",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/test_sandbox_native_judge_consumer_v1.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-pg09-telemetry-coverage-6045.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/adaptive_harness/pg09_attempt_coverage_qualification.md": "RUNTIME_TESTING"
+  }
+}
