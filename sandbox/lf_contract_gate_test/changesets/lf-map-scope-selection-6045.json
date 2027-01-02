@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-map-scope-selection-6045",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_map_scope_selection_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-map-scope-selection-6045.json": "CHANGESET_MANIFEST"
+  }
+}
