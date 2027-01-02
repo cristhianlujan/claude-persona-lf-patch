@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-6045-ig-quiz-consumption",
+  "paths": {
+    "docs/harness/consumo/ig_politicas_de_admision.md": "DOCUMENTATION",
+    "supabase/migrations/20270102121500_lf_ig_quiz_consumption_v1.sql": "MIGRATION",
+    "supabase/tests/lf_ig_quiz_consumption_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-6045-ig-quiz-consumption.json": "CHANGESET_MANIFEST"
+  }
+}
