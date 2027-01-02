@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-d06-receipt-shape-6045",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_d06_receipt_shape_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-d06-receipt-shape-6045.json": "CHANGESET_MANIFEST"
+  }
+}
