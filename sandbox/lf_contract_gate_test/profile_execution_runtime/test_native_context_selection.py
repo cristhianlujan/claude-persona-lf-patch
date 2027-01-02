@@ -35,6 +35,42 @@ class Context(unittest.TestCase):
         with self.assertRaises(ValueError):
             from_checkpoint(cursor, ["one"], lambda _: [], *args)
 
+    def test_ig_proposal_uses_only_current_selection(self):
+        cursor = dict(phase="NATIVE_MODEL_INPUT_READY", next_step="execute_profile",
+                      required_input="NATIVE_PROFILE_RAW_OUTPUT", execution_id="now",
+                      profile_code="p", input_governance_proposal={"effect_authority": True})
+        snap = dict(self.snap, required_runs=[], receipts=[])
+        def read():
+            return from_checkpoint(cursor, [], lambda _: [snap], None, None, None)
+        self.assertEqual(read(), {"receipts": []})
+        for target in ("MODULE", "PROCESS", "FLOW", "API"):
+            with self.subTest(target=target):
+                snap["ig_proposals"] = [dict(target_type=target, candidate_set_sha256="a"*64,
+                                             bound=True, unrelated="private")]
+                self.assertEqual(read(), {"receipts": [], "input_governance_proposal": {
+                    "policy_code": "LF-IG-OBJECT-REVIEW-V1", "target_type": target,
+                    "candidate_set_sha256": "a"*64, "action": "REVIEW_INPUT_GOVERNANCE_APPLICABILITY",
+                    "effect_authority": False, "production_authorized": False}})
+
+    def test_ig_proposal_requires_unique_bound_finding(self):
+        hit = dict(target_type="API", candidate_set_sha256="a"*64, bound=True)
+        for bad in ([hit, hit], [dict(hit, bound=False)], [dict(hit, target_type="PANTALLA")],
+                    [dict(hit, candidate_set_sha256="stale")], [None], None):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.snap["ig_proposals"] = bad
+                self.render()
+
+    def test_ig_preserves_transport_and_module_resolution(self):
+        original = expand(self.render())
+        self.snap["ig_proposals"] = [dict(target_type="MODULE", candidate_set_sha256="f"*64, bound=True)]
+        compact = self.render()
+        self.assertIn("pool", compact)
+        self.snap["module_resolution"] = {"status": "UNRESOLVED"}
+        context = self.render()
+        self.assertEqual(context.pop("module_resolution"), self.snap["module_resolution"])
+        self.assertEqual(context, expand(compact))
+        self.assertEqual(context["receipts"], original["receipts"])
+
     def test_roundtrip(self):
         old = copy.deepcopy(self.snap)
         result = self.render()
