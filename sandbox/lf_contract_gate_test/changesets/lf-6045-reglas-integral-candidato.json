@@ -1,0 +1,10 @@
+{
+  "solution_ref": "lf-6045-reglas-integral-candidato",
+  "paths": {
+    "scripts/lf_revision_previa_reglas.py": "TRANSVERSAL_ASSETS",
+    "scripts/test_lf_reglas_modulo.py": "TRANSVERSAL_ASSETS",
+    "docs/harness/consumo/proponer_una_regla.md": "TRANSVERSAL_ASSETS",
+    "docs/harness/PLAN_MAESTRO.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-6045-reglas-integral-candidato.json": "CHANGESET_MANIFEST"
+  }
+}
