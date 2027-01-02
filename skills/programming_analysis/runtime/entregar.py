@@ -63,10 +63,13 @@ def paginas(trazas, repo):
     return rutas - {None}
 
 
-def huella(ficha, trazas, nucleo):
+def huella(ficha, trazas, nucleo, *, delta=None):
     """Identifica lo que el juez leyó. No incluye la hora de lectura: releer sin cambios no obliga a responder otra vez."""
     reglas = sorted((v["regla"], v["version"], v["hash"], v.get("conflicto") or "") for v in nucleo["vigentes"])
-    datos = [ficha, trazas, reglas, nucleo["ficha_modulo"]]
+    # La pregunta 5 del juez verifica también qué se debe programar y qué sigue igual.
+    datos = [ficha, trazas, reglas, nucleo["ficha_modulo"], completar.cambios(trazas, nucleo)]
+    if delta is not None:
+        datos.append({"incremental": delta})
     for clave in ("valores", "aportados", "ficha_anterior"):
         if clave in nucleo:
             datos.append({clave: nucleo[clave]})
@@ -120,15 +123,19 @@ def incremental(nucleo, anterior):
 
 def revision(juez, esperada):
     """(respuestas válidas, motivo por el que falta revisar)"""
-    if not juez:
+    if not isinstance(juez, dict) or not isinstance(juez.get("respuestas"), list):
         return [], "Faltan las cinco respuestas del juez"
     if juez.get("huella") != esperada:
         return [], "Las respuestas son de otra versión de la ficha o de sus reglas"
-    respuestas = [r for r in juez.get("respuestas", []) if r.get("resultado") in ("CUMPLE", "NO_CUMPLE") and str(r.get("evidencia") or "").strip()]
-    numeros = [r.get("pregunta") for r in respuestas]
-    if sorted(numeros, key=str) != list(PREGUNTAS_DEL_JUEZ):
-        faltan = [n for n in PREGUNTAS_DEL_JUEZ if numeros.count(n) != 1]
-        return respuestas, f"Sin una respuesta con evidencia: preguntas {faltan or 'repetidas o desconocidas'}"
+    filas = juez["respuestas"]
+    respuestas = [r for r in filas if isinstance(r, dict)
+                  and type(r.get("pregunta")) is int and r["pregunta"] in PREGUNTAS_DEL_JUEZ
+                  and r.get("resultado") in ("CUMPLE", "NO_CUMPLE")
+                  and isinstance(r.get("evidencia"), str) and r["evidencia"].strip()]
+    numeros = [r["pregunta"] for r in respuestas]
+    faltan = [n for n in PREGUNTAS_DEL_JUEZ if numeros.count(n) != 1]
+    if faltan or len(filas) != len(respuestas):
+        return respuestas, f"Sin una respuesta con evidencia: preguntas {faltan or 'sobrantes o inválidas'}"
     return respuestas, None
 
 
@@ -151,7 +158,7 @@ def armar(carpeta, trazas, nucleo, repo, juez=None, completa=False, anterior=Non
     defectos += [controles.defecto(1, "AGREGADOS_ATRASADOS", n, f"{n} no trae las versiones, cambios o pendientes de esta lectura. Repetir con --completar.")
                  for n in completar.desactualizados(carpeta, trazas, nucleo)]
     bloquean = [f["codigo"] for f in filas if f["severidad"] == "BLOQUEA"]
-    marca = huella(ficha, trazas, nucleo)
+    marca = huella(ficha, trazas, nucleo, delta=delta)
     respuestas, sin_revision = revision(juez, marca)
     correcciones = [d["pregunta"] for d in defectos] + [f"Falta definir en la ficha: {c}" for c in bloquean]
     correcciones += [f"Juez, pregunta {r['pregunta']}: {r['evidencia']}" for r in respuestas if r["resultado"] == "NO_CUMPLE"]

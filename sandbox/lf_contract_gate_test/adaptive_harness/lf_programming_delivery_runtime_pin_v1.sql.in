@@ -1,0 +1,20 @@
+-- Propuesta local de #6045. Requiere integrar simultáneamente la revisión de runtime.
+-- El único cambio permitido en prosrc es el árbol de la skill PROGRAMMING_ANALYSIS_LF.
+DO $fn$
+DECLARE
+  f regprocedure := 'public.lf_skill_h_programming_analysis_v1(jsonb)'::regprocedure;
+  admision regprocedure := 'private.lf_skill_native_review_accept_v1(text,text,jsonb)'::regprocedure;
+  actual constant text := '5909d6ba41703059a4dccd0f30a0d8474f93abe1';
+  nuevo constant text := '4bac272e8ae8617395caf174776a9802004c275a';
+  fuente text;
+BEGIN
+  SELECT prosrc INTO STRICT fuente FROM pg_proc WHERE oid=f;
+  IF encode(sha256(convert_to(fuente,'UTF8')),'hex') IS DISTINCT FROM '73afc1cfd2bb938cc89b65474a5a32e2d0f992a1b8df7e9d51dad671c743b197'
+     OR (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc WHERE oid=admision)
+       IS DISTINCT FROM '9ceac9c3d201270aed7011d3119c61ed6fd0e2d0184fc643da329c302157dfb8'
+  THEN RAISE EXCEPTION 'SKILL_HANDLER_CHANGED_SINCE_REVIEW'; END IF;
+  EXECUTE replace(pg_get_functiondef(f),actual,nuevo);
+  SELECT prosrc INTO STRICT fuente FROM pg_proc WHERE oid=f;
+  IF encode(sha256(convert_to(fuente,'UTF8')),'hex') IS DISTINCT FROM 'ab27cb293ddf7c8f86dc42e9006bc955c1d2461e2c7ebe575a43e717a88c33d4'
+  THEN RAISE EXCEPTION 'SKILL_HANDLER_READBACK_FAILED'; END IF;
+END $fn$;

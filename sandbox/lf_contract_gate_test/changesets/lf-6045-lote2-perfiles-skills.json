@@ -1,0 +1,26 @@
+{
+  "solution_ref": "lf-6045-lote2-perfiles-skills",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_profile_chain_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_profile_chain_packs.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_profile_chain_fixture_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_map_scope_candidate_v1.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_map_scope_candidate_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_d06_required_skill_candidate_v2.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_d06_revision_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_skill_consumption_candidate_v1.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_skill_consumption_trust_candidate_v1.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_skill_consumption_profiles_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_profile_chain_native_reviews.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d06_required_skill_pg17.sql": "RUNTIME_TESTING",
+    "supabase/tests/lf_nucleo_aviso_perfil_pantallas_pg17.sql": "RUNTIME_TESTING",
+    "docs/harness/PLAN_MAESTRO.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-6045-lote2-perfiles-skills.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_data_pair_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_map_transfer_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_programming_delivery_runtime_pin_v1.sql.in": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_programming_selection_candidate_v1.sql": "RUNTIME_TESTING",
+    "skills/programming_analysis/evals/test_entrega.py": "TRANSVERSAL_ASSETS",
+    "skills/programming_analysis/runtime/entregar.py": "TRANSVERSAL_ASSETS"
+  }
+}
