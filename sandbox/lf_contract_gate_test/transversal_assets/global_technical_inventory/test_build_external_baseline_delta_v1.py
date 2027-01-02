@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from build_external_baseline_delta_v1 import (
     DeltaBuildError,
+    _history_pass,
     _last_commits_one_pass,
     build_delta,
 )
@@ -56,6 +57,8 @@ class ExternalBaselineDeltaBuilderTest(unittest.TestCase):
         run(self.repo, "init", "-q")
         run(self.repo, "config", "user.email", "fixture@example.invalid")
         run(self.repo, "config", "user.name", "Fixture")
+        # Keep fixture blob bytes identical to checkout bytes on Windows.
+        run(self.repo, "config", "core.autocrlf", "false")
 
         (self.repo / "repo").mkdir()
         (self.repo / "repo" / "stale.py").write_text("old\n", encoding="utf-8")
@@ -137,7 +140,7 @@ class ExternalBaselineDeltaBuilderTest(unittest.TestCase):
 
     def test_last_commit_history_is_one_git_log_pass(self) -> None:
         calls = []
-        real_run = subprocess.run
+        real_run = subprocess.Popen
 
         def counted(*args, **kwargs):
             command = args[0]
@@ -145,7 +148,7 @@ class ExternalBaselineDeltaBuilderTest(unittest.TestCase):
                 calls.append(command)
             return real_run(*args, **kwargs)
 
-        with patch("build_external_baseline_delta_v1.subprocess.run", side_effect=counted):
+        with patch("build_external_baseline_delta_v1.subprocess.Popen", side_effect=counted):
             result = _last_commits_one_pass(self.repo, ["repo/new.txt", "repo/stale.py"])
         self.assertEqual(len(calls), 1)
         self.assertNotIn("rev-list", " ".join(calls[0]))
@@ -179,7 +182,7 @@ class ExternalBaselineDeltaBuilderTest(unittest.TestCase):
         merge_commit = run(repo, "rev-parse", "HEAD")
 
         calls = []
-        real_run = subprocess.run
+        real_run = subprocess.Popen
 
         def counted(*args, **kwargs):
             command = args[0]
@@ -187,7 +190,7 @@ class ExternalBaselineDeltaBuilderTest(unittest.TestCase):
                 calls.append(command)
             return real_run(*args, **kwargs)
 
-        with patch("build_external_baseline_delta_v1.subprocess.run", side_effect=counted):
+        with patch("build_external_baseline_delta_v1.subprocess.Popen", side_effect=counted):
             result = _last_commits_one_pass(repo, ["merge-only.txt"])
 
         self.assertEqual(result["merge-only.txt"], merge_commit)
@@ -195,6 +198,69 @@ class ExternalBaselineDeltaBuilderTest(unittest.TestCase):
         self.assertNotIn("--diff-merges=first-parent", calls[0])
         self.assertIn("--diff-merges=first-parent", calls[1])
         self.assertEqual(calls[1][calls[1].index("--") + 1 :], ["merge-only.txt"])
+
+    def test_merged_branches_preserve_path_group_and_ambiguous_order(self) -> None:
+        repo = self.repo
+        main = run(repo, "branch", "--show-current")
+        run(repo, "checkout", "-qb", "feature")
+        (repo / "repo/new.txt").write_text("feature\n", encoding="utf-8")
+        run(repo, "commit", "-qam", "feature")
+        feature = run(repo, "rev-parse", "HEAD")
+        run(repo, "checkout", "-q", main)
+        (repo / "repo/stale.py").write_text("main\n", encoding="utf-8")
+        run(repo, "commit", "-qam", "main")
+        main_commit = run(repo, "rev-parse", "HEAD")
+        run(repo, "merge", "--no-ff", "-qm", "merge", "feature")
+        wanted = ["repo/new.txt", "repo/stale.py"]
+        self.assertEqual(_last_commits_one_pass(repo, wanted),
+                         {"repo/new.txt": feature, "repo/stale.py": main_commit})
+        self.assertEqual(_last_commits_one_pass(repo, wanted[:1]), {"repo/new.txt": feature})
+
+        # Both branches touch the same path. The path set also contains a file
+        # that forces Git to keep both parents. Native order decides the winner.
+        run(repo, "checkout", "-qb", "feature2")
+        (repo / "repo/new.txt").write_text("other\n", encoding="utf-8")
+        run(repo, "commit", "-qam", "other")
+        run(repo, "checkout", "-q", main)
+        (repo / "repo/new.txt").write_text("main2\n", encoding="utf-8")
+        run(repo, "commit", "-qam", "main2")
+        run_unchecked(repo, "merge", "--no-ff", "--no-commit", "feature2")
+        (repo / "repo/new.txt").write_text("resolved\n", encoding="utf-8")
+        run(repo, "add", "repo/new.txt")
+        run(repo, "commit", "-qm", "resolved")
+        expected = _history_pass(repo, wanted)
+        with patch("build_external_baseline_delta_v1._history_pass", wraps=_history_pass) as native:
+            self.assertEqual(_last_commits_one_pass(repo, wanted), expected)
+            self.assertEqual(native.call_count, 1)
+            self.assertEqual(native.call_args.args[1], wanted)
+
+        # A single-parent change outside the merge decisions need not be
+        # included in the path-limited tie breaker.
+        (repo / "extra.txt").write_text("extra\n", encoding="utf-8")
+        run(repo, "add", "extra.txt")
+        run(repo, "commit", "-qm", "after merge")
+        wanted.append("extra.txt")
+        expected = _history_pass(repo, wanted)
+        with patch("build_external_baseline_delta_v1._history_pass", wraps=_history_pass) as native:
+            self.assertEqual(_last_commits_one_pass(repo, wanted), expected)
+            self.assertEqual(native.call_args.args[1], wanted[:2])
+
+    def test_stops_after_complete_prefix_and_preserves_first_hit(self) -> None:
+        # An old revision of the same path cannot overwrite the first touched SHA.
+        (self.repo / "repo" / "stale.py").write_text("latest\n", encoding="utf-8")
+        run(self.repo, "commit", "-qam", "latest")
+        latest = run(self.repo, "rev-parse", "HEAD")
+        result = _last_commits_one_pass(self.repo, ["repo/stale.py", "repo/new.txt", "repo/stale.py"])
+        self.assertEqual(result, {"repo/stale.py": latest, "repo/new.txt": self.change_commit})
+
+    def test_changed_checkout_bytes_still_fail_closed(self) -> None:
+        (self.repo / "repo" / "stale.py").write_text("dirty\n", encoding="utf-8")
+        with self.assertRaisesRegex(DeltaBuildError, "DELTA_REPO_BLOB_MISMATCH:repo/stale.py"):
+            build_delta(self.report_path, self.repo, self.head)
+
+    def test_git_failure_before_all_paths_is_not_a_partial_result(self) -> None:
+        with self.assertRaisesRegex(DeltaBuildError, "DELTA_GIT_COMMAND_FAILED:log"):
+            _last_commits_one_pass(Path(self.temp.name), ["repo/stale.py"])
 
     def test_fails_closed_when_path_is_absent_from_history(self) -> None:
         with self.assertRaisesRegex(
