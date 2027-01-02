@@ -17,7 +17,13 @@ La propuesta registra dos activos de gobernanza documental en READ_ONLY, cada un
 
 El calificador de operaciones ejecuta las filas candidatas de una suite por medio de lf_run_strategy_matrix_suite_v1. Los inventarios de IG disponibles usan contratos de entrada diferentes. Sus casos carecen de probe_code y el evaluador devolvería UNKNOWN_PROBE_CODE. Se conservan intactos. TS-IG-OP-ADMISSION-V1 reúne las comprobaciones existentes de registro, contrato, pasos, jueces y disparadores. Su vínculo con la operación queda en CANDIDATO.
 
-La revisión independiente obligatoria exige contrastar la fuente y la identidad de cada ámbito, el comportamiento con datos vigentes y vencidos, la exclusión de entregas inválidas, la reparación, la unicidad del recibo y la reanudación. Diez comprobaciones deterministas favorables deben dejar QUAL_QUALIFYING con Q11 en REVIEW_REQUIRED. La revisión debe seguir el contrato vigente con evidencia tipada, evaluador independiente del productor y revisión exacta. Un recibo de matriz no sustituye el juicio de producto.
+## Quiz Q11 de IG
+
+La suite de #8647 conserva su identidad histórica. La sucesora `TS-IG-OP-ADMISSION-V2` conserva Q01 a Q10 y fija en Q11 ocho preguntas para cada uno de SCREEN, MODULE, PROCESS, FLOW y API. Usa `NATIVE_REVIEW`, `QUALITY_PACK`, `SAME_CONTEXT_NON_INDEPENDENT` e `independence_claimed=false`. El juez vigente evalúa en el mismo contexto. Un escritor técnico puede registrar esa decisión con trazabilidad propia.
+
+El registro de V2 depende de la reserva y de las dos políticas inactivas de #8647. El Train comprueba sus huellas, crea una reserva acotada y deja el recibo `ig_quiz_receipt_sha256` en el manifiesto del actor. Verificar en PG17 aislado con `supabase/tests/lf_ig_quiz_admission_pg17.sql` dentro de la transacción de prueba tras el alta. Revertir y confirmar la conservación de los vínculos originales.
+
+El vínculo queda en CANDIDATO. Antes de habilitarlo, la matriz y el finalizador deben consumir este modo para la revisión exacta sin invalidar otros consumidores. Diez resultados favorables deben dejar Q11 en REVIEW_REQUIRED. Verificar con G05 las evidencias de admisión, fuente vigente y vencida, aislamiento, rechazo de entregas inválidas, reparación, recibo único, reanudación y reversión. Un pase exige 40 respuestas y una sola decisión verificada para esa revisión. Una respuesta omitida o repetida bloquea el cierre. Un dictamen desfavorable impide el avance. Mantener la candidata inactiva ante deriva o desistimiento.
 
 ## Ensayo y reversión
 
