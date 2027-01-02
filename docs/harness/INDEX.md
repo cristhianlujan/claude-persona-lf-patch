@@ -48,12 +48,15 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | Deprecar una regla | [reglas_como_datos.md](consumo/reglas_como_datos.md#17-acción-deprecar) | Issue con lf-profile-resume-governed |
 | Leer qué reglas rigen en un módulo | [reglas_como_datos.md](consumo/reglas_como_datos.md#18-plataformanucleo_reglas_efectivas_v1) | Consulta SQL de solo lectura |
 | Consultar cuánto lleva esperando el CI | [reglas_como_datos.md](consumo/reglas_como_datos.md#activación-y-consulta) | Consulta SQL de solo lectura |
+| Verificar qué render respalda las medidas de una pantalla SALY | [saly_creative_factory.md](consumo/saly_creative_factory.md#consulta-del-pedido) | Perfil UI, lectura |
+| Comprobar el inventario visual y el estándar activo de SALY | [saly_visual_context_inventory.md](consumo/saly_visual_context_inventory.md#lectura-del-inventario) | Perfil UI, lectura |
 | Habilitar un perfil nuevo en el selector | [selector_perfiles.md](consumo/selector_perfiles.md#selector-de-perfiles-cómo-entra-un-perfil-nuevo) | PR con migración y ready-to-merge |
 
 ## Qué hacer con un código
 
 | Código | Sección |
 |---|---|
+| `ACTIVE_STANDARD_NOT_RESOLVED` | [saly_visual_context_inventory.md](consumo/saly_visual_context_inventory.md#lectura-del-inventario) |
 | `BASIC_SKILL_OUTPUT_NOT_ACCEPTABLE` | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) |
 | `BLOCKED_PARENT_EXECUTION_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `BLOCK_EXPLICIT_TARGET_INTENT_ATTESTATION_REQUIRED` | [cambiar_la_base.md](consumo/cambiar_la_base.md#si-el-router-respondió-bloqueado) |
@@ -80,6 +83,10 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | `PROFILE_UPDATE_DESCRIPTOR_RESYNC_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `REVISION_SOLO_REGLA_CANDIDATA` | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) |
 | `REVISION_TIENE_VERSION_PUBLICADA` | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) |
+| `SALY_CREATIVE_ORDER_ID_MISMATCH_REQUEST` | [saly_creative_factory.md](consumo/saly_creative_factory.md#consulta-del-pedido) |
+| `SALY_INVENTORY_CALLER_AUTHORITY_FORBIDDEN` | [saly_visual_context_inventory.md](consumo/saly_visual_context_inventory.md#lectura-del-inventario) |
+| `SALY_INVENTORY_OUTPUT_TYPE_INVALID` | [saly_visual_context_inventory.md](consumo/saly_visual_context_inventory.md#lectura-del-inventario) |
+| `SALY_RENDER_ORDER_NOT_AUTHORIZED` | [saly_creative_factory.md](consumo/saly_creative_factory.md#consulta-del-pedido) |
 | `SKILL_APPLICABILITY_NOT_ATTESTED` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_BUSINESS_POLICY_NOT_AUTHORIZED` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_CHILD_STEP_NOT_CLEAN` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
