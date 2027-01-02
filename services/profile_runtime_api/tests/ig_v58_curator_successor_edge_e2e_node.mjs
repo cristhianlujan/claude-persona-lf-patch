@@ -104,12 +104,22 @@ for (const scenario of scenarios) {
     // No mock of validateLfIgTransport: the negative cases must still test it.
     const context=vm.createContext(scope);
     const mod=new vm.SourceTextModule(source,{identifier:filepath,context});
-    await mod.link(async (specifier) => {
-      assert.equal(specifier,"../_shared/lf_ig_transport_guard_v1.ts",
-        "UNEXPECTED_EDGE_MODULE_IMPORT_"+slug);
-      const guardPath="supabase/functions/_shared/lf_ig_transport_guard_v1.ts";
-      const shared=stripTypeScriptTypes(fs.readFileSync(guardPath,"utf8"),{mode:"strip"});
-      return new vm.SourceTextModule(shared,{identifier:guardPath,context});
+    // Resolve only the two declared dependencies. Reuse the same guard in
+    // the handler and the object contract, including on the screen path.
+    const guard="supabase/functions/_shared/lf_ig_transport_guard_v1.ts";
+    const contract="supabase/functions/_shared/lf_ig_object_contract_v1.ts";
+    const linked=new Map();
+    await mod.link(async (specifier, importer) => {
+      let path;
+      if (importer === mod && specifier === "../_shared/lf_ig_transport_guard_v1.ts") path=guard;
+      if (importer === mod && specifier === "../_shared/lf_ig_object_contract_v1.ts") path=contract;
+      if (importer.identifier === contract && specifier === "./lf_ig_transport_guard_v1.ts") path=guard;
+      assert.ok(path, "UNEXPECTED_EDGE_MODULE_IMPORT_"+slug);
+      if (!linked.has(path)) {
+        const shared=stripTypeScriptTypes(fs.readFileSync(path,"utf8"),{mode:"strip"});
+        linked.set(path,new vm.SourceTextModule(shared,{identifier:path,context}));
+      }
+      return linked.get(path);
     });
     await mod.evaluate({timeout:10000});
     assert.ok(handlers.has(slug),"HANDLER_NOT_REGISTERED_"+slug);
