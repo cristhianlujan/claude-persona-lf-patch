@@ -7,22 +7,33 @@ CREATE FUNCTION private.lf_native_sandbox_parent_link_v1(p_execution_id text)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE e public.lf_operation_execution%ROWTYPE; p public.lf_operation_execution%ROWTYPE;
  c public.lf_operation_execution%ROWTYPE; b jsonb; cb jsonb; pb jsonb;
+ children jsonb; child jsonb;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
  SELECT allowed->'native_parent_binding' INTO b FROM public.lf_operation_contracts
   WHERE operation_code=e.operation_code AND status='ACTIVE_ENFORCEMENT' AND allowed ? 'native_continuation_template';
- IF jsonb_typeof(b) IS DISTINCT FROM 'object' OR b='{}'::jsonb
-  OR b->>'schema_version' IS DISTINCT FROM 'LF_NATIVE_SANDBOX_PARENT_BINDING_V1'
-  OR b->>'parent_execution_id' IS NULL OR b->>'child_execution_id' IS NULL
-  OR b->>'parent_execution_id'=b->>'child_execution_id'
-  OR p_execution_id NOT IN (b->>'parent_execution_id',b->>'child_execution_id') THEN RETURN NULL; END IF;
+ IF jsonb_typeof(b) IS DISTINCT FROM 'object' OR b->>'parent_execution_id' IS NULL THEN RETURN NULL; END IF;
+ IF b->>'schema_version'='LF_NATIVE_SANDBOX_PARENT_BINDING_V1' THEN
+  children:=jsonb_build_array(jsonb_build_object('execution_id',b->>'child_execution_id','request_sha256',b->>'child_request_sha256'));
+ ELSIF b->>'schema_version'='LF_NATIVE_SANDBOX_PARENT_BINDING_V2' THEN
+  children:=b->'children';
+  IF jsonb_typeof(children) IS DISTINCT FROM 'array' THEN RETURN NULL; END IF;
+  IF jsonb_array_length(children)<>2 OR children#>>'{0,execution_id}' IS NOT DISTINCT FROM children#>>'{1,execution_id}'
+   THEN RETURN NULL; END IF;
+ ELSE RETURN NULL; END IF;
+ IF p_execution_id<>b->>'parent_execution_id' AND NOT EXISTS(
+  SELECT 1 FROM jsonb_array_elements(children) x WHERE x->>'execution_id'=p_execution_id)
+ THEN RETURN NULL; END IF;
+ FOR child IN SELECT value FROM jsonb_array_elements(children) LOOP
+ IF child->>'execution_id' IS NULL OR child->>'execution_id'=b->>'parent_execution_id'
+  OR child->>'request_sha256' IS NULL THEN RETURN NULL; END IF;
  SELECT * INTO p FROM public.lf_operation_execution WHERE execution_id=b->>'parent_execution_id';
- SELECT * INTO c FROM public.lf_operation_execution WHERE execution_id=b->>'child_execution_id';
+ SELECT * INTO c FROM public.lf_operation_execution WHERE execution_id=child->>'execution_id';
  IF p.execution_id IS NULL OR c.execution_id IS NULL OR p.operation_code=c.operation_code
   OR c.created_by_execution_id IS DISTINCT FROM p.execution_id
   OR p.manifest->'native_parent_binding' IS DISTINCT FROM b OR c.manifest->'native_parent_binding' IS DISTINCT FROM b
   OR p.request_sha256 IS DISTINCT FROM b->>'parent_request_sha256'
-  OR c.request_sha256 IS DISTINCT FROM b->>'child_request_sha256'
+  OR c.request_sha256 IS DISTINCT FROM child->>'request_sha256'
   OR p.target_repo IS DISTINCT FROM c.target_repo OR p.target_code IS DISTINCT FROM b->>'head_sha'
   OR c.target_code IS DISTINCT FROM b->>'head_sha'
   OR p.manifest->>'native_sandbox' IS DISTINCT FROM 'true' OR c.manifest->>'native_sandbox' IS DISTINCT FROM 'true'
@@ -38,6 +49,7 @@ BEGIN
  SELECT allowed->'native_parent_binding' INTO cb FROM public.lf_operation_contracts
   WHERE operation_code=c.operation_code AND status='ACTIVE_ENFORCEMENT' AND allowed ? 'native_continuation_template';
  IF pb IS DISTINCT FROM b OR cb IS DISTINCT FROM b THEN RETURN NULL; END IF;
+ END LOOP;
  RETURN b;
 END $fn$;
 
@@ -47,8 +59,14 @@ DECLARE b jsonb; c public.lf_operation_execution%ROWTYPE; cur jsonb; j jsonb;
  n int; unique_steps int; receipts jsonb;
 BEGIN
  b:=private.lf_native_sandbox_parent_link_v1(p_parent);
- IF b IS NULL OR b->>'parent_execution_id' IS DISTINCT FROM p_parent THEN RETURN NULL; END IF;
- SELECT * INTO c FROM public.lf_operation_execution WHERE execution_id=b->>'child_execution_id';
+ IF b IS NULL THEN RETURN NULL; END IF;
+ IF b->>'schema_version'='LF_NATIVE_SANDBOX_PARENT_BINDING_V2' THEN
+  IF b->>'parent_execution_id'=p_parent THEN RETURN NULL; END IF;
+  SELECT * INTO c FROM public.lf_operation_execution WHERE execution_id=p_parent;
+ ELSE
+  IF b->>'parent_execution_id' IS DISTINCT FROM p_parent THEN RETURN NULL; END IF;
+  SELECT * INTO c FROM public.lf_operation_execution WHERE execution_id=b->>'child_execution_id';
+ END IF;
  cur:=private.lf_execution_cursor_v1(c.execution_id);
  IF c.status IS DISTINCT FROM 'COMPLETED' OR c.lease_owner IS NOT NULL OR c.lease_expires_at IS NOT NULL
   OR (cur->>'required')::int<=0 OR (cur->>'pending')::int<>0
@@ -81,7 +99,7 @@ END $fn$;
 
 CREATE FUNCTION private.lf_native_sandbox_offer_v1(p_execution_id text) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
-DECLARE e public.lf_operation_execution%ROWTYPE; d private.lf_harness_dispatch_v1; v jsonb; b jsonb; declared jsonb; proof jsonb; pin private.lf_execution_pins_v1;
+DECLARE e public.lf_operation_execution%ROWTYPE; d private.lf_harness_dispatch_v1; v jsonb; b jsonb; declared jsonb; proof jsonb; pin private.lf_execution_pins_v1; child_id text;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
  IF e.manifest->>'native_sandbox' IS DISTINCT FROM 'true' OR e.manifest->>'cost_mode' IS DISTINCT FROM 'ZERO_COST_ONLY'
@@ -95,11 +113,14 @@ BEGIN
   b:=private.lf_native_sandbox_parent_link_v1(p_execution_id);
   IF b IS NULL THEN RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_PARENT_BINDING_INVALID','effect_authority',false); END IF;
   IF b->>'parent_execution_id'=p_execution_id THEN
-   proof:=private.lf_native_sandbox_child_terminal_v1(p_execution_id);
-   pin:=private.lf_execution_pin_current_v1(p_execution_id,'ARTIFACT','native-child-terminal:'||(b->>'child_execution_id'));
+   FOR child_id IN SELECT x->>'execution_id' FROM jsonb_array_elements(
+     coalesce(b->'children',jsonb_build_array(jsonb_build_object('execution_id',b->>'child_execution_id')))) x LOOP
+   proof:=private.lf_native_sandbox_child_terminal_v1(CASE WHEN b ? 'children' THEN child_id ELSE p_execution_id END);
+   pin:=private.lf_execution_pin_current_v1(p_execution_id,'ARTIFACT','native-child-terminal:'||child_id);
    IF proof IS NULL OR pin.seq IS NULL OR pin.pin_payload IS DISTINCT FROM proof
      OR pin.pin_sha256 IS DISTINCT FROM private.lf_canonical_sha256_v1(proof)
    THEN RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_PARENT_CHILD_TERMINAL_REQUIRED','effect_authority',false); END IF;
+   END LOOP;
   END IF;
  END IF;
  IF e.status='COMPLETED' THEN RETURN jsonb_build_object('state','NO_OPEN_DISPATCH','code','EXECUTION_STATUS_COMPLETED','effect_authority',false); END IF;
@@ -122,8 +143,9 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $f
 DECLARE e public.lf_operation_execution%ROWTYPE; proof jsonb; h text; pin private.lf_execution_pins_v1; outcome text;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_parent FOR UPDATE;
- proof:=private.lf_native_sandbox_child_terminal_v1(p_parent);
- IF proof IS NULL OR proof->>'child_execution_id' IS DISTINCT FROM p_child
+ proof:=private.lf_native_sandbox_child_terminal_v1(CASE WHEN e.manifest#>'{native_parent_binding,children}' IS NOT NULL THEN p_child ELSE p_parent END);
+ IF proof IS NULL OR proof#>>'{binding,parent_execution_id}' IS DISTINCT FROM p_parent
+  OR proof->>'child_execution_id' IS DISTINCT FROM p_child
  THEN RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_CHILD_TERMINAL_UNVERIFIED','effect_authority',false); END IF;
  h:=private.lf_canonical_sha256_v1(proof);
  pin:=private.lf_execution_pin_current_v1(p_parent,'ARTIFACT','native-child-terminal:'||p_child);
@@ -147,7 +169,7 @@ END $fn$;
 CREATE FUNCTION public.lf_native_sandbox_claim_v1(p_execution_id text,p_dispatch_id bigint,p_offer_sha256 text,p_owner text,p_claim_ref text,p_ttl integer)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE e public.lf_operation_execution%ROWTYPE; d private.lf_harness_dispatch_v1; o jsonb;b jsonb;l jsonb;c jsonb;j jsonb;v jsonb;
- cfg jsonb; ct jsonb; claim jsonb; body jsonb; h text; chk jsonb; st text; child_proof private.lf_execution_pins_v1;
+ cfg jsonb; ct jsonb; claim jsonb; body jsonb; h text; chk jsonb; st text; child_proof private.lf_execution_pins_v1; child_id text;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
  SELECT * INTO d FROM private.lf_harness_dispatch_v1 WHERE execution_id=p_execution_id AND dispatch_id=p_dispatch_id FOR UPDATE;
@@ -185,13 +207,21 @@ BEGIN
  -- A parent evaluation must receive the bound child's exact receipts,
  -- not only a claim that a child finished.
  IF e.manifest#>>'{native_parent_binding,parent_execution_id}'=e.execution_id THEN
-  child_proof:=private.lf_execution_pin_current_v1(e.execution_id,'ARTIFACT','native-child-terminal:'||(e.manifest#>>'{native_parent_binding,child_execution_id}'));
+  FOR child_id IN SELECT x->>'execution_id' FROM jsonb_array_elements(
+    coalesce(e.manifest#>'{native_parent_binding,children}',jsonb_build_array(
+     jsonb_build_object('execution_id',e.manifest#>>'{native_parent_binding,child_execution_id}')))) x LOOP
+  child_proof:=private.lf_execution_pin_current_v1(e.execution_id,'ARTIFACT','native-child-terminal:'||child_id);
   IF child_proof.seq IS NULL OR child_proof.pin_sha256 IS DISTINCT FROM private.lf_canonical_sha256_v1(child_proof.pin_payload)
   THEN RAISE EXCEPTION 'NATIVE_PARENT_CHILD_TERMINAL_REQUIRED'; END IF;
-  ct:=ct||jsonb_build_object('task',(ct->'task')||jsonb_build_object('child_terminal',child_proof.pin_payload,
+  ct:=ct||jsonb_build_object('task',(ct->'task')||jsonb_build_object(
+   CASE WHEN e.manifest#>'{native_parent_binding,children}' IS NOT NULL THEN 'child_terminals' ELSE 'child_terminal' END,
+   CASE WHEN e.manifest#>'{native_parent_binding,children}' IS NOT NULL
+    THEN coalesce(ct#>'{task,child_terminals}','[]'::jsonb)||jsonb_build_array(child_proof.pin_payload)
+    ELSE child_proof.pin_payload END,
    'evidence_refs',(ct#>'{task,evidence_refs}')||jsonb_build_array('pg17://'||e.execution_id||'/receipt/'||child_proof.pin_sha256)
     ||(SELECT coalesce(jsonb_agg('pg17://'||(child_proof.pin_payload->>'child_execution_id')||'/receipt/'||x),'[]'::jsonb)
        FROM jsonb_array_elements_text(child_proof.pin_payload->'child_receipt_sha256s') x)));
+  END LOOP;
  END IF;
  body:=jsonb_build_object('contract',ct,'dispatch_claim',claim,'dispatch_claim_sha256',private.lf_canonical_sha256_v1(claim),
   'transition_receipt',chk,'effect_authority',false);
@@ -264,6 +294,7 @@ GRANT EXECUTE ON FUNCTION private.lf_native_sandbox_contract_readback_v1(text,bi
 CREATE FUNCTION private.lf_native_sandbox_trust_v1(p_execution_id text,p_step_id text,p_evidence_ref text,p_evidence jsonb)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE e public.lf_operation_execution%ROWTYPE; d private.lf_harness_dispatch_v1; p private.lf_execution_pins_v1;
+ terminal_pin private.lf_execution_pins_v1; dep jsonb; link jsonb;
  r jsonb; ans jsonb; expected jsonb; z jsonb; k text; good jsonb:='[]'::jsonb; bad jsonb:='[]'::jsonb;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
@@ -306,6 +337,23 @@ BEGIN
    OR coalesce(z->>'verdict','') NOT IN ('PASS','FAIL','BLOCKED') OR nullif(btrim(z->>'reason'),'') IS NULL
    OR NOT coalesce((p.pin_payload#>'{contract,task,evidence_refs}') ? (z->>'evidence_ref'),false)
   THEN RETURN jsonb_build_object('valid',false,'code','NATIVE_CRITERION_EVIDENCE_INVALID'); END IF;
+  dep:=p.pin_payload#>'{contract,task,terminal_dependency}';
+  IF dep IS NOT NULL AND k=dep->>'criterion' AND z->>'verdict'='PASS' THEN
+   link:=private.lf_native_sandbox_parent_link_v1(p_execution_id);
+   terminal_pin:=private.lf_execution_pin_current_v1(dep->>'parent_execution_id','ARTIFACT',
+                     'native-child-terminal:'||(dep->>'child_execution_id'));
+   IF link->>'schema_version' IS DISTINCT FROM 'LF_NATIVE_SANDBOX_PARENT_BINDING_V2'
+    OR link->>'parent_execution_id' IS DISTINCT FROM dep->>'parent_execution_id'
+    OR link#>>'{children,0,execution_id}' IS DISTINCT FROM dep->>'child_execution_id'
+    OR link#>>'{children,1,execution_id}' IS DISTINCT FROM p_execution_id
+    OR terminal_pin.seq IS NULL
+    OR terminal_pin.pin_sha256 IS DISTINCT FROM private.lf_canonical_sha256_v1(terminal_pin.pin_payload)
+    OR terminal_pin.pin_payload IS DISTINCT FROM private.lf_native_sandbox_child_terminal_v1(dep->>'child_execution_id')
+    OR z->>'evidence_ref' IS DISTINCT FROM dep->>'evidence_ref'
+    OR dep->>'evidence_ref' IS DISTINCT FROM 'pg17://'||(dep->>'parent_execution_id')||'/pin/native-child-terminal:'||(dep->>'child_execution_id')
+    OR strpos(z->>'reason',terminal_pin.pin_sha256)=0
+   THEN RETURN jsonb_build_object('valid',false,'code','NATIVE_BOUND_DEPENDENCY_REQUIRED'); END IF;
+  END IF;
   IF z->>'verdict'='PASS' THEN good:=good||to_jsonb(k); ELSE bad:=bad||to_jsonb(k); END IF;
  END LOOP;
  IF ans->>'verdict'<>'PASS' OR jsonb_array_length(bad)>0 THEN bad:='["NATIVE_VERDICT_NOT_PASS"]'::jsonb; END IF;
