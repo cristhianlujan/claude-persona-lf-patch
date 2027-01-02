@@ -3,7 +3,7 @@
   "paths": {
     "docs/harness/consumo/ig_ejecucion_por_objeto.md": "DOCUMENTATION",
     "sandbox/lf_contract_gate_test/changesets/lf-6045-ig-object-execution.json": "CHANGESET_MANIFEST",
-    "supabase/migrations/20270101084542_lf_ig_object_execution_contract_v1.sql": "MIGRATION",
+    "supabase/migrations/20270102071947_lf_ig_object_execution_contract_v1.sql": "MIGRATION",
     "supabase/tests/lf_ig_object_execution_contract_pg17.sql": "RUNTIME_TESTING",
     "supabase/tests/lf_ig_object_execution_projection_pg17.sql": "RUNTIME_TESTING"
   }
