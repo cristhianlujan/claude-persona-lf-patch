@@ -28,6 +28,8 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | Avanzar una creación de perfil por lotes | [crear_por_lotes.md](consumo/crear_por_lotes.md#camino-normal) | Issue con lf-profile-resume-governed |
 | Corregir un lote del Creator | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) | Issue con lf-profile-resume-governed |
 | Retomar un paso frenado | [d07_reparacion.md](consumo/d07_reparacion.md#recuperación) | Issue sobre la misma ejecución, según el freno |
+| Comprobar pérdidas de filas, totales duplicados y consumidores afectados | [data_impact_review.md](consumo/data_impact_review.md#revisar-el-impacto) | Perfil de Datos, lectura |
+| Corregir una revisión de impacto de datos rechazada | [data_impact_review.md](consumo/data_impact_review.md#corregir-un-rechazo) | Perfil de Datos, lectura |
 | Responder las dimensiones que toca a cada perfil | [dimensiones_por_perfil.md](consumo/dimensiones_por_perfil.md#cómo-se-contesta) | En el resultado del perfil |
 | Regenerar este índice | [indice_docx.md](consumo/indice_docx.md#regeneración-y-reversión) | PR |
 | Saber qué regla falta programar | [lo_programado.md](consumo/lo_programado.md#cómo-se-lee-en-dos-pasos) | Consulta SQL de solo lectura |
@@ -68,6 +70,7 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | `CREATOR_STEP_BATCH_ITEM_UNSAFE` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
 | `CREATOR_STEP_BATCH_OUT_OF_ORDER` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
 | `CREATOR_STEP_BATCH_SCHEMA_INVALID` | [crear_por_lotes.md](consumo/crear_por_lotes.md#errores) |
+| `EFFECT_NOT_READ_ONLY` | [data_impact_review.md](consumo/data_impact_review.md#corregir-un-rechazo) |
 | `NUCLEO_DESCARTE_AUTORIDAD_NO_VIGENTE` | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) |
 | `NUCLEO_DESCARTE_SIN_MOTIVO` | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) |
 | `NUCLEO_OIDC_OWNER_REQUIRED` | [proponer_una_regla.md](consumo/proponer_una_regla.md#errores) |
@@ -83,6 +86,8 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | `PROFILE_UPDATE_DESCRIPTOR_RESYNC_REQUIRED` | [actualizar_un_perfil.md](consumo/actualizar_un_perfil.md#errores) |
 | `REVISION_SOLO_REGLA_CANDIDATA` | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) |
 | `REVISION_TIENE_VERSION_PUBLICADA` | [proponer_una_regla.md](consumo/proponer_una_regla.md#candidata-devuelta-de-una-regla-ya-publicada) |
+| `ROW_CONTENT_IN_INPUT` | [data_impact_review.md](consumo/data_impact_review.md#corregir-un-rechazo) |
+| `RUNTIME_NOT_CURRENT` | [data_impact_review.md](consumo/data_impact_review.md#corregir-un-rechazo) |
 | `SALY_CREATIVE_ORDER_ID_MISMATCH_REQUEST` | [saly_creative_factory.md](consumo/saly_creative_factory.md#consulta-del-pedido) |
 | `SALY_INVENTORY_CALLER_AUTHORITY_FORBIDDEN` | [saly_visual_context_inventory.md](consumo/saly_visual_context_inventory.md#lectura-del-inventario) |
 | `SALY_INVENTORY_OUTPUT_TYPE_INVALID` | [saly_visual_context_inventory.md](consumo/saly_visual_context_inventory.md#lectura-del-inventario) |
@@ -93,6 +98,7 @@ Abre solo la sección enlazada. No hace falta leer la guía completa.
 | `SKILL_NATIVE_RESULT_REQUIRED` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_NOT_SELECTED_BY_DB_POLICY` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_PARENT_RUN_NOT_ACTIVE` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
+| `SKILL_RESULT_NOT_SUPPORTED_BY_SOURCES` | [data_impact_review.md](consumo/data_impact_review.md#corregir-un-rechazo) |
 | `SKILL_SEMANTIC_DECISION_PENDING` | [pedir_una_skill.md](consumo/pedir_una_skill.md#errores) |
 | `SKILL_STEP_BATCH_INVALID` | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) |
 | `SKILL_STEP_BATCH_OUT_OF_ORDER` | [crear_o_actualizar_una_skill.md](consumo/crear_o_actualizar_una_skill.md#errores) |

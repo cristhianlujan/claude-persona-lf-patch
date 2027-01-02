@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-6045-datos-impacto",
+  "paths": {
+    "docs/harness/INDEX.md": "TRANSVERSAL_ASSETS",
+    "docs/harness/consumo/data_impact_review.md": "TRANSVERSAL_ASSETS",
+    "skills/data_impact_review/README.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-6045-datos-impacto.json": "CHANGESET_MANIFEST"
+  }
+}
