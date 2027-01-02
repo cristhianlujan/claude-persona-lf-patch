@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-6045-entrada-reglas",
+  "paths": {
+    "docs/harness/PLAN_MAESTRO.md": "TRANSVERSAL_ASSETS",
+    "docs/harness/consumo/entrada_integral_reglas.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-6045-entrada-reglas.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_entrada_integral_reglas.py": "RUNTIME_TESTING"
+  }
+}
