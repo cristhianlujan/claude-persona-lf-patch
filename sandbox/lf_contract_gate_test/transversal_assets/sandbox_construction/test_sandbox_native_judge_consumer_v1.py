@@ -60,6 +60,63 @@ def composition_fixture(n=3):
 
 
 class CognitiveHandoff(unittest.TestCase):
+    def test_design_references_checked_before_judgment_and_on_return(self):
+        from native_evaluation_plan_check import check_judgment
+        import json
+        # A source example supplies only the wire shape. These synthetic
+        # readbacks qualify reference binding, never semantic quality.
+        example = ASSETS.parents[2] / "profiles/systemic_root_cause_repair_lf/examples/good_output.json"
+        output = json.loads(example.read_text())
+        x = judgment_fixture()
+        pin = x["pinned_composition_inputs"]
+        sources = composition_fixture()[2]
+        rows = x["trusted_evidence"]
+        for field, key in (("alternatives", "basis_refs"), ("rejected_alternatives", "evidence_refs"),
+                           ("omission_discovery", "evidence_refs"), ("challenger_review", "evidence_refs"),
+                           ("historical_regressions", "evidence_refs"), ("implementation_delta", "evidence_refs"),
+                           ("hard_guard", "evidence_refs"), ("systemic_root_cause", "evidence_refs")):
+            for row in output[field] if isinstance(output[field], list) else [output[field]]:
+                for ref in row[key]:
+                    if not any(e["ref"] == ref for e in rows):
+                        material = {"fixture": ref}
+                        rows.append({**rows[0], "ref": ref, "material": material, "sha256": digest(material)})
+
+        def bind():
+            x["trusted_output"].update(output=output, output_sha256=digest(output))
+            for k in ("native_result", "trusted_provenance"):
+                x[k]["output_sha256"] = digest(output)
+
+        bind()
+        self.assertEqual(prepare_judgment(pin, x["trusted_output"], rows, sources)["phase"], "JUDGE_PINNED_PLAN")
+        self.assertEqual(check_judgment(**x)["state"], "JUDGMENT_CONSISTENT")
+        with self.assertRaisesRegex(ValueError, "REPAIR_REFERENCE_AMBIGUOUS"):
+            prepare_judgment(pin, x["trusted_output"], rows + rows[:1], sources)
+        rows[-1]["subject_revision"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "SEMANTIC_EVIDENCE_UNATTESTED"):
+            prepare_judgment(pin, x["trusted_output"], rows, sources)
+        rows[-1]["subject_revision"] = rows[0]["subject_revision"]
+        # Same entry point for cost, contracts and architecture. A true hash
+        # of the output does not attest an invented measurement or readback.
+        for dimension in ("COST_PERFORMANCE", "POLICIES_CONTRACTS", "ARCHITECTURE"):
+            finding = next(r for r in output["omission_discovery"] if r["dimension"] == dimension)
+            saved = finding["evidence_refs"]
+            finding["evidence_refs"] = ["fixture:unknown:" + dimension]
+            bind()
+            self.assertEqual(check_judgment(**x)["code"], "REPAIR_EVIDENCE_REQUIRED")
+            finding["evidence_refs"] = saved
+        output["alternatives"][0]["basis_refs"] = ["fixture:absent"]
+        output["hard_guard"]["evidence_refs"] = ["fixture:hash-only"]
+        output["systemic_root_cause"]["evidence_refs"] = []
+        bind()
+        with self.assertRaisesRegex(ValueError, "REPAIR_EVIDENCE_REQUIRED"):
+            prepare_judgment(pin, x["trusted_output"], rows, sources)
+        result = check_judgment(**x)
+        self.assertEqual(result["state"], "BLOCKED")
+        self.assertEqual(result["code"], "REPAIR_EVIDENCE_REQUIRED")
+        self.assertEqual(result["validation_report"]["failure_count"], 3)
+        self.assertEqual(set(result["validation_report"]["domains"].values()), {"FAIL"})
+
+
     def test_pre_stop_analysis_uses_existing_judge_and_source_bound_discovery(self):
         from native_evaluation_plan_check import check_pre_stop_analysis
         import copy

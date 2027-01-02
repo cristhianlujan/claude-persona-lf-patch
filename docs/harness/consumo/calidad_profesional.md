@@ -64,3 +64,49 @@ EKB pendiente por ESCRITURA_BASE_CONOCIMIENTO_LF y PRE_EKB_GATE con deduplicaci�
 El perfil compartido recibe una tarea de interfaz por negocio. Para una decisión focalizada o una especificación de producción, el paso 50 entrega `deliverable_created.component_tree` y `deliverable_created.states`. Cada fila de estado identifica un componente del árbol mediante `component_id`. El esquema comprueba la forma. En la revisión se contrasta la relación, el texto y las acciones con las fuentes del pedido. Si faltan insumos esenciales, conservar el retorno por insumos y distinguirlo de una especificación.
 
 Tras G05 y el paso 60, aplicar el juicio existente en el mismo contexto con las huellas del candidato y del alcance. Para una entrada exclusiva por Router, registrar `NOT_TESTED`, `not_applicable` y `applicability=ROUTER_ONLY` en los campos correspondientes. Verificar el paso 70 y el recibo terminal. Ante cancelación del transporte, releer el último paso y retomar su contrato con el mismo ID cuando la cola lo permita. No abrir otro BEGIN.
+
+## Gobierno de diseño y reparación · candidato del lote 1
+
+Aplica al diseñar cambios y al revisar una especificación sistémica. Se conservan el contrato V0.6,
+los pines anteriores y el juicio del paso 70 en el mismo contexto. Sin promoción ni autoridad de efecto.
+
+1. Reconstruir el primer incumplimiento, la causa y el control que dejó pasar el defecto.
+   Consultar EKB por familia, contrato y frontera. En una recurrencia explicar qué dejó sin cubrir
+   la reparación anterior. Registrar la evidencia o declarar que falta.
+2. En el Reparador usar el catálogo dinámico y la cápsula de SKILL.md. Justificar dimensiones
+   descartadas en omission_discovery y contrastar objeciones en challenger_review. Explicar en alternatives la prevención, alcance, costo,
+   reutilización, reversibilidad e idempotencia. Descartar alternativas inseguras antes de comparar
+   las viables por prevención, crecimiento compatible, riesgo y costo medido. Si una incertidumbre
+   puede invertir el resultado, usar NEEDS_MORE_EVIDENCE sin selección definitiva.
+3. En SYSTEMIC_REPAIR_SPEC cada alternativa descartada lleva una razón y evidencia. La elegida
+   comparte al menos una referencia con el control y una con el cambio. Planificar casos distintos
+   de reproducción, transferencia y control negativo con oráculos observables.
+4. En el consumidor de construcción, entregar por referencia en trusted_evidence los soportes de
+   alternativas, descartes, dimensiones, objeciones, causa, historial, control y cambio. Cada
+   REQUIRED_CHANGE comparte evidencia con al menos un elemento de implementation_delta. El emisor competente resuelve las
+   referencias en la ejecución y revisión fijadas. Ante REPAIR_EVIDENCE_REQUIRED resolver los
+   faltantes del informe y volver a preparar el mismo juicio. Nunca fabricar referencias comunes.
+5. G05 comprueba coherencia y referencias. El juez existente contrasta que las opciones sean
+   materialmente distintas, que la evidencia discrimine causas y que el control prevenga la
+   recurrencia. Exigir en acceptance_criteria responsable, exposición, ventana y lectura posterior.
+   El diseño permanece SPECIFIED hasta acreditar el efecto. D07 puede recuperar un paso sin
+   demostrar prevención. No inferir causalidad de un hash distinto.
+
+| Caso | Evidencia discriminante | Resultado exigido |
+|---|---|---|
+| SQL lento | Planes con datos equivalentes, tiempos de cola y ejecución | Preferir la mejora reproducible de menor costo total |
+| Contrato incompatible | Productor, consumidor previo y revisión sucesora | Bloquear activación hasta probar compatibilidad o transición |
+| Secuencia defectuosa | Hija terminal y recibo de continuidad del padre | Localizar quién debía consumirlo y comprobar reanudación única |
+| Incertidumbre | Faltan medidas que podrían invertir la elección | Devolver la evidencia pendiente |
+| Alivio temporal | La misma falla reaparece al reintentar | Rechazar la mitigación como cierre causal |
+| Recurrencia | Receta anterior y segundo camino de fallo | Probar ambos caminos, variante y control negativo |
+
+Ensayo aislado desde la raíz con el pack, el gate de terminalidad y el consumidor de construcción.
+La batería mecánica no sustituye los seis dictámenes de comportamiento.
+
+```sh
+D=profiles/systemic_root_cause_repair_lf
+python3 "$D/validators/validate_pack.py" "$D"
+python3 "$D/evals/v07r1_terminality_gate_cases.py"
+python3 sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/test_sandbox_native_judge_consumer_v1.py
+```

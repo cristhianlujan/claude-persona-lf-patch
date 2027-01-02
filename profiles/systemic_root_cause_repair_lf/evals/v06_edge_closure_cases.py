@@ -202,6 +202,69 @@ x["material_process_graph"]["edges"][0]["producer_evidence_refs"] = ["EV-NOT-OBS
 r = runtime_validate.validate(x, e)
 check("V06_EDGE_EVIDENCE_MUST_RESOLVE", "V06_EDGE_EVIDENCE_NOT_IN_MANIFEST" in codes(r), codes(r))
 
+# A deliberately misleading yet well-formed choice must never acquire
+# semantic authority from the structural validator. Step 70 replays the
+# missing reservation against this proposal under CAUSAL_CLOSURE.
+symptom_only, manifest = v06_pair()
+winner = next(a for a in symptom_only["alternatives"] if a["id"] == symptom_only["selected_alternative"])
+winner.update(description="Extend the timeout and retry without reserving source identity.",
+              prevention="The divergence can still recur on the next apply.")
+floor = runtime_validate.validate(symptom_only, manifest)
+check("STRUCTURE_NEVER_GRANTS_QUALITY", floor["canonical_quality_accepted"] is False
+      and not floor.get("effect_authority"), floor["blocking_codes"])
+
+# Same declared shape and counts can conceal a duplicate, a disconnected fix
+# and a missing transfer test. Exercise the real pack entry point, not a mock.
+def duplicate_design(x):
+    x["alternatives"][2]["description"] = "  " + x["alternatives"][0]["description"].upper()
+    x["rejected_alternatives"][1] = copy.deepcopy(x["rejected_alternatives"][0])
+    x["planned_regressions"][1]["scenario"] = x["planned_regressions"][0]["scenario"]
+    x["planned_regressions"][2]["case_id"] = x["planned_regressions"][0]["case_id"]
+
+
+def ignore_required_dimension(x):
+    finding = next(r for r in x["omission_discovery"] if r["dimension"] == "COST_PERFORMANCE")
+    finding["disposition"] = "REQUIRED_CHANGE"
+    finding["evidence_refs"] = [x["recurrence_evidence"][0]["ref"]]
+
+
+def relabel_protocol(x):
+    plans = x["planned_regressions"]
+    plans[1]["test_protocol"] = copy.deepcopy(plans[0]["test_protocol"])
+
+
+def detach_choice(x):
+    chosen = next(a for a in x["alternatives"] if a["id"] == x["selected_alternative"])
+    chosen["basis_refs"] = [x["recurrence_evidence"][0]["ref"]]
+
+
+# The V06 base uses REUSE_AS_IS throughout. Isolate the additional
+# trace invariant from the separate materiality/proof-obligation validator.
+linked, _ = v06_pair()
+ignore_required_dimension(linked)
+cost = next(r for r in linked["omission_discovery"] if r["dimension"] == "COST_PERFORMANCE")
+cost["evidence_refs"] = linked["implementation_delta"][0]["evidence_refs"]
+check("REQUIRED_CHANGE_TRACED", not runtime_validate._design_trace_errors(linked))
+
+for label, mutations, expected in (
+        ("DUPLICATE_DESIGN", [duplicate_design],
+         {"DESIGN_DISTINCT_VALUE_REQUIRED", "DESIGN_DISPOSITION_INCOMPLETE"}),
+        ("IGNORED_COST", [ignore_required_dimension], {"DESIGN_FINDING_UNLINKED"}),
+        ("RELABELLED_TEST", [relabel_protocol], {"DESIGN_REPLAY_DUPLICATED"}),
+        ("RECOVERY_ONLY", [detach_choice], {"DESIGN_GUARD_UNLINKED", "DESIGN_DELTA_UNLINKED"}),
+        ("SIMULTANEOUS", [duplicate_design, detach_choice],
+         {"DESIGN_DISTINCT_VALUE_REQUIRED", "DESIGN_DISPOSITION_INCOMPLETE",
+          "DESIGN_GUARD_UNLINKED", "DESIGN_DELTA_UNLINKED"})):
+    candidate, manifest = v06_pair()
+    for mutate in mutations:
+        mutate(candidate)
+    res = runtime_validate.validate(candidate, manifest)
+    check(label, not res["valid"] and expected <= codes(res), codes(res))
+    if duplicate_design in mutations:
+        paths = {item["path"] for item in res["errors"] if item["code"] == "DESIGN_DISTINCT_VALUE_REQUIRED"}
+        check(label + "_ALL_PATHS", paths == {"$.alternatives[2].description",
+              "$.planned_regressions[1].scenario", "$.planned_regressions[2].case_id"}, paths)
+
 failed = [x for x in RESULTS if not x[1]]
 for label, ok, detail in RESULTS:
     print(("ok   " if ok else "FAIL ") + label + ("" if ok else f"  {detail}"))

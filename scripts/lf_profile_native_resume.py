@@ -3613,6 +3613,52 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
         headers=refresh()
 
 
+def srcr_ready_readback(candidate, manifest, execution_id, source, source_bytes, bridge):
+    """G05 evidence readback for a new ready repair design; no effect or ref authority.
+
+    The bridge owns admitted Supabase projections; the exact source-bind owns
+    only the checked-out profile file. Other locators stay unresolved. Never
+    obtain material or reader grants from the candidate/manifest.
+    """
+    if (not isinstance(candidate, dict) or candidate.get("status") != "SYSTEMIC_REPAIR_SPEC"
+            or candidate.get("profile_pack_id") != "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"):
+        return
+    from scripts.lf_profile_native_context import resolved_evidence, receipt_reader
+    from sandbox.lf_contract_gate_test.transversal_assets.validation_report.validation_report import ValidationReport
+
+    report = ValidationReport(("origin", "digest"), name="srcr-readback")
+    rows = [(i, row) for i, row in enumerate(manifest["evidence"])
+            if isinstance(row, dict) and row.get("state") == "CURRENT"]
+    refs = [row["source_locator"] for _, row in rows
+            if isinstance(row.get("source_locator"), str) and row["source_locator"]]
+    source_bound = source.get("execution_id") == execution_id
+    pinned_ref = f"github://{source['target_repo']}@{source['source_revision_required']}/{source['target_path']}"
+    def read_blob(owner, ref):
+        return source_bytes if source_bound and owner == execution_id and ref == pinned_ref else None
+
+    bridge_bound = isinstance(bridge, dict) and bridge.get("execution_id") == execution_id
+    read_step = receipt_reader(bridge.get("late_skill_execution_receipts"),
+                               bridge.get("reviewed_execution_evidence")) if bridge_bound else lambda *_: None
+    material = resolved_evidence(execution_id, refs, read_artifact=lambda *_: None,
+                                 read_step=read_step, read_blob=read_blob)
+    report.check("origin", bool(rows), "SRCR_CURRENT_EVIDENCE_REQUIRED", "Acquire current evidence.")
+    report.check("digest", True, "SRCR_READBACK_DIGEST_CHECKED")
+    for index, row in rows:
+        ref = row.get("source_locator")
+        item = material.get(ref) if isinstance(ref, str) else None
+        report.check("origin", item is not None, "SRCR_REFERENCE_UNRESOLVED",
+                     f"evidence[{index}]: obtain admitted readback for the exact locator.")
+        if item is not None:
+            report.check("digest", row.get("digest") == "sha256:" + item["sha256"],
+                         "SRCR_REFERENCE_DIGEST_MISMATCH",
+                         f"evidence[{index}]: use the digest of the actual admitted bytes.")
+    report.write_report()
+    if not report.passed:
+        # Only fixed codes and index-only guidance, never source data or locators.
+        raise ValueError("SRCR_EVIDENCE_READBACK_REQUIRED:" + json.dumps(report.failures,
+                                                                        ensure_ascii=False))
+
+
 def main(request=None, parent_handoff=None):
     # Internal re-entry is restricted to a verified child terminal receipt
     # below. External requests still enter through the existing strict parser.
@@ -4117,24 +4163,38 @@ def main(request=None, parent_handoff=None):
         print("PROFILE_SOURCE_NOT_IN_EXACT_CHECKOUT")
         return 1
 
-    digest = "sha256:" + hashlib.sha256(file.read_bytes()).hexdigest()
+    source_bytes = file.read_bytes()
+    digest = "sha256:" + hashlib.sha256(source_bytes).hexdigest()
     payload = {
         "action": "profile_native_continue_v1",
         "execution_id": execution_id,
         "source_revision": source_revision,
         "source_digest": digest,
     }
+    # SRCR's envelope is transport-only. Ask for the same authorized JIT
+    # projections as other profiles, including manifest locator names.
+    reference_output = profile_output
+    if target_path == "profiles/systemic_root_cause_repair_lf/SKILL.md" and isinstance(profile_output, dict):
+        candidate, manifest = profile_output.get("candidate"), profile_output.get("evidence_manifest")
+        if isinstance(candidate, dict) and isinstance(manifest, dict):
+            rows = candidate.get("evidence_map")
+            refs = list(rows) if isinstance(rows, list) else []
+            entries = manifest.get("evidence")
+            if isinstance(entries, list):
+                refs.extend({"source_ref": row.get("source_locator")} for row in entries
+                            if isinstance(row, dict) and row.get("state") == "CURRENT")
+            reference_output = {"evidence_map": refs}
     # Public native lane only: ask for exact EKB references, never their content.
     # The authorized bridge and pinned JIT policy decide which reads are allowed.
     if private_ref is None and isinstance(profile_output, dict):
         from scripts.lf_profile_native_context import jit_ekb_refs
-        requested_ekb = jit_ekb_refs(profile_output)
+        requested_ekb = jit_ekb_refs(reference_output)
         if requested_ekb:
             payload["jit_ekb_refs"] = requested_ekb
     # Both lanes and every profile: rule names only, never the RAW nor its text.
     if isinstance(profile_output, dict):
         from scripts.lf_profile_native_context import rule_refs
-        requested_rules = rule_refs(profile_output)
+        requested_rules = rule_refs(reference_output)
         if requested_rules:
             payload["rule_refs"] = requested_rules
     if isinstance(request, dict) and request.get("kind") == "BASELINE_CONTINUATION":
@@ -4418,6 +4478,9 @@ def main(request=None, parent_handoff=None):
             receipts = bridge.get("late_skill_execution_receipts")
             readers = {}
             reviewed = bridge.get("reviewed_execution_evidence")
+            if target_path == "profiles/systemic_root_cause_repair_lf/SKILL.md":
+                srcr_ready_readback(profile_output, evidence_manifest, execution_id,
+                                    source, source_bytes, bridge)
             if evidence_manifest is None and (receipts or reviewed):
                 from scripts.lf_profile_native_context import receipt_reader
                 readers["source_readers"] = {"read_step": receipt_reader(receipts, reviewed),

@@ -1,9 +1,35 @@
 # Mini Judge — Systemic Root Cause Repair LF
 
 ## Quality authority
-The mini-judge is the canonical quality gate for this profile and is vendor-neutral. Deterministic validation proves structure/consistency only. Semantic closure requires the independent semantic judge over the exact candidate plus the run's resolved scope/authority packet.
+The mini-judge is the canonical quality gate for this profile and is vendor-neutral. Deterministic validation proves structure/consistency only. For current-context step 70 use the existing procedure on the exact candidate and the run's resolved scope/authority packet after G05. Sandbox B terminology below describes its historical experiment only. Do not invoke another model or claim independence.
 
 External audit is a separate oversight lane. Missing external audit is never a blocker. If an external auditor produces a material finding, that finding may block only after it is admitted through the normal governance path.
+
+## Current-context design review for SYSTEMIC_REPAIR_SPEC
+
+Apply the existing invariant results to the exact revision. Never infer quality from a structural PASS.
+Record the following reasoning with the applicable invariant, evidence references and disposition.
+
+* CAUSAL_CLOSURE — Replay the same input at the first failed boundary with only the selected
+  change in place. Explain which condition now prevents the failure and where the receiver
+  enforces it. Compare the description, prevention claim, implementation delta and hard guard.
+  If the original failure still occurs, fail this invariant even when every reference resolves.
+  Example: waiting longer for a missing prerequisite leaves it missing. A timeout change
+  can be causal when measured latency and the contractual deadline establish that diagnosis.
+* EVIDENCE_INTEGRITY — Challenge the decisive measurement and each material exclusion in
+  omission_discovery. For SQL compare equivalent results under matching load, plan and
+  freshness. For dependencies identify the producer, first due consumer and their actual
+  versions. If missing evidence can change the winner, withhold PASS and identify the
+  smallest discriminating observation. Do not force a choice for NEEDS_MORE_EVIDENCE.
+* MINIMUM_SUFFICIENT_REUSE — Compare the strongest viable rejected option with the choice.
+  State why it loses on prevention, compatible growth, operational risk or measured cost.
+  Reject unsupported tradeoffs and unsafe authority, duplicated effects or silent data loss.
+  Accept a local change when it closes the proven class at lower total cost.
+* FALSIFIABILITY_REGRESSION — Identify a second path that could escape the change. Demand
+  distinct oracles for the historic defect, a different consumer or variant and a negative
+  control. For recurrence reconcile the previous EKB remedy and the escape. Require an
+  observation owner, exposure and readback plan. Recovery, different hashes and unexposed
+  time do not establish effectiveness. Do not require future results at specification time.
 
 ## Sandbox B evaluation order
 1. Run the canonical deterministic contract/schema validators.
